@@ -1,0 +1,236 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { Loader2, Plus, Search, Phone, Mail, Trash2, CalendarClock, UserPlus } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { STAGES, followUpStatus, stageLabel } from '@/lib/finance/funnel';
+import { istDayKey } from '@/lib/recurringSchedule';
+import {
+  useAddActivity, useConvertLead, useCreateLead, useDeleteLead, useLead, useLeads, useUpdateLead, type Lead,
+} from '@/hooks/useFinance';
+import { BTN, BTN_GHOST, Field, INPUT, Modal, StatCard, inr } from '@/components/finance/ui';
+import { useFinanceAccess } from '@/components/finance/AccessGate';
+
+const SOURCES = ['Instagram', 'Facebook', 'Website', 'Referral', 'WhatsApp', 'Cold call', 'Event', 'Other'];
+
+function FollowChip({ lead, today }: { lead: Lead; today: string }) {
+  const s = followUpStatus(lead.stage, lead.nextFollowUp, today);
+  if (!lead.nextFollowUp || !s) return null;
+  const tone = s === 'overdue' ? 'bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400' : s === 'today' ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400' : 'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-violet-200/70';
+  const text = s === 'overdue' ? `Overdue · ${lead.nextFollowUp.slice(5)}` : s === 'today' ? 'Follow up today' : `Follow up ${lead.nextFollowUp.slice(5)}`;
+  return <span className={cn('inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold', tone)}><CalendarClock className="h-3 w-3" />{text}</span>;
+}
+
+// ── Add / edit ────────────────────────────────────────────────────────────────
+
+function LeadForm({ initial, onSubmit, busy, submitLabel }: { initial?: Partial<Lead>; onSubmit: (v: Record<string, unknown>) => void; busy: boolean; submitLabel: string }) {
+  const [f, setF] = useState({
+    name: initial?.name ?? '', company: initial?.company ?? '', phone: initial?.phone ?? '', email: initial?.email ?? '',
+    source: initial?.source ?? '', valueInr: initial?.valueInr != null ? String(initial.valueInr) : '', nextFollowUp: initial?.nextFollowUp ?? '', notes: initial?.notes ?? '',
+  });
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF((p) => ({ ...p, [k]: e.target.value }));
+  return (
+    <form
+      onSubmit={(e) => { e.preventDefault(); onSubmit({ name: f.name, company: f.company || null, phone: f.phone || null, email: f.email || null, source: f.source || null, valueInr: f.valueInr === '' ? null : Number(f.valueInr), nextFollowUp: f.nextFollowUp || null, notes: f.notes || null }); }}
+      className="space-y-4"
+    >
+      <div className="grid grid-cols-2 gap-4">
+        <Field label="Name *"><input value={f.name} onChange={set('name')} className={INPUT} required /></Field>
+        <Field label="Company"><input value={f.company} onChange={set('company')} className={INPUT} /></Field>
+        <Field label="Phone"><input value={f.phone} onChange={set('phone')} className={INPUT} /></Field>
+        <Field label="Email"><input value={f.email} onChange={set('email')} type="email" className={INPUT} /></Field>
+        <Field label="Source">
+          <select value={f.source} onChange={set('source')} className={INPUT}><option value="">—</option>{SOURCES.map((s) => <option key={s}>{s}</option>)}</select>
+        </Field>
+        <Field label="Expected value (₹)"><input value={f.valueInr} onChange={set('valueInr')} type="number" min={0} className={INPUT} /></Field>
+        <Field label="Next follow-up"><input value={f.nextFollowUp} onChange={set('nextFollowUp')} type="date" className={`${INPUT} dark:[color-scheme:dark]`} /></Field>
+      </div>
+      <Field label="Notes"><textarea value={f.notes} onChange={set('notes')} rows={3} className={`${INPUT} resize-none`} /></Field>
+      <div className="flex justify-end"><button type="submit" disabled={busy || !f.name.trim()} className={BTN}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}{submitLabel}</button></div>
+    </form>
+  );
+}
+
+function AddLeadModal({ onClose }: { onClose: () => void }) {
+  const create = useCreateLead();
+  return (
+    <Modal title="Add a lead" onClose={onClose}>
+      <LeadForm busy={create.isPending} submitLabel="Add lead" onSubmit={(v) => create.mutate(v, { onSuccess: onClose })} />
+    </Modal>
+  );
+}
+
+// ── One lead ──────────────────────────────────────────────────────────────────
+
+function LeadModal({ id, today, isAdmin, onClose }: { id: string; today: string; isAdmin: boolean; onClose: () => void }) {
+  const { data: lead, isLoading } = useLead(id);
+  const update = useUpdateLead();
+  const del = useDeleteLead();
+  const act = useAddActivity();
+  const convert = useConvertLead();
+  const [kind, setKind] = useState('NOTE');
+  const [text, setText] = useState('');
+  const [follow, setFollow] = useState('');
+  const [lostReason, setLostReason] = useState('');
+  const [askLost, setAskLost] = useState(false);
+
+  useEffect(() => { if (lead) setFollow(lead.nextFollowUp ?? ''); }, [lead?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <Modal title={lead ? lead.name : 'Lead'} onClose={onClose} wide>
+      {isLoading || !lead ? <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-brand" /></div> : (
+        <div className="grid gap-6 md:grid-cols-2">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={lead.stage}
+                onChange={(e) => { if (e.target.value === 'LOST') setAskLost(true); else update.mutate({ id, stage: e.target.value }); }}
+                className={`${INPUT} w-auto`}
+              >
+                {STAGES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+              </select>
+              <FollowChip lead={lead} today={today} />
+            </div>
+            {askLost && (
+              <div className="space-y-2 rounded-lg border border-red-200 bg-red-50 p-3 dark:border-red-900/40 dark:bg-red-950/20">
+                <Field label="Why was it lost?"><input value={lostReason} onChange={(e) => setLostReason(e.target.value)} className={INPUT} placeholder="Budget, went elsewhere, no reply…" /></Field>
+                <div className="flex gap-2">
+                  <button className={BTN} onClick={() => update.mutate({ id, stage: 'LOST', lostReason: lostReason || null }, { onSuccess: () => setAskLost(false) })}>Mark as lost</button>
+                  <button className={BTN_GHOST} onClick={() => setAskLost(false)}>Cancel</button>
+                </div>
+              </div>
+            )}
+            {lead.stage === 'LOST' && lead.lostReason && <p className="text-xs text-gray-500">Lost: {lead.lostReason}</p>}
+            <div className="space-y-1 text-sm text-gray-600 dark:text-violet-200/70">
+              {lead.company && <p>{lead.company}</p>}
+              {lead.phone && <p className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5" />{lead.phone}</p>}
+              {lead.email && <p className="flex items-center gap-1.5"><Mail className="h-3.5 w-3.5" />{lead.email}</p>}
+              <p>Value {inr(lead.valueInr)}{lead.source ? ` · ${lead.source}` : ''}</p>
+            </div>
+            <details className="rounded-lg border border-gray-200 p-3 dark:border-violet-900/40">
+              <summary className="cursor-pointer text-sm font-medium text-gray-700 dark:text-violet-200/70">Edit details</summary>
+              <div className="mt-4"><LeadForm initial={lead} busy={update.isPending} submitLabel="Save" onSubmit={(v) => update.mutate({ id, ...v })} /></div>
+            </details>
+            <div className="flex flex-wrap gap-2">
+              {lead.stage === 'WON' && !lead.clientId && isAdmin && (
+                <button className={BTN_GHOST} disabled={convert.isPending} onClick={() => convert.mutate(id)}><UserPlus className="h-4 w-4" /> Add to Client Directory</button>
+              )}
+              {lead.clientId && <span className="text-xs text-green-600">In the Client Directory</span>}
+              <button className={cn(BTN_GHOST, 'text-red-600')} onClick={() => { if (confirm(`Delete ${lead.name} and its history? This cannot be undone.`)) del.mutate(id, { onSuccess: onClose }); }}>
+                <Trash2 className="h-4 w-4" /> Delete
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <p className="text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-violet-300/55">Log activity</p>
+            <div className="flex gap-2">
+              <select value={kind} onChange={(e) => setKind(e.target.value)} className={`${INPUT} w-28`}>
+                <option value="NOTE">Note</option><option value="CALL">Call</option><option value="MEETING">Meeting</option><option value="EMAIL">Email</option>
+              </select>
+              <input value={text} onChange={(e) => setText(e.target.value)} placeholder="What happened?" className={INPUT} />
+            </div>
+            <div className="flex items-end gap-2">
+              <Field label="Next follow-up"><input type="date" value={follow} onChange={(e) => setFollow(e.target.value)} className={`${INPUT} dark:[color-scheme:dark]`} /></Field>
+              <button
+                className={BTN} disabled={!text.trim() || act.isPending}
+                onClick={() => act.mutate({ id, kind, text, nextFollowUp: follow || null }, { onSuccess: () => setText('') })}
+              >Save</button>
+            </div>
+            <ul className="max-h-72 space-y-2 overflow-y-auto pr-1">
+              {lead.activities.map((a) => (
+                <li key={a.id} className="rounded-lg bg-gray-50 px-3 py-2 text-sm dark:bg-surface-dark-3/50">
+                  <p className="text-gray-800 dark:text-violet-100">{a.text}</p>
+                  <p className="mt-0.5 text-[11px] text-gray-400">{a.kind === 'STAGE' ? 'Stage' : a.kind.charAt(0) + a.kind.slice(1).toLowerCase()} · {new Date(a.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+// ── Board ─────────────────────────────────────────────────────────────────────
+
+export function SalesBoard() {
+  const { data, isLoading, error } = useLeads();
+  const { data: access } = useFinanceAccess();
+  const update = useUpdateLead();
+  const [q, setQ] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const today = istDayKey();
+
+  const leads = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return (data?.leads ?? []).filter((l) => !t || [l.name, l.company, l.phone, l.email, l.source].some((v) => v?.toLowerCase().includes(t)));
+  }, [data, q]);
+
+  if (isLoading) return <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-brand" /></div>;
+  if (error || !data) return <p className="py-10 text-center text-sm text-status-absent">Could not load the leads. Please try again.</p>;
+
+  const s = data.summary;
+  const due = data.leads.filter((l) => ['overdue', 'today'].includes(followUpStatus(l.stage, l.nextFollowUp, today) ?? '')).length;
+
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+        <StatCard label="Open pipeline" value={inr(s.openValue)} note={`${s.openCount} open lead${s.openCount === 1 ? '' : 's'}`} />
+        <StatCard label="Likely to close" value={inr(s.weightedValue)} note="Value × usual chance per stage" />
+        <StatCard label="Won" value={inr(s.won.value)} note={`${s.won.count} deal${s.won.count === 1 ? '' : 's'}`} tone="text-green-600" />
+        <StatCard label="Win rate" value={s.winRate == null ? '—' : `${s.winRate}%`} note={`${s.won.count} won · ${s.lost} lost`} />
+        <StatCard label="Follow-ups due" value={String(due)} note="Today or overdue" tone={due ? 'text-amber-600' : undefined} />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative w-64 max-w-full">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search leads…" className={`${INPUT} pl-9`} />
+        </div>
+        <div className="flex-1" />
+        <button className={BTN} onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add lead</button>
+      </div>
+
+      <div className="flex gap-4 overflow-x-auto pb-3">
+        {STAGES.map((st) => {
+          const col = leads.filter((l) => l.stage === st.value);
+          const total = col.reduce((n, l) => n + (l.valueInr ?? 0), 0);
+          return (
+            <div key={st.value} className="w-64 shrink-0 rounded-xl bg-gray-50 p-3 dark:bg-surface-dark-3/50">
+              <div className="mb-3 flex items-center justify-between">
+                <div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: st.color }} /><span className="text-sm font-semibold text-gray-900 dark:text-white">{st.label}</span><span className="text-xs text-gray-400">{col.length}</span></div>
+                <span className="text-xs tabular-nums text-gray-500">{inr(total)}</span>
+              </div>
+              <div className="space-y-2">
+                {col.map((l) => (
+                  <div key={l.id} className="cursor-pointer rounded-lg border border-gray-200 bg-white p-3 transition-colors hover:border-violet-300 dark:border-violet-900/40 dark:bg-surface-dark-3" onClick={() => setOpen(l.id)}>
+                    <p className="text-sm font-medium text-gray-900 dark:text-white">{l.name}</p>
+                    {l.company && <p className="text-xs text-gray-500">{l.company}</p>}
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      {l.valueInr != null && <span className="text-xs font-semibold tabular-nums text-gray-700 dark:text-violet-100">{inr(l.valueInr)}</span>}
+                      <FollowChip lead={l} today={today} />
+                    </div>
+                    <select
+                      value={l.stage} aria-label={`Move ${l.name}`}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => { if (e.target.value === 'LOST') setOpen(l.id); else update.mutate({ id: l.id, stage: e.target.value }); }}
+                      className="mt-2 w-full rounded border border-gray-200 bg-transparent px-1.5 py-1 text-xs text-gray-600 dark:border-violet-900/40 dark:text-violet-200/70"
+                    >
+                      {STAGES.map((x) => <option key={x.value} value={x.value}>{stageLabel(x.value)}</option>)}
+                    </select>
+                  </div>
+                ))}
+                {col.length === 0 && <p className="px-1 py-3 text-center text-xs text-gray-400">Nothing here</p>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {adding && <AddLeadModal onClose={() => setAdding(false)} />}
+      {open && <LeadModal id={open} today={today} isAdmin={!!access?.isAdmin} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}

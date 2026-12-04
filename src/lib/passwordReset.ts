@@ -1,0 +1,76 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { prisma } from '@/lib/prisma';
+import { hashPassword } from '@/lib/passwordUtils';
+import { recordSuccess } from '@/lib/loginThrottle';
+
+/**
+ * "Forgot password" by email link.
+ *  - The link carries a random 256-bit token. Only its SHA-256 hash is stored (as the row id), so a copy of the
+ *    database cannot be used to reset anyone's password.
+ *  - A link works once and expires after 30 minutes. Asking again cancels the earlier link.
+ *  - The answer to "send me a link" is the same whether or not the email has an account.
+ */
+export const RESET_TTL_MS = 30 * 60_000;
+export const MAX_PER_USER_PER_HOUR = 3;
+export const MAX_PER_IP_PER_HOUR = 10;
+
+export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+export const newToken = () => randomBytes(32).toString('base64url');
+
+export interface ResetRequest { token: string; user: { id: string; name: string; email: string } }
+
+/** Makes a link for this email if it belongs to an active account that has a password, and the limits allow it. */
+export async function requestReset(rawEmail: string, ip: string | null, now = new Date()): Promise<ResetRequest | null> {
+  const email = rawEmail.trim().toLowerCase();
+  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, name: true, email: true, isActive: true, passwordHash: true, hashedPassword: true } });
+  if (!user || !user.isActive || !(user.passwordHash ?? user.hashedPassword)) return null;
+
+  const since = new Date(now.getTime() - 3600_000);
+  const [byUser, byIp] = await Promise.all([
+    prisma.passwordResetToken.count({ where: { userId: user.id, createdAt: { gte: since } } }),
+    ip ? prisma.passwordResetToken.count({ where: { ip, createdAt: { gte: since } } }) : Promise.resolve(0),
+  ]);
+  if (byUser >= MAX_PER_USER_PER_HOUR || byIp >= MAX_PER_IP_PER_HOUR) return null;
+
+  // an earlier unused link stops working
+  await prisma.passwordResetToken.updateMany({ where: { userId: user.id, usedAt: { isSet: false } }, data: { usedAt: now } });
+
+  const token = newToken();
+  await prisma.passwordResetToken.create({ data: { id: hashToken(token), userId: user.id, ip, expiresAt: new Date(now.getTime() + RESET_TTL_MS) } });
+  return { token, user: { id: user.id, name: user.name, email: user.email } };
+}
+
+export type ResetCheck = { ok: true; userId: string } | { ok: false };
+
+/** Is this link still good? (Does not use it up.) */
+export async function checkToken(token: string, now = new Date()): Promise<ResetCheck> {
+  if (!token || token.length < 20 || token.length > 200) return { ok: false };
+  const row = await prisma.passwordResetToken.findUnique({ where: { id: hashToken(token) } });
+  if (!row || row.usedAt || row.expiresAt.getTime() <= now.getTime()) return { ok: false };
+  return { ok: true, userId: row.userId };
+}
+
+/**
+ * Sets the new password and uses the link up. The link is claimed first (only one request can claim it), so two
+ * clicks at once cannot both succeed. Also clears any sign-in lockout and cancels the person's other links.
+ */
+export async function completeReset(token: string, newPassword: string, now = new Date()): Promise<{ ok: true; userId: string; name: string; email: string } | { ok: false }> {
+  const check = await checkToken(token, now);
+  if (!check.ok) return { ok: false };
+
+  const claimed = await prisma.passwordResetToken.updateMany({
+    where: { id: hashToken(token), usedAt: { isSet: false }, expiresAt: { gt: now } },
+    data:  { usedAt: now },
+  });
+  if (claimed.count !== 1) return { ok: false };
+
+  const hash = await hashPassword(newPassword);
+  const user = await prisma.user.update({
+    where: { id: check.userId },
+    data: { passwordHash: hash, hashedPassword: hash, mustChangePasswordOnLogin: false, passwordChangedAt: now, passwordSetBy: 'SELF', tempPassword: null },
+    select: { id: true, name: true, email: true },
+  });
+  await prisma.passwordResetToken.updateMany({ where: { userId: user.id, usedAt: { isSet: false } }, data: { usedAt: now } });
+  await recordSuccess(user.email);
+  return { ok: true, userId: user.id, name: user.name, email: user.email };
+}
