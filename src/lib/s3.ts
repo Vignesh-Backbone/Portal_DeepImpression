@@ -3,7 +3,23 @@
  * Never import this in client components.
  */
 import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { put as blobPut, del as blobDel } from '@vercel/blob';
+
+/**
+ * Files go to AWS S3 when it is configured. Otherwise they go to Vercel Blob (BLOB_READ_WRITE_TOKEN, which Vercel
+ * sets when a Blob store is connected to the project). Everything stored here is meant to be public (photos, logos),
+ * and Blob gives each file a random, unguessable name, as S3 public URLs are.
+ */
+function s3Configured(): boolean {
+  return !!(process.env.AWS_REGION && process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY && process.env.AWS_S3_BUCKET);
+}
+function blobConfigured(): boolean {
+  return !s3Configured() && !!process.env.BLOB_READ_WRITE_TOKEN;
+}
+/** A Vercel Blob URL looks like https://<store>.public.blob.vercel-storage.com/<path>. */
+function isBlobUrl(url: string): boolean {
+  try { return new URL(url).hostname.endsWith('.blob.vercel-storage.com'); } catch { return false; }
+}
 
 function getS3Client(): S3Client {
   const region    = process.env.AWS_REGION;
@@ -44,6 +60,10 @@ export async function uploadToS3(
   body:        Buffer,
   contentType: string,
 ): Promise<string> {
+  if (blobConfigured()) {
+    const blob = await blobPut(key, body, { access: 'public', contentType, addRandomSuffix: true, cacheControlMaxAge: 31536000 });
+    return blob.url;
+  }
   const client = getS3Client();
   const bucket = getBucket();
 
@@ -60,6 +80,7 @@ export async function uploadToS3(
 
 /** Delete an object from S3 by key. */
 export async function deleteFromS3(key: string): Promise<void> {
+  if (isBlobUrl(key)) { await blobDel(key); return; }
   const client = getS3Client();
   const bucket = getBucket();
   await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
@@ -67,6 +88,8 @@ export async function deleteFromS3(key: string): Promise<void> {
 
 /** Extract the S3 key from a full S3/CDN URL. Returns null if not parseable. */
 export function extractS3Key(url: string): string | null {
+  // Blob files are deleted by their full URL, so the URL itself is the key.
+  if (isBlobUrl(url)) return url;
   try {
     const cdn    = process.env.AWS_S3_PUBLIC_URL;
     const bucket = process.env.AWS_S3_BUCKET;

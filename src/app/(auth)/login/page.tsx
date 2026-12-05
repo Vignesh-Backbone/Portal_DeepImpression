@@ -3,7 +3,7 @@
 import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { signIn } from 'next-auth/react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -21,7 +21,6 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl = searchParams?.get('callbackUrl') ?? null;
   const [showPassword, setShowPassword] = useState(false);
@@ -49,16 +48,16 @@ function LoginForm() {
       setServerError('Sign-in failed. Check your email and password. After several wrong attempts sign-in is paused for 15 minutes. If you still cannot get in, contact your administrator.');
     } else {
       // Check if user must change password
-      const session = await fetch('/api/auth/session').then((r) => r.json()) as { user?: { mustChangePassword?: boolean } };
-      if (session?.user?.mustChangePassword) {
-        router.push('/change-password');
-      } else {
-        toast.success('Signed in successfully!');
-        // Honor a callbackUrl (e.g. set by middleware redirecting from /oauth/authorize)
-        // so third-party MCP/OAuth connections return to the right place after login.
-        router.push(callbackUrl && callbackUrl.startsWith('/') ? callbackUrl : '/dashboard');
-      }
-      router.refresh();
+      const session = await fetch('/api/auth/session', { cache: 'no-store' }).then((r) => r.json()) as { user?: { mustChangePassword?: boolean } };
+      // Honor a callbackUrl (e.g. set by middleware redirecting from /oauth/authorize)
+      // so third-party MCP/OAuth connections return to the right place after login.
+      const target = session?.user?.mustChangePassword
+        ? '/change-password'
+        : (callbackUrl && callbackUrl.startsWith('/') && !callbackUrl.startsWith('//') ? callbackUrl : '/dashboard');
+      if (target !== '/change-password') toast.success('Signed in successfully!');
+      // A full page load, not router.push + router.refresh: those two raced (the refresh re-rendered /login and
+      // cancelled the push), so people had to sign in twice. A fresh load also sends the new session cookie everywhere.
+      window.location.assign(target);
     }
   };
 
