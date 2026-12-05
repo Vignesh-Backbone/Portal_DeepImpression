@@ -34,7 +34,7 @@ export default async function AuthorizePage(props: PageProps) {
   function errorPage(title: string, description: string) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#FAFAFC] dark:bg-canvas-dark px-6">
-        <div className="max-w-sm w-full rounded-2xl border border-gray-100 dark:border-violet-900/40 bg-white dark:bg-surface-dark-2 p-8 text-center shadow-[0_8px_40px_-12px_rgba(142,81,255,0.18)]">
+        <div className="max-w-sm w-full rounded-2xl border border-gray-100 dark:border-violet-900/40 bg-white dark:bg-surface-dark-2 p-8 text-center shadow-[0_8px_40px_-12px_rgba(43,36,109,0.18)]">
           <p className="text-lg font-semibold text-gray-900 dark:text-white mb-2">{title}</p>
           <p className="text-sm text-gray-500 dark:text-violet-300/55">{description}</p>
         </div>
@@ -62,7 +62,7 @@ export default async function AuthorizePage(props: PageProps) {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#FAFAFC] dark:bg-canvas-dark px-6">
-      <div className="max-w-sm w-full rounded-2xl border border-gray-100 dark:border-violet-900/40 bg-white dark:bg-surface-dark-2 p-8 shadow-[0_8px_40px_-12px_rgba(142,81,255,0.18)]">
+      <div className="max-w-sm w-full rounded-2xl border border-gray-100 dark:border-violet-900/40 bg-white dark:bg-surface-dark-2 p-8 shadow-[0_8px_40px_-12px_rgba(43,36,109,0.18)]">
         <div className="flex items-center justify-center gap-3 mb-6">
           <div className="w-11 h-11 rounded-xl bg-brand/10 dark:bg-violet-500/15 flex items-center justify-center">
             <Bot className="w-5 h-5 text-brand dark:text-violet-300" />
@@ -77,7 +77,7 @@ export default async function AuthorizePage(props: PageProps) {
           {client.clientName} wants to connect
         </h1>
         <p className="text-sm text-gray-500 dark:text-violet-300/55 text-center mb-6">
-          to Deep Impression Desk, as <span className="font-medium text-gray-700 dark:text-violet-200">{userName}</span>
+          to Backbone Dungeon, as <span className="font-medium text-gray-700 dark:text-violet-200">{userName}</span>
         </p>
 
         <div className="bg-gray-50 dark:bg-surface-dark-3 rounded-xl p-4 mb-6">

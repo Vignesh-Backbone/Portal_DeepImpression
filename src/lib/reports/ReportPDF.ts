@@ -25,10 +25,10 @@ const hex = (h: string) => {
 };
 
 const C = {
-  primary: hex('#8E51FF'), // Violet 600
-  primaryLight: hex('#EDE9FE'), // Violet 100
-  primaryBorder: hex('#DDD6FF'), // Violet 200
-  primaryDark: hex('#5D0EC0'), // Violet 800
+  primary: hex('#2B246D'), // Violet 600
+  primaryLight: hex('#E6E4F5'), // Violet 100
+  primaryBorder: hex('#CCC8EB'), // Violet 200
+  primaryDark: hex('#2B246D'), // Violet 800
   dark: hex('#111827'), // Gray 900
   body: hex('#374151'), // Gray 700
   muted: hex('#6B7280'), // Gray 500
@@ -215,7 +215,7 @@ function drawTopHeader(
   rect(page, 0, headerY, PW, headerH, C.primary);
 
   // Left: Company name
-  txt(page, data.companyName || 'Deep Impression', ML, headerY + 16, 13, bold, C.white);
+  txt(page, data.companyName || 'Backbone Dungeon', ML, headerY + 16, 13, bold, C.white);
 
   // Center: "MONTHLY PROJECT REPORT"
   const title = 'MONTHLY PROJECT REPORT';
@@ -224,7 +224,7 @@ function drawTopHeader(
   // Right: Month & Generated Date
   txtRight(page, data.monthLabel, PW - MR, headerY + 22, 12, bold, C.white);
   const genDateStr = `Generated: ${format(new Date(data.generatedAt || new Date()), 'dd MMM yyyy')}`;
-  txtRight(page, genDateStr, PW - MR, headerY + 10, 7.5, regular, hex('#DDD6FF'));
+  txtRight(page, genDateStr, PW - MR, headerY + 10, 7.5, regular, hex('#CCC8EB'));
 
   // Project Info Subheader Strip
   const subH = 26;
@@ -258,7 +258,7 @@ function drawFooter(
   totalPages: number
 ) {
   line(page, ML, FOOTER_Y + 12, PW - MR, FOOTER_Y + 12, C.border);
-  txt(page, `${data.companyName || 'Deep Impression'}  ·  ${data.projectName}  ·  ${data.monthLabel} Report`, ML, FOOTER_Y + 2, 7.5, regular, C.muted);
+  txt(page, `${data.companyName || 'Backbone Dungeon'}  ·  ${data.projectName}  ·  ${data.monthLabel} Report`, ML, FOOTER_Y + 2, 7.5, regular, C.muted);
   txtCenter(page, 'Confidential — For Internal Use Only', PW / 2, FOOTER_Y + 2, 7.5, regular, C.muted);
   txtRight(page, `Page ${pageNum} of ${totalPages}`, PW - MR, FOOTER_Y + 2, 7.5, regular, C.muted);
 }

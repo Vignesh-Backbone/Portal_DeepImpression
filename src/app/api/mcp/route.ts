@@ -33,7 +33,7 @@ async function handle(req: NextRequest): Promise<Response> {
   // Serverless-friendly: a fresh server+transport per request (stateless
   // mode — no sessionIdGenerator), since nothing here persists in-process
   // memory between invocations anyway.
-  const server = new McpServer({ name: 'deep-impression-desk', version: '1.0.0' });
+  const server = new McpServer({ name: 'backbone-dungeon', version: '1.0.0' });
   registerMcpTools(server, { baseUrl: getOrigin(), token });
 
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });

@@ -43,7 +43,7 @@ function ResetForm() {
     }
   }
 
-  const card = 'rounded-2xl border border-gray-100 bg-white p-8 shadow-[0_8px_40px_-12px_rgba(142,81,255,0.18)]';
+  const card = 'rounded-2xl border border-gray-100 bg-white p-8 shadow-[0_8px_40px_-12px_rgba(43,36,109,0.18)]';
 
   if (state === 'checking') return <div className={`${card} flex justify-center`}><Loader2 className="h-6 w-6 animate-spin text-brand" /></div>;
 

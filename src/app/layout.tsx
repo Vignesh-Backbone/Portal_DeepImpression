@@ -3,20 +3,18 @@ import { GeistSans } from 'geist/font/sans';
 import { Toaster } from 'sonner';
 import './globals.css';
 import { PwaRegister } from '@/components/pwa/PwaRegister';
-import { FaviconAnimator } from '@/components/pwa/FaviconAnimator';
 
 export const metadata: Metadata = {
   title: {
-    default:  'Deep Impression',
-    template: '%s | Deep Impression',
+    default:  'Backbone Dungeon',
+    template: '%s | Backbone Dungeon',
   },
   description: 'Employee self-service portal — attendance, leaves, tasks, and more.',
-  applicationName: 'DI Desk',
-  appleWebApp: { capable: true, title: 'DI Desk', statusBarStyle: 'black-translucent' },
-  // The tab icon: white mark on a dark tile (the website keeps the purple one). favicon.ico is the still frame;
-  // the GIF hops and sparkles (Firefox plays it; FaviconAnimator plays it in Chrome/Edge).
+  applicationName: 'Backbone',
+  appleWebApp: { capable: true, title: 'Backbone', statusBarStyle: 'black-translucent' },
+  // Backbone mark on a white tile.
   icons: {
-    icon: [{ url: '/favicon.gif', type: 'image/gif' }],
+    icon: [{ url: '/favicon.ico', sizes: 'any' }, { url: '/favicon.png', type: 'image/png', sizes: '32x32' }],
     apple: '/icons/apple-touch-icon.png',
   },
 };
@@ -24,7 +22,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#ffffff' },
-    { media: '(prefers-color-scheme: dark)', color: '#0b0817' },
+    { media: '(prefers-color-scheme: dark)', color: '#16123A' },
   ],
 };
 
@@ -56,7 +54,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-full font-sans">
         {children}
         <PwaRegister />
-        <FaviconAnimator />
         <Toaster
           richColors
           position="top-right"

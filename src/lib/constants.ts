@@ -1,9 +1,9 @@
 // One paid leave for everyone (1.5 days a month, see src/lib/leavePolicy.ts). SICK and CASUAL stay in the list only so
 // that old records still show a name; they are called Paid Leave too and are never offered.
 export const LEAVE_TYPES = [
-  { value: 'EARNED',    label: 'Paid Leave',          color: '#8E51FF' },
-  { value: 'SICK',      label: 'Paid Leave',          color: '#8E51FF' },
-  { value: 'CASUAL',    label: 'Paid Leave',          color: '#8E51FF' },
+  { value: 'EARNED',    label: 'Paid Leave',          color: '#2B246D' },
+  { value: 'SICK',      label: 'Paid Leave',          color: '#2B246D' },
+  { value: 'CASUAL',    label: 'Paid Leave',          color: '#2B246D' },
   { value: 'LOP',       label: 'Loss of Pay',         color: '#DC2626' },
   { value: 'COMP_OFF',  label: 'Compensatory Off',    color: '#7C3AED' },
   { value: 'MATERNITY', label: 'Maternity Leave',     color: '#0891B2' },

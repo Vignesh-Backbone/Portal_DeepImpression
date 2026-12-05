@@ -161,7 +161,7 @@ describe('Google Drive client', () => {
 
     expect((await accessToken(f))).toBe('tok');
     const file = await uploadFile({ name: 'Payslip.pdf', mimeType: 'application/pdf', body: Buffer.from('%PDF-1.7'), folderId: 'FOLDER' }, f);
-    await shareWithEmail(file.id, 'asha@deepimpression.in', f);
+    await shareWithEmail(file.id, 'asha@example.com', f);
 
     const assertion = new URLSearchParams(String(calls[0].init?.body)).get('assertion')!;
     expect(assertion.split('.')).toHaveLength(3);
@@ -170,7 +170,7 @@ describe('Google Drive client', () => {
     expect(String(upload.init?.body)).toContain('copyRequiresWriterPermission');
     expect((upload.init?.headers as Record<string, string>).Authorization).toBe('Bearer tok');
     const share = calls.find((c) => c.url.includes('/permissions'))!;
-    expect(JSON.parse(String(share.init?.body))).toEqual({ type: 'user', role: 'reader', emailAddress: 'asha@deepimpression.in' });
+    expect(JSON.parse(String(share.init?.body))).toEqual({ type: 'user', role: 'reader', emailAddress: 'asha@example.com' });
     expect(calls.filter((c) => c.url.includes('/permissions'))).toHaveLength(1);
     delete process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
     resetDriveTokenForTests();

@@ -47,7 +47,7 @@ export async function createBackup(now = new Date()): Promise<BackupResult> {
   let documents = 0;
   for (const n of names) { data[n] = await dumpCollection(n); documents += data[n].length; }
 
-  const file = gzipSync(Buffer.from(JSON.stringify({ app: 'deep-impression-portal', format: 1, createdAt: now.toISOString(), skipped: [...SKIP], collections: data })));
+  const file = gzipSync(Buffer.from(JSON.stringify({ app: 'backbone-dungeon', format: 1, createdAt: now.toISOString(), skipped: [...SKIP], collections: data })));
   const name = `${BACKUP_PREFIX}${istDate(now)}.json.gz`;
   await uploadFile({ name, mimeType: 'application/gzip', body: file, folderId: folder });
 

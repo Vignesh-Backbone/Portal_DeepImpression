@@ -34,7 +34,7 @@ export function Donut({ slices, size = 160, thickness = 16, center, className }:
   );
 }
 
-export function Ring({ value, size = 96, thickness = 9, color = '#8E51FF', children }: {
+export function Ring({ value, size = 96, thickness = 9, color = '#2B246D', children }: {
   value: number; size?: number; thickness?: number; color?: string; children?: ReactNode;
 }) {
   const pct = Math.max(0, Math.min(100, value));

@@ -38,7 +38,7 @@ export function ConnectLLMTab() {
   const [freshToken,  setFreshToken]        = useState<string | null>(null);
   const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
 
-  const apiOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://desk.deepimpression.in';
+  const apiOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://backbone-dungeon.vercel.app';
   const mcpUrl = `${apiOrigin}/api/mcp`;
 
   function handleCreate() {
@@ -54,7 +54,7 @@ export function ConnectLLMTab() {
 
   const mcpConfigSnippet = freshToken ? JSON.stringify({
     mcpServers: {
-      'deep-impression-desk': {
+      'backbone-dungeon': {
         command: 'node',
         args:    ['/path/to/Internal_Portal/mcp-server/dist/index.js'],
         env: {

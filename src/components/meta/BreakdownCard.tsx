@@ -12,7 +12,7 @@ const KINDS = [
   { id: 'placement' as const,  label: 'Placement',    hint: 'Facebook, Instagram, feed, reels…' },
   { id: 'device' as const,     label: 'Device',       hint: 'Mobile, desktop, tablet' },
 ];
-const COLORS = ['#8E51FF', '#06B6D4', '#10B981', '#F59E0B', '#F43F5E', '#3B82F6', '#A855F7', '#84CC16'];
+const COLORS = ['#2B246D', '#06B6D4', '#10B981', '#F59E0B', '#F43F5E', '#3B82F6', '#A855F7', '#84CC16'];
 
 export function BreakdownCard({ scope, currency, resultLabel }: { scope: MetaScope; currency: string; resultLabel: string }) {
   const [kind, setKind] = useState<(typeof KINDS)[number]['id']>('age_gender');

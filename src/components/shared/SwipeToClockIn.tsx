@@ -118,7 +118,7 @@ export function SwipeToClockIn({ name, avatarUrl, onComplete, label = 'Swipe to 
   );
 }
 
-const BURST_COLORS = ['#8E51FF', '#10B981', '#F59E0B', '#F43F5E', '#06B6D4'];
+const BURST_COLORS = ['#2B246D', '#10B981', '#F59E0B', '#F43F5E', '#06B6D4'];
 
 /** A small spray of dots from the reader when the swipe succeeds. */
 function Burst() {

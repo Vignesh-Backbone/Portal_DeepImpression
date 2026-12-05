@@ -161,7 +161,7 @@ export function LedgerTab() {
             <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-violet-900/40 dark:bg-surface-dark-3">
               <p className="mb-2 text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-violet-300/55">Biggest categories</p>
               <div className="space-y-1.5">{data.byCategory.slice(0, 3).map((c) => (
-                <div key={c.category} className="grid grid-cols-[6rem_1fr_4.5rem] items-center gap-2 text-xs"><span className="truncate text-gray-600 dark:text-violet-200/70">{c.category}</span><Bar value={c.amount} max={data.byCategory[0].amount} color="#8E51FF" /><span className="text-right tabular-nums">{inr(c.amount)}</span></div>
+                <div key={c.category} className="grid grid-cols-[6rem_1fr_4.5rem] items-center gap-2 text-xs"><span className="truncate text-gray-600 dark:text-violet-200/70">{c.category}</span><Bar value={c.amount} max={data.byCategory[0].amount} color="#2B246D" /><span className="text-right tabular-nums">{inr(c.amount)}</span></div>
               ))}{data.byCategory.length === 0 && <p className="text-xs text-gray-400">Nothing yet.</p>}</div>
             </div>
           </div>

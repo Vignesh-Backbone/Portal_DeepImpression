@@ -132,7 +132,7 @@ export function FocusMode({ open, onClose, title, humanId, taskId }: { open: boo
           <svg viewBox="0 0 280 280" className="size-full -rotate-90">
             <circle cx="140" cy="140" r={R} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="10" />
             <circle cx="140" cy="140" r={R} fill="none" stroke="url(#focusGrad)" strokeWidth="10" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} className="transition-[stroke-dashoffset] duration-500" />
-            <defs><linearGradient id="focusGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#A684FF" /><stop offset="100%" stopColor="#E879F9" /></linearGradient></defs>
+            <defs><linearGradient id="focusGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#7F77C6" /><stop offset="100%" stopColor="#E879F9" /></linearGradient></defs>
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
             <span className="text-6xl font-semibold tabular-nums tracking-tight">{fmt(left)}</span>

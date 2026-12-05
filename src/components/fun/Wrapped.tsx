@@ -103,7 +103,7 @@ export function WrappedStory({ open, onClose, period, firstName }: { open: boole
 
   const copy = async () => {
     if (!data) return;
-    const text = `My ${data.label} Wrapped at Deep Impression: ${data.finished} tasks finished${data.onTimePct !== null ? ` (${data.onTimePct}% on time)` : ''}${data.busiestDay ? `, power day ${data.busiestDay.name}` : ''}${data.topClient ? `, top client ${data.topClient.name}` : ''}. Personality: ${data.personality.name} ✨`;
+    const text = `My ${data.label} Wrapped at Backbone Dungeon: ${data.finished} tasks finished${data.onTimePct !== null ? ` (${data.onTimePct}% on time)` : ''}${data.busiestDay ? `, power day ${data.busiestDay.name}` : ''}${data.topClient ? `, top client ${data.topClient.name}` : ''}. Personality: ${data.personality.name} ✨`;
     try { await navigator.clipboard.writeText(text); toast.success('Copied — paste it in Slack!'); } catch { toast.error('Could not copy'); }
   };
 
@@ -181,7 +181,7 @@ export function WrappedCard({ firstName }: { firstName: string }) {
       <div aria-hidden className="pointer-events-none absolute inset-0 opacity-20 [background-image:repeating-radial-gradient(circle_at_100%_0%,transparent_0_22px,white_22px_23px)]" />
       <div className="relative flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-white/80"><Gift className="size-3.5" /> Deep Impression Wrapped</p>
+          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-white/80"><Gift className="size-3.5" /> Backbone Dungeon Wrapped</p>
           <p className="mt-1 text-lg font-semibold">{month.data ? `Your ${month.data.label} story is ready` : 'Your story, from your own work'}</p>
           <p className="text-sm text-white/80">{month.data ? `${month.data.finished} tasks, ${month.data.daysIn} days in, and your work personality.` : 'Tasks, power day, top client and more.'}</p>
         </div>

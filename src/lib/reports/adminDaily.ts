@@ -126,7 +126,7 @@ function list(items: string[], max = 4) {
 }
 
 function renderHtml(slot: Slot, dateLabel: string, rows: PersonRow[], c: { in: number; missing: number; leave: number; finished: number; dueToday: number; overdue: number }) {
-  const base = (process.env.NEXTAUTH_URL ?? 'https://desk.deepimpression.in').replace(/\/$/, '');
+  const base = (process.env.NEXTAUTH_URL ?? 'https://backbone-dungeon.vercel.app').replace(/\/$/, '');
   const stateColor: Record<PersonRow['state'], string> = { in: '#059669', out: '#2563eb', leave: '#db2777', missing: '#dc2626', anywhere: '#71717a' };
   const td = 'padding:8px 10px;border-bottom:1px solid #f4f4f5;vertical-align:top;font-size:13px';
   const th = 'padding:8px 10px;text-align:left;font-size:11px;color:#71717a;text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid #e4e4e7';
@@ -153,7 +153,7 @@ function renderHtml(slot: Slot, dateLabel: string, rows: PersonRow[], c: { in: n
     : `<th style="${th}">Person</th><th style="${th}">Finished today</th><th style="${th}">Still due today</th><th style="${th};text-align:center">Overdue</th>`;
 
   return `<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:680px;margin:0 auto;color:#18181b">
-  <div style="background:linear-gradient(135deg,#8E51FF,#c026d3);border-radius:14px 14px 0 0;padding:18px 22px;color:#fff">
+  <div style="background:linear-gradient(135deg,#2B246D,#c026d3);border-radius:14px 14px 0 0;padding:18px 22px;color:#fff">
     <div style="font-size:11px;font-weight:700;letter-spacing:.12em;opacity:.85">DEEP IMPRESSION · ${slot === 'morning' ? 'MORNING' : 'EVENING'} REPORT</div>
     <div style="font-size:20px;font-weight:700;margin-top:4px">${esc(dateLabel)}</div>
   </div>
@@ -172,8 +172,8 @@ function renderHtml(slot: Slot, dateLabel: string, rows: PersonRow[], c: { in: n
     <h3 style="font-size:15px;margin:22px 0 6px">${slot === 'morning' ? "Today's tasks" : 'What got done'}</h3>
     <table role="presentation" style="width:100%;border-collapse:collapse"><tr>${taskHead}</tr>${taskRows}</table>
 
-    <p style="margin:22px 0 0"><a href="${base}/attendance/team" style="display:inline-block;background:#8E51FF;color:#fff;text-decoration:none;font-weight:600;padding:10px 16px;border-radius:10px">Open Team Time</a>
-    <a href="${base}/tasks" style="display:inline-block;margin-left:8px;color:#8E51FF;text-decoration:none;font-weight:600;padding:10px 6px">Task Board →</a></p>
+    <p style="margin:22px 0 0"><a href="${base}/attendance/team" style="display:inline-block;background:#2B246D;color:#fff;text-decoration:none;font-weight:600;padding:10px 16px;border-radius:10px">Open Team Time</a>
+    <a href="${base}/tasks" style="display:inline-block;margin-left:8px;color:#2B246D;text-decoration:none;font-weight:600;padding:10px 6px">Task Board →</a></p>
     <p style="margin:16px 0 0;font-size:11px;color:#a1a1aa">Sent to admins on working days at 10:30 am and 7:30 pm. Times are India time.</p>
   </div>
 </div>`;

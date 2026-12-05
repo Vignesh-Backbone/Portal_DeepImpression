@@ -20,7 +20,7 @@ export default async function ApprovePage({ params }: { params: Promise<{ token:
       <div className="mx-auto max-w-xl">
         <div className="mb-6 flex items-center gap-2">
           <img src="/icons/icon-192.png" alt="" className="size-8 rounded-lg" />
-          <span className="text-sm font-semibold text-zinc-800 dark:text-white">Deep Impression</span>
+          <span className="text-sm font-semibold text-zinc-800 dark:text-white">Backbone Dungeon</span>
         </div>
         {children}
       </div>

@@ -1,11 +1,11 @@
 import { DRIVE_API, DriveError, driveCall, driveSetup, ensureFolder } from '@/lib/google/drive';
 
-// One Google Drive folder per client, kept under "Deep Impression Portal / Clients". The portal makes the folders
+// One Google Drive folder per client, kept under "Backbone Dungeon / Clients". The portal makes the folders
 // (the Drive connection can only see what it made itself) and shares the Clients folder with the team, so every
 // client folder inside opens for them.
 
 export const CLIENT_SUBFOLDERS = ['Creatives', 'Reports', 'Approvals', 'Slack uploads', 'Brand assets', 'Contracts & invoices'] as const;
-const ROOT_NAME = 'Deep Impression Portal';
+const ROOT_NAME = 'Backbone Dungeon';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 
 export { folderUrl } from '@/lib/clientDriveLinks';

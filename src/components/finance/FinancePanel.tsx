@@ -15,7 +15,7 @@ const TABS: [Tab, string][] = [['overview', 'Overview'], ['ledger', 'Money in & 
 const shortMonth = (m: string) => new Date(`${m}-01T12:00:00Z`).toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' });
 const niceDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-function Bar({ value, max, color = 'var(--color-brand, #8E51FF)' }: { value: number; max: number; color?: string }) {
+function Bar({ value, max, color = 'var(--color-brand, #2B246D)' }: { value: number; max: number; color?: string }) {
   return <div className="h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-white/10"><div className="h-full rounded-full" style={{ width: `${max ? Math.max(value > 0 ? 2 : 0, (value / max) * 100) : 0}%`, backgroundColor: color }} /></div>;
 }
 

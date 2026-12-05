@@ -10,7 +10,7 @@ export type Tone = 'violet' | 'cyan' | 'emerald' | 'amber' | 'rose' | 'blue';
 
 // The gradient behind the icon, and the matching sparkline/stroke colour.
 const TONE: Record<Tone, { chip: string; stroke: string }> = {
-  violet:  { chip: 'from-violet-500 to-purple-600',  stroke: '#8E51FF' },
+  violet:  { chip: 'from-violet-500 to-purple-600',  stroke: '#2B246D' },
   cyan:    { chip: 'from-cyan-500 to-blue-600',      stroke: '#06B6D4' },
   emerald: { chip: 'from-emerald-500 to-teal-600',   stroke: '#10B981' },
   amber:   { chip: 'from-amber-500 to-orange-600',   stroke: '#F59E0B' },

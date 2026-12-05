@@ -7,7 +7,7 @@ import { clearLink, forgetCachedLink, saveLink } from '@/lib/google/driveLink';
 import { exchangeCode, oauthClient } from '@/lib/google/driveOAuth';
 
 const STATE_COOKIE = 'di-drive-state';
-const ROOT_NAME = 'Deep Impression Portal';
+const ROOT_NAME = 'Backbone Dungeon';
 
 /** Google sends the admin back here with a one-time code. We swap it for lasting access and make the folders. */
 export async function GET(req: NextRequest) {

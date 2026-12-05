@@ -56,7 +56,7 @@ export function TaskCard({ task, isDragging = false, justDropped = false, isDark
   const deleteMutation = useDeleteTask();
 
   const dropFlash = justDropped
-    ? { backgroundColor: isDark ? ['#4D179A', '#131317'] : ['#EDE9FE', '#ffffff'] }
+    ? { backgroundColor: isDark ? ['#221C57', '#131317'] : ['#E6E4F5', '#ffffff'] }
     : {};
 
   const isOverdue = task.dueDate != null

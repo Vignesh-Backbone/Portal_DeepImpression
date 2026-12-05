@@ -21,12 +21,12 @@ const nice = (key: string) => new Date(`${key}T12:00:00Z`).toLocaleDateString('e
 function emailHtml(title: string, line: string, link: string) {
   return `<!DOCTYPE html><html><body style="font-family: Inter, Arial, sans-serif; background:#f8fafc; margin:0; padding:32px;">
   <div style="max-width:520px; margin:0 auto; background:#fff; border-radius:12px; border:1px solid #e2e8f0; overflow:hidden;">
-    <div style="background:#8E51FF; padding:24px 32px;"><p style="color:#fff; font-size:18px; font-weight:600; margin:0;">Deep Impression</p></div>
+    <div style="background:#2B246D; padding:24px 32px;"><p style="color:#fff; font-size:18px; font-weight:600; margin:0;">Backbone Dungeon</p></div>
     <div style="padding:32px;">
       <p style="font-size:16px; font-weight:600; color:#0f172a; margin:0 0 8px;">${esc(title)}</p>
       <p style="font-size:14px; color:#475569; margin:0 0 24px;">${esc(line)}</p>
-      <a href="${link}" style="display:inline-block; background:#8E51FF; color:#fff; text-decoration:none; padding:10px 24px; border-radius:8px; font-size:14px; font-weight:500;">Open</a>
-      <p style="font-size:13px; color:#94a3b8; margin:24px 0 0;">You need your password to open it. This is an automated message from Deep Impression.</p>
+      <a href="${link}" style="display:inline-block; background:#2B246D; color:#fff; text-decoration:none; padding:10px 24px; border-radius:8px; font-size:14px; font-weight:500;">Open</a>
+      <p style="font-size:13px; color:#94a3b8; margin:24px 0 0;">You need your password to open it. This is an automated message from Backbone Dungeon.</p>
     </div></div></body></html>`;
 }
 

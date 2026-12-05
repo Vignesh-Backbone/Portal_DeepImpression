@@ -40,15 +40,15 @@ function PixelSvg({ level, sleepy }: { level: number; sleepy: boolean }) {
       {level >= 4 && <g><path d="M21 9 L32 -12 L43 9z" fill="#FBBF24" /><circle cx="32" cy="-12" r="3.6" fill="#F43F5E" /><path d="M24 4 L40 4" stroke="#F43F5E" strokeWidth="2" /></g>}
       {level === 1 ? (
         <g>
-          <ellipse cx="32" cy="36" rx="18" ry="22" fill="#F5F0FF" stroke="#8E51FF" strokeWidth="2.5" />
-          <path d="M18 34 l6 -5 l6 5 l6 -5 l6 5 l6 -5" fill="none" stroke="#8E51FF" strokeWidth="2" />
+          <ellipse cx="32" cy="36" rx="18" ry="22" fill="#F5F0FF" stroke="#2B246D" strokeWidth="2.5" />
+          <path d="M18 34 l6 -5 l6 5 l6 -5 l6 5 l6 -5" fill="none" stroke="#2B246D" strokeWidth="2" />
           {!sleepy && <><circle cx="27" cy="42" r="2" fill="#1C1C1E" /><circle cx="37" cy="42" r="2" fill="#1C1C1E" /></>}
         </g>
       ) : (
         <g>
-          <path d="M12 38c0-14 9-24 20-24s20 10 20 24v14H12z" fill="#8E51FF" />
-          <path d="M18 20l-3-13 11 7zM46 20l3-13-11 7z" fill="#8E51FF" />
-          <path d="M12 46 q20 8 40 0 v6 H12z" fill="#7008E7" />
+          <path d="M12 38c0-14 9-24 20-24s20 10 20 24v14H12z" fill="#2B246D" />
+          <path d="M18 20l-3-13 11 7zM46 20l3-13-11 7z" fill="#2B246D" />
+          <path d="M12 46 q20 8 40 0 v6 H12z" fill="#352E7E" />
           {sleepy
             ? <g stroke="#fff" strokeWidth="2.5" strokeLinecap="round"><path d="M20 35h8M36 35h8" /></g>
             : <g><circle cx="24" cy="34" r="5" fill="#fff" /><circle cx="40" cy="34" r="5" fill="#fff" /><circle cx="25" cy="35" r="2.4" fill="#1C1C1E" /><circle cx="41" cy="35" r="2.4" fill="#1C1C1E" /></g>}

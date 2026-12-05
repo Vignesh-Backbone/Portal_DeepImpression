@@ -195,7 +195,7 @@ export async function postDailyDigest(opts: { dryRun?: boolean; now?: Date; to?:
     const code = e instanceof SlackError ? e.code : 'unknown';
     console.error(`[digest] failed to post to ${channel}: ${code}`);
     if (code === 'not_in_channel' || code === 'channel_not_found') {
-      console.error('[digest] hint: the bot must be invited to the channel. In Slack open it and type /invite @Deep Impression Portal (private channels need the invite too).');
+      console.error('[digest] hint: the bot must be invited to the channel. In Slack open it and type /invite @Backbone Dungeon (private channels need the invite too).');
     }
     return { posted: false, reason: e instanceof SlackError ? e.message : 'Could not reach Slack', counts };
   }

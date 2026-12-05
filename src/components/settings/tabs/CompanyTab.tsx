@@ -161,7 +161,7 @@ export function CompanyTab() {
           {/* Legal name */}
           <div>
             <label className="text-xs font-medium text-gray-500 dark:text-violet-300/55 uppercase tracking-wider mb-1 block">Legal / Trade Name</label>
-            <input value={legalName} onChange={(e) => setLegalName(e.target.value)} placeholder="Deep Impression Marketing Systems" className={IC} />
+            <input value={legalName} onChange={(e) => setLegalName(e.target.value)} placeholder="Backbone Dungeon" className={IC} />
             <p className="text-xs text-gray-400 dark:text-violet-300/45 mt-1">As written on the GST registration. Shown in the payslip header.</p>
           </div>
 
@@ -203,7 +203,7 @@ export function CompanyTab() {
             </div>
             <div>
               <label className="text-xs font-medium text-gray-500 dark:text-violet-300/55 uppercase tracking-wider mb-1 block">Website</label>
-              <input value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://deepimpression.in" className={IC} />
+              <input value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://yourcompany.com" className={IC} />
             </div>
           </div>
 
@@ -213,7 +213,7 @@ export function CompanyTab() {
             <input
               value={payslipFooter}
               onChange={(e) => setPayslipFooter(e.target.value)}
-              placeholder={`Powered by ${name || 'Deep Impression'} Payroll`}
+              placeholder={`Powered by ${name || 'Backbone Dungeon'} Payroll`}
               className={IC}
             />
           </div>

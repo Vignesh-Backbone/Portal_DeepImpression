@@ -62,7 +62,7 @@ export function celebrationsMessage(birthdays: Celebrant[], anniversaries: Celeb
   if (birthdays.length === 0 && anniversaries.length === 0) return null;
   const lines: string[] = [];
   if (birthdays.length) lines.push(`:birthday: *Happy birthday* to ${joinNames(birthdays.map((b) => b.name))}!`);
-  for (const a of anniversaries) lines.push(`:tada: *${esc(a.name)}* completes ${a.years} year${a.years === 1 ? '' : 's'} at Deep Impression today.`);
+  for (const a of anniversaries) lines.push(`:tada: *${esc(a.name)}* completes ${a.years} year${a.years === 1 ? '' : 's'} at Backbone Dungeon today.`);
   const text = lines.join('\n');
   return { text: text.replace(/[*:]/g, ''), blocks: [{ type: 'section', text: { type: 'mrkdwn', text } }] };
 }

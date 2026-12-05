@@ -28,7 +28,7 @@ describe('timeline', () => {
   const ev = (id: string, date: string, title: string) => ({ id, type: 'PROMOTION', effectiveDate: d(date), title, fromDesignation: null, toDesignation: null, note: null });
   it('lists newest first and puts joining at the end', () => {
     const t = buildTimeline([ev('a', '2026-03-01', 'First'), ev('b', '2026-09-01', 'Second')], d('2025-03-10'), 'Intern');
-    expect(t.map((x) => x.title)).toEqual(['Second', 'First', 'Joined Deep Impression']);
+    expect(t.map((x) => x.title)).toEqual(['Second', 'First', 'Joined Backbone Dungeon']);
     expect(t[2]).toMatchObject({ kind: 'JOINED', date: '2025-03-10', toDesignation: 'Intern', id: null });
   });
   it('still shows events when there is no joining date', () => {

@@ -1,10 +1,10 @@
-/* Deep Impression desk — service worker.
+/* Backbone Dungeon — service worker.
  * - Makes the portal installable as an app.
  * - Shows phone/desktop alerts sent by the portal (Web Push) and opens the right page when tapped.
  * - Shows a small "you're offline" page when there is no connection. Nothing private is cached.
  */
 const OFFLINE_URL = '/offline.html';
-const CACHE = 'di-shell-v1';
+const CACHE = 'bb-shell-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll([OFFLINE_URL, '/icons/icon-192.png'])).then(() => self.skipWaiting()));
@@ -25,8 +25,8 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('push', (event) => {
   let data = {};
-  try { data = event.data ? event.data.json() : {}; } catch (e) { data = { title: 'Deep Impression', body: event.data ? event.data.text() : '' }; }
-  const title = data.title || 'Deep Impression';
+  try { data = event.data ? event.data.json() : {}; } catch (e) { data = { title: 'Backbone Dungeon', body: event.data ? event.data.text() : '' }; }
+  const title = data.title || 'Backbone Dungeon';
   event.waitUntil(self.registration.showNotification(title, {
     body: data.body || '',
     icon: '/icons/icon-192.png',

@@ -53,11 +53,11 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 /** A simple branded email for a bell notification. */
 export function notificationEmailHtml(title: string, body: string, url: string | null): string {
   return `<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:520px;margin:0 auto;color:#18181b">
-  <div style="background:linear-gradient(135deg,#8E51FF,#c026d3);border-radius:14px 14px 0 0;padding:16px 20px;color:#fff;font-weight:700;letter-spacing:.08em;font-size:12px">DEEP IMPRESSION</div>
+  <div style="background:linear-gradient(135deg,#2B246D,#c026d3);border-radius:14px 14px 0 0;padding:16px 20px;color:#fff;font-weight:700;letter-spacing:.08em;font-size:12px">DEEP IMPRESSION</div>
   <div style="border:1px solid #e4e4e7;border-top:0;border-radius:0 0 14px 14px;padding:20px">
     <h2 style="margin:0 0 8px;font-size:18px">${esc(title)}</h2>
     <p style="margin:0 0 18px;font-size:15px;line-height:1.5;color:#3f3f46">${esc(body)}</p>
-    ${url ? `<a href="${esc(url)}" style="display:inline-block;background:#8E51FF;color:#fff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:10px">Open in the portal</a>` : ''}
+    ${url ? `<a href="${esc(url)}" style="display:inline-block;background:#2B246D;color:#fff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:10px">Open in the portal</a>` : ''}
     <p style="margin:20px 0 0;font-size:12px;color:#a1a1aa">You can choose which notifications come by email in Settings → Notifications.</p>
   </div>
 </div>`;

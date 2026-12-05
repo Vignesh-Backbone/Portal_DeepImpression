@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { desk, qs, DeskApiError } from './api.js';
 
 const server = new McpServer({
-  name:    'deep-impression-desk',
+  name:    'backbone-dungeon',
   version: '1.0.0',
 });
 

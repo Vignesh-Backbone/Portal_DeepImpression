@@ -37,7 +37,7 @@ export function funEnabled(): boolean {
   return read() && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-const COLORS = ['#8E51FF', '#A684FF', '#10B981', '#F59E0B', '#F43F5E', '#06B6D4', '#FBBF24'];
+const COLORS = ['#2B246D', '#7F77C6', '#10B981', '#F59E0B', '#F43F5E', '#06B6D4', '#FBBF24'];
 
 /**
  * A short confetti burst. `x`/`y` are viewport pixels (defaults: centre-top third).

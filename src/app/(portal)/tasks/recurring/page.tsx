@@ -155,7 +155,7 @@ function RecurringForm({ initial, id, onDone }: { initial: Form; id?: string; on
       </div>
 
       <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 p-3 dark:border-violet-900/40">
-        <input type="checkbox" className="mt-0.5 size-4 accent-[#8E51FF]" checked={f.skipIfOpen} onChange={(e) => set('skipIfOpen', e.target.checked)} />
+        <input type="checkbox" className="mt-0.5 size-4 accent-[#2B246D]" checked={f.skipIfOpen} onChange={(e) => set('skipIfOpen', e.target.checked)} />
         <span>
           <span className="block text-sm font-medium text-gray-900 dark:text-white">One card at a time (recommended)</span>
           <span className="block text-xs text-gray-500">If the last one isn&apos;t finished, no new copy is made. The card shows “Not done for 3 days” instead of piling up.</span>

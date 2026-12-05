@@ -60,7 +60,7 @@ function AccessManager({ onClose }: { onClose: () => void }) {
           onSubmit={(e) => { e.preventDefault(); void call('POST', { email, modules: ['sales'] }, 'Access given'); }}
           className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-violet-900/40"
         >
-          <Field label="Add a person by email"><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@deepimpression.in" className={INPUT} required /></Field>
+          <Field label="Add a person by email"><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" className={INPUT} required /></Field>
           <div className="flex flex-wrap items-center gap-5 text-sm text-gray-700 dark:text-violet-200/70">
             <span>Gives access to <strong>Sales Funnel</strong></span>
             <div className="flex-1" />

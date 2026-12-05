@@ -470,7 +470,7 @@ export function ReportSections({ reportData }: { reportData: ProjectReportData }
                       <div
                         style={{
                           width: `${barWidth}%`,
-                          backgroundColor: s.stageColor || '#8E51FF',
+                          backgroundColor: s.stageColor || '#2B246D',
                         }}
                         className="h-full rounded-full"
                       />

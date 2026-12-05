@@ -4,7 +4,7 @@ export type Stage = 'NEW' | 'CONTACTED' | 'MEETING' | 'PROPOSAL' | 'NEGOTIATION'
 export const STAGES: { value: Stage; label: string; chance: number; color: string }[] = [
   { value: 'NEW',         label: 'New lead',    chance: 0.05, color: '#6B7280' },
   { value: 'CONTACTED',   label: 'Contacted',   chance: 0.10, color: '#3B82F6' },
-  { value: 'MEETING',     label: 'Meeting',     chance: 0.25, color: '#8E51FF' },
+  { value: 'MEETING',     label: 'Meeting',     chance: 0.25, color: '#2B246D' },
   { value: 'PROPOSAL',    label: 'Proposal',    chance: 0.50, color: '#F59E0B' },
   { value: 'NEGOTIATION', label: 'Negotiation', chance: 0.75, color: '#EC4899' },
   { value: 'WON',         label: 'Won',         chance: 1,    color: '#16A34A' },

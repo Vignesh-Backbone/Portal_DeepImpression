@@ -7,10 +7,10 @@ import { useMySlack, useSetSlackMuted, useSlackDigest, useSlackMatch, useSlackSt
 import { toast } from 'sonner';
 
 const STEPS = [
-  'Go to api.slack.com/apps and click Create New App → From scratch. Name it "Deep Impression Portal" and pick your workspace.',
+  'Go to api.slack.com/apps and click Create New App → From scratch. Name it "Backbone Dungeon" and pick your workspace.',
   'Open OAuth & Permissions → Bot Token Scopes and add: chat:write, im:write, users:read, users:read.email and channels:read.',
   'Click Install to Workspace and allow it. Copy the Bot User OAuth Token (it starts with xoxb-).',
-  'In Slack, create or pick a channel for company posts, open its details and copy the Channel ID (starts with C). Then type /invite @Deep Impression Portal in that channel.',
+  'In Slack, create or pick a channel for company posts, open its details and copy the Channel ID (starts with C). Then type /invite @Backbone Dungeon in that channel.',
   'In Vercel → Settings → Environment Variables add SLACK_BOT_TOKEN (the token) and SLACK_CHANNEL_ID (the channel id), then redeploy.',
 ];
 

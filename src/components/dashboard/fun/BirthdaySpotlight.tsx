@@ -62,7 +62,7 @@ function Spotlight({ p }: { p: FunHome['birthdays']['today'][number] }) {
         </div>
 
         <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-white/80"><Cake className="size-3.5" /> Today at Deep Impression</p>
+          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-white/80"><Cake className="size-3.5" /> Today at Backbone Dungeon</p>
           <h2 className="mt-1 text-3xl font-semibold tracking-tight">{p.isMe ? `Happy birthday, ${first}! 🎉` : `Happy birthday, ${first}!`}</h2>
 
           {p.isMe ? (

@@ -28,7 +28,7 @@ import { CampaignsTable } from '@/components/meta/CampaignsTable';
 import { BreakdownCard } from '@/components/meta/BreakdownCard';
 
 type ChartMetric = 'spend' | 'results' | 'impressions' | 'clicks';
-const COLORS = ['#8E51FF', '#06B6D4', '#10B981', '#F59E0B', '#F43F5E', '#3B82F6'];
+const COLORS = ['#2B246D', '#06B6D4', '#10B981', '#F59E0B', '#F43F5E', '#3B82F6'];
 
 const SELECT = 'h-9 rounded-lg border border-black/10 bg-white px-3 text-sm text-zinc-800 focus:outline-none focus:ring-2 focus:ring-brand dark:border-white/10 dark:bg-surface-dark-3 dark:text-zinc-100';
 
@@ -89,7 +89,7 @@ function MetaAdsInner() {
   const series = (o?.series ?? []).map((p, i) => ({ ...p, prev: o?.previousSeries[i] }));
   const moneyFmt = (v: number) => formatMoney(v, cur, true);
   const chartFmt = metric === 'spend' ? moneyFmt : (v: number) => formatNumber(v);
-  const chartColor = { spend: '#8E51FF', results: '#10B981', impressions: '#06B6D4', clicks: '#F59E0B' }[metric];
+  const chartColor = { spend: '#2B246D', results: '#10B981', impressions: '#06B6D4', clicks: '#F59E0B' }[metric];
   const chartPoints = series.map((p) => ({
     label: format(parseISO(p.date), 'EEE, d MMM'), axis: format(parseISO(p.date), 'd MMM'),
     value: p[metric], prev: o?.previousSeries[series.indexOf(p)]?.[metric],

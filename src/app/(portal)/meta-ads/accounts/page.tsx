@@ -166,7 +166,7 @@ export default function MetaAccountsPage() {
               ))}
             </div>
             <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-500">
-              <input type="checkbox" checked={hideClosed} onChange={(e) => setHideClosed(e.target.checked)} className="accent-[#8E51FF]" /> Hide closed / disabled
+              <input type="checkbox" checked={hideClosed} onChange={(e) => setHideClosed(e.target.checked)} className="accent-[#2B246D]" /> Hide closed / disabled
             </label>
           </div>
 

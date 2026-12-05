@@ -8,7 +8,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { CreatePollModal } from './CreatePollModal';
 
-const BAR_COLORS = ['#8E51FF', '#16A34A', '#D97706', '#DC2626', '#7C3AED', '#0891B2', '#DB2777', '#059669'];
+const BAR_COLORS = ['#2B246D', '#16A34A', '#D97706', '#DC2626', '#7C3AED', '#0891B2', '#DB2777', '#059669'];
 
 interface PollResultsProps {
   poll: Poll;

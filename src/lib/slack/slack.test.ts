@@ -63,14 +63,14 @@ describe('what goes where', () => {
 describe('messages', () => {
   it('escapes Slack control characters in anything a person typed', () => {
     expect(esc('<!channel> a & b')).toBe('&lt;!channel&gt; a &amp; b');
-    const m = notificationMessage('TASK_ASSIGNED', 'Fix <!here> now', 'see <http://x|y>', '/tasks?task=1', 'https://desk.deepimpression.in');
+    const m = notificationMessage('TASK_ASSIGNED', 'Fix <!here> now', 'see <http://x|y>', '/tasks?task=1', 'https://backbone-dungeon.vercel.app');
     expect(JSON.stringify(m.blocks)).not.toContain('<!here>');
   });
   it('links back to the portal with an absolute URL', () => {
-    expect(absoluteUrl('/tasks?task=1', 'https://desk.deepimpression.in/')).toBe('https://desk.deepimpression.in/tasks?task=1');
+    expect(absoluteUrl('/tasks?task=1', 'https://backbone-dungeon.vercel.app/')).toBe('https://backbone-dungeon.vercel.app/tasks?task=1');
     expect(absoluteUrl(null, 'https://x')).toBeNull();
-    const m = notificationMessage('TASK_ASSIGNED', 'T', 'B', '/tasks', 'https://desk.deepimpression.in');
-    expect(JSON.stringify(m.blocks)).toContain('https://desk.deepimpression.in/tasks');
+    const m = notificationMessage('TASK_ASSIGNED', 'T', 'B', '/tasks', 'https://backbone-dungeon.vercel.app');
+    expect(JSON.stringify(m.blocks)).toContain('https://backbone-dungeon.vercel.app/tasks');
     // with no site address configured there is nothing to link to, so no button
     const saved = process.env.NEXTAUTH_URL; delete process.env.NEXTAUTH_URL;
     expect(JSON.stringify(notificationMessage('TASK_ASSIGNED', 'T', 'B', '/tasks', undefined).blocks)).not.toContain('actions');
@@ -84,7 +84,7 @@ describe('messages', () => {
     const m = celebrationsMessage([{ name: 'Asha' }, { name: 'Ravi' }, { name: 'Mei' }], [{ name: 'Kiran', years: 1 }])!;
     const t = JSON.stringify(m.blocks);
     expect(t).toContain('*Asha*, *Ravi* and *Mei*');
-    expect(t).toContain('1 year at Deep Impression');
+    expect(t).toContain('1 year at Backbone Dungeon');
     expect(t).not.toContain('1 years');
   });
 });

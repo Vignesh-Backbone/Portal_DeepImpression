@@ -79,7 +79,7 @@ function Brand({ collapsed }: { collapsed: boolean }) {
   return (
     <div className={cn('flex items-center gap-3 rounded-xl p-2', collapsed ? 'justify-center' : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.05]')}>
       {companyLogoUrl ? (
-        <img src={companyLogoUrl} alt={companyName} className="size-9 shrink-0 rounded-lg object-contain" />
+        <img src={companyLogoUrl} alt={companyName} className="size-9 shrink-0 rounded-lg bg-white object-contain p-0.5" />
       ) : (
         <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-brand to-violet-700 text-sm font-semibold text-white shadow-sm">
           {companyName.charAt(0).toUpperCase()}

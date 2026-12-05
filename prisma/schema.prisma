@@ -642,10 +642,10 @@ model LeaveBalance {
 
 model CompanySettings {
   id             String   @id @default("singleton") @map("_id")
-  name           String   @default("Deep Impression")
+  name           String   @default("Backbone Dungeon")
   logoUrl        String?
   address        String?  // shown in payslip header
-  payslipFooter  String?  // e.g. "Deep Impression · Growth, engineered. · deepimpression.in"
+  payslipFooter  String?  // e.g. "Backbone Dungeon · Enabling you for next level"
   legalName      String?  // trade name on the GST certificate
   gstin          String?
   officeAddress  String?  // where the team works (the Google Business address)
@@ -950,7 +950,7 @@ model ProjectReport {
   project         Project             @relation(fields: [projectId], references: [id])
   month           Int                 // 1–12
   year            Int
-  title           String              // e.g. "Deep Impression — June 2026 Report"
+  title           String              // e.g. "Backbone Dungeon — June 2026 Report"
   generatedById   String
   generatedBy     User                @relation("ReportGenerator", fields: [generatedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
   generatedAt     DateTime            @default(now())

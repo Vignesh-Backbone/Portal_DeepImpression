@@ -17,8 +17,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         {/* Logo */}
         <img
           src="/branding/logo-primary.svg"
-          alt="Deep Impression"
-          className="animate-fade-in-up mb-10 h-8 w-auto"
+          alt="Backbone Dungeon"
+          className="animate-fade-in-up mb-10 h-12 w-auto"
         />
 
         {/* Card */}
@@ -30,7 +30,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <QuoteRotator />
 
         <p className="mt-8 text-center text-xs text-gray-400">
-          © {new Date().getFullYear()} Deep Impression · All rights reserved
+          © {new Date().getFullYear()} Backbone Dungeon · All rights reserved
         </p>
       </div>
     </div>

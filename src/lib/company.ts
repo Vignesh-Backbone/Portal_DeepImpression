@@ -6,7 +6,7 @@ import { prisma } from '@/lib/prisma';
  * overwrite something an admin entered.
  */
 export const COMPANY_DEFAULTS = {
-  legalName:       'Deep Impression Marketing Systems',
+  legalName:       'Backbone Dungeon',
   proprietor:      'Balakrishnan Vignesh',
   gstin:           '33AXGPV9637F2Z0',
   // Principal place of business on the GST certificate
@@ -14,7 +14,7 @@ export const COMPANY_DEFAULTS = {
   // Where the team works (Google Business listing)
   officeAddress:   'Door No. 119, Kovai Thirunagar, Kalapatti Main Road, Civil Aerodrome Post, Nehru Nagar West, Coimbatore, Tamil Nadu 641014',
   phone:           '+91 97156 42022',
-  website:         'https://deepimpression.in',
+  website:         '',
 } as const;
 
 export interface CompanyDetails {
@@ -36,7 +36,7 @@ const filled = (v: string | null | undefined) => (v && v.trim() ? v.trim() : und
 /** Stored values win; anything blank falls back to the official details. */
 export function withCompanyDefaults(s: Stored): CompanyDetails {
   return {
-    name:          filled(s?.name) ?? 'Deep Impression',
+    name:          filled(s?.name) ?? 'Backbone Dungeon',
     logoUrl:       s?.logoUrl ?? null,
     payslipFooter: s?.payslipFooter ?? null,
     legalName:     filled(s?.legalName)     ?? COMPANY_DEFAULTS.legalName,

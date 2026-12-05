@@ -62,7 +62,7 @@ function Editor({ clientId, initial, onClose }: { clientId: string; initial: Bra
               <button type="button" onClick={() => upd({ colors: kit.colors.filter((_, j) => j !== i) })} className="p-1.5 text-gray-400 hover:text-status-absent" aria-label="Remove colour"><Trash2 className="w-4 h-4" /></button>
             </div>
           ))}
-          {kit.colors.length < 12 && <button type="button" onClick={() => upd({ colors: [...kit.colors, { name: '', hex: '#8e51ff' }] })} className="inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"><Plus className="w-3.5 h-3.5" /> Add colour</button>}
+          {kit.colors.length < 12 && <button type="button" onClick={() => upd({ colors: [...kit.colors, { name: '', hex: '#2B246D' }] })} className="inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"><Plus className="w-3.5 h-3.5" /> Add colour</button>}
         </div>
       </div>
 

@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 export interface BarDatum { label: string; value: number; hint?: string }
 
 /** Simple vertical bars with day labels; the tallest bar is emphasised. Pure HTML, so it scales and themes for free. */
-export function BarChart({ data, height = 120, color = '#8E51FF', format = (v) => String(Math.round(v)), className }: {
+export function BarChart({ data, height = 120, color = '#2B246D', format = (v) => String(Math.round(v)), className }: {
   data: BarDatum[]; height?: number; color?: string; format?: (v: number) => string; className?: string;
 }) {
   const max = Math.max(1, ...data.map((d) => d.value));

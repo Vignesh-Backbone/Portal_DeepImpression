@@ -47,7 +47,7 @@ export const useUIStore = create<UIState>((set, get) => ({
     set({ theme: next });
   },
 
-  companyName:    'Deep Impression',
+  companyName:    'Backbone Dungeon',
   companyLogoUrl: null,
   setCompanyBranding: (name, logoUrl) => set({ companyName: name, companyLogoUrl: logoUrl }),
 }));

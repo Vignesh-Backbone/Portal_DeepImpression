@@ -587,7 +587,7 @@ export default function PublicSharedReportPage() {
                     <span className="w-28 truncate font-medium text-slate-700">{s.stageName}</span>
                     <div className="flex-1 h-3 rounded-full bg-slate-100 overflow-hidden">
                       <div
-                        style={{ width: `${barWidth}%`, backgroundColor: s.stageColor || '#8E51FF' }}
+                        style={{ width: `${barWidth}%`, backgroundColor: s.stageColor || '#2B246D' }}
                         className="h-full rounded-full"
                       />
                     </div>

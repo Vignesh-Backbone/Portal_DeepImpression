@@ -312,7 +312,7 @@ function AllRequestsTab() {
 // ── Team Calendar tab ─────────────────────────────────────────────────────────
 
 // Deterministic color per employee id
-const CALENDAR_COLORS = ['#8E51FF','#16A34A','#D97706','#DC2626','#7C3AED','#0891B2','#DB2777','#059669','#EA580C','#6366F1'];
+const CALENDAR_COLORS = ['#2B246D','#16A34A','#D97706','#DC2626','#7C3AED','#0891B2','#DB2777','#059669','#EA580C','#6366F1'];
 function empColor(id: string) {
   let h = 0;
   for (let i = 0; i < id.length; i++) h = id.charCodeAt(i) + ((h << 5) - h);

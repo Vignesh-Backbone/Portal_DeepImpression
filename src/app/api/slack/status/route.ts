@@ -27,7 +27,7 @@ export async function GET() {
       try {
         const c = await slackCall<{ channel?: { name?: string; is_member?: boolean } }>('conversations.info', { channel });
         channelName = c.channel?.name ?? null;
-        if (c.channel && c.channel.is_member === false) channelProblem = 'The app is not in this channel yet. In Slack, open it and type /invite @Deep Impression Portal.';
+        if (c.channel && c.channel.is_member === false) channelProblem = 'The app is not in this channel yet. In Slack, open it and type /invite @Backbone Dungeon.';
       } catch (e) {
         channelProblem = e instanceof SlackError ? e.message : 'Could not check the channel.';
       }

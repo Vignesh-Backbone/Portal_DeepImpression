@@ -55,32 +55,35 @@ textarea:disabled,
   cursor: pointer;
 }
 
-/* ── Design tokens — Deep Impression brand system ───────────────────────── */
+/* ── Design tokens — Backbone brand system ───────────────────────────────── */
 @theme {
-  /* Brand — Violet 500 primary (#8E51FF), per Deep Impression brand guidelines */
-  --color-brand:       #8E51FF;
-  --color-brand-hover: #7F22FE;
-  --color-brand-light: #EDE9FE;
-  --color-brand-muted: #A684FF;
+  /* Brand — Backbone navy (#2B246D) primary, amber (#FAA41A) accent, per Backbone brand guidelines */
+  --color-brand:       #2B246D;
+  --color-brand-hover: #221C57;
+  --color-brand-light: #E6E4F5;
+  --color-brand-muted: #7F77C6;
+  --color-accent:       #FAA41A;
+  --color-accent-hover: #E08F0B;
 
-  /* Full violet ramp, for anywhere a shade beyond the 4 brand tokens is needed */
-  --color-violet-50:  #F5F3FF;
-  --color-violet-100: #EDE9FE;
+  /* Navy ramp (kept under the "violet" name so existing classes pick it up).
+     200/300/400/900/950 stay neutral greys: dark mode uses them for text and borders. */
+  --color-violet-50:  #F3F2FA;
+  --color-violet-100: #E6E4F5;
   --color-violet-200: #D4D4D8; /* dark-mode secondary text  (neutral) */
   --color-violet-300: #B8B8C0; /* dark-mode muted text       (neutral) */
   --color-violet-400: #8E8E99; /* dark-mode placeholders     (neutral) */
-  --color-violet-500: #8E51FF;
-  --color-violet-600: #7F22FE;
-  --color-violet-700: #7008E7;
-  --color-violet-800: #5D0EC0;
+  --color-violet-500: #2B246D;
+  --color-violet-600: #221C57;
+  --color-violet-700: #352E7E;
+  --color-violet-800: #2B246D;
   --color-violet-900: #4A4A52; /* dark-mode borders at /30-/40 alpha (neutral) */
   --color-violet-950: #1C1C22;
 
-  /* Sidebar — deep violet-black, always dark regardless of theme */
-  --color-sidebar-bg:     #0F0F12;
-  --color-sidebar-text:   #A1A1AA;
-  --color-sidebar-active: #8E51FF;
-  --color-sidebar-hover:  #1C1C22;
+  /* Sidebar — deep Backbone navy, always dark regardless of theme; amber marks the active page */
+  --color-sidebar-bg:     #16123A;
+  --color-sidebar-text:   #C9C6E6;
+  --color-sidebar-active: #FAA41A;
+  --color-sidebar-hover:  #2B246D;
 
   /* Dark-mode surface scale — premium violet-black canvas, replaces generic slate.
      Ordered darkest → lightest so raised elements (cards, menus) visibly "lift". */
@@ -104,7 +107,7 @@ textarea:disabled,
   --color-priority-p2: #2563EB;
   --color-priority-p3: #6B7280;
 
-  /* Typography — Geist, per Deep Impression brand guidelines */
+  /* Typography — Geist */
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
@@ -260,10 +263,10 @@ textarea:disabled,
   .dark .tiptap-content .ProseMirror h2 { color: #f1f5f9; }
   .tiptap-content .ProseMirror ul, .tiptap-content .ProseMirror ol { padding-left: 1.25rem; margin: 0.25rem 0 0.5rem; }
   .tiptap-content .ProseMirror li { margin-bottom: 0.125rem; }
-  .tiptap-content .ProseMirror a { color: #8E51FF; text-decoration: underline; cursor: pointer; transition: color 0.15s ease; }
-  .tiptap-content .ProseMirror a:hover { color: #7F22FE; }
-  .dark .tiptap-content .ProseMirror a { color: #A684FF; }
-  .dark .tiptap-content .ProseMirror a:hover { color: #C4B4FF; }
+  .tiptap-content .ProseMirror a { color: #2B246D; text-decoration: underline; cursor: pointer; transition: color 0.15s ease; }
+  .tiptap-content .ProseMirror a:hover { color: #221C57; }
+  .dark .tiptap-content .ProseMirror a { color: #A9A3DC; }
+  .dark .tiptap-content .ProseMirror a:hover { color: #CCC8EB; }
   .tiptap-content .ProseMirror strong { font-weight: 600; }
   .tiptap-content .ProseMirror em { font-style: italic; }
   .tiptap-content .ProseMirror p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: #9ca3af; pointer-events: none; float: left; height: 0; }
@@ -271,8 +274,8 @@ textarea:disabled,
   /* Mention pill styles */
   .mention {
     display: inline;
-    background-color: #EDE9FE;
-    color: #7F22FE;
+    background-color: #E6E4F5;
+    color: #221C57;
     border-radius: 4px;
     padding: 0 4px;
     font-weight: 500;
@@ -281,7 +284,21 @@ textarea:disabled,
     user-select: none;
   }
   .dark .mention {
-    background-color: rgba(142, 81, 255, 0.2);
-    color: #A684FF;
+    background-color: rgba(143, 135, 216, 0.2);
+    color: #A9A3DC;
   }
+}
+
+/* ── Backbone navy is too dark to read on the dark canvas: lift the brand tones in dark mode ── */
+.dark {
+  --color-brand:       #8F87D8;
+  --color-brand-hover: #A9A3DC;
+  --color-brand-light: #221C57;
+  --color-brand-muted: #A9A3DC;
+  --color-violet-50:   #221C57;
+  --color-violet-100:  #2B246D;
+  --color-violet-500:  #8F87D8;
+  --color-violet-600:  #7A71CF;
+  --color-violet-700:  #A9A3DC;
+  --color-violet-800:  #CCC8EB;
 }

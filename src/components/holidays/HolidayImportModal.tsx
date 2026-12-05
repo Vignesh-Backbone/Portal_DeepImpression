@@ -181,7 +181,7 @@ export function HolidayImportModal({ year, existing, onClose }: Props) {
                     effectiveMode === o.id ? 'border-brand bg-brand/5' : 'border-gray-200 dark:border-violet-900/40 hover:bg-gray-50 dark:hover:bg-surface-dark-3',
                     o.disabled && 'opacity-50 cursor-not-allowed',
                   )}>
-                    <input type="radio" name="h-mode" className="mt-1 accent-[#8E51FF]" checked={effectiveMode === o.id} disabled={o.disabled} onChange={() => setMode(o.id)} />
+                    <input type="radio" name="h-mode" className="mt-1 accent-[#2B246D]" checked={effectiveMode === o.id} disabled={o.disabled} onChange={() => setMode(o.id)} />
                     <span>
                       <span className="block text-sm font-medium text-gray-900 dark:text-white">{o.title}</span>
                       <span className="block text-xs text-gray-500 dark:text-violet-300/55">{o.desc}</span>

@@ -26,7 +26,7 @@ interface Props {
  * A smooth area chart with hover tooltip and an optional dashed "previous period" line.
  * SVG draws the shapes; HTML overlays carry the text, so labels never stretch.
  */
-export function AreaChart({ data, height = 240, color = '#8E51FF', format = (v) => String(Math.round(v)), seriesName = 'This period', prevName = 'Previous period', className }: Props) {
+export function AreaChart({ data, height = 240, color = '#2B246D', format = (v) => String(Math.round(v)), seriesName = 'This period', prevName = 'Previous period', className }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);
 
