@@ -1,7 +1,7 @@
 import nodemailer from 'nodemailer';
 import { isStaging } from '@/lib/env';
 
-export const EMAIL_FROM = process.env.SMTP_FROM ?? 'noreply@deepimpression.in';
+export const EMAIL_FROM = process.env.SMTP_FROM || process.env.SMTP_USER || 'noreply@backboneindia.com';
 /** The full sender line. SMTP_FROM may already be "Name <address>"; a bare address gets the company name. */
 export const FROM_HEADER = EMAIL_FROM.includes('<') ? EMAIL_FROM : `Backbone Dungeon <${EMAIL_FROM}>`;
 

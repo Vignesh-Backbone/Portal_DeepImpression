@@ -8,7 +8,7 @@ export function emailSetup(env: Record<string, string | undefined> = process.env
     port: Number(env.SMTP_PORT ?? 587),
     secure: env.SMTP_SECURE === 'true',
     user,
-    from: env.SMTP_FROM?.trim() || 'noreply@deepimpression.in',
+    from: env.SMTP_FROM?.trim() || env.SMTP_USER?.trim() || 'noreply@backboneindia.com',
     hasPassword: !!env.SMTP_PASS,
   };
 }

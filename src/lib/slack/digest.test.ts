@@ -49,7 +49,7 @@ describe('the message', () => {
     const m = buildDigest([task('DI-1', '2026-10-17'), task('DI-2', '2026-10-19'), task('DI-3', '2026-10-20'), task('DI-4', null)], NOW, 'https://desk.example.com');
     const blocks = m.blocks as AnyBlock[];
     expect(blocks[0]).toMatchObject({ type: 'header' });
-    expect(blocks[1].elements?.[0].text).toContain('Monday, 19 October');
+    expect(blocks[1].elements?.[0].text).toMatch(/Monday,? 19 October/); // the comma depends on the ICU version
     expect(blocks[1].elements?.[0].text).toContain('4 open tasks');
     const fields = blocks.find((b) => b.fields)?.fields?.map((f) => f.text.replace(/\s+/g, ' ')) ?? [];
     expect(fields).toHaveLength(4);
