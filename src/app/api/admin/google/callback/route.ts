@@ -7,6 +7,7 @@ import { clearLink, forgetCachedLink, saveLink } from '@/lib/google/driveLink';
 import { exchangeCode, oauthClient } from '@/lib/google/driveOAuth';
 
 const STATE_COOKIE = 'di-drive-state';
+// Kept as the old portal name on purpose: renaming it would make a new Drive folder and lose the existing ones.
 const ROOT_NAME = 'Backbone Dungeon';
 
 /** Google sends the admin back here with a one-time code. We swap it for lasting access and make the folders. */

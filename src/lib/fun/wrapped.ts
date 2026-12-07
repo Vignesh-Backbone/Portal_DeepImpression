@@ -1,4 +1,4 @@
-/** Pure helpers for "Backbone Dungeon Wrapped": periods, favourites and the work personality. */
+/** Pure helpers for "Backbone Wrapped": periods, favourites and the work personality. */
 import { addDays, istDayKey } from './home';
 
 export type WrappedPeriod = 'month' | 'year';

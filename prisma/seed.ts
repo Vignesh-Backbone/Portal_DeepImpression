@@ -51,10 +51,10 @@ async function main() {
     update: {},
     create: {
       id:            'singleton',
-      name:          'Backbone Dungeon',
+      name:          'Backbone',
       logoUrl:       '/branding/logo-mark.png', // ships with the repo for the sidebar/header; upload via Settings to get an absolute S3 URL so it also renders inside generated payslip/report PDFs
       address:       process.env.COMPANY_ADDRESS ?? '', // set the registered office address before publishing payslips
-      payslipFooter: 'Backbone Dungeon · Enabling you for next level',
+      payslipFooter: 'Backbone · Enabling you for next level',
     },
   });
   console.log('✅ Company settings seeded');

@@ -17,13 +17,13 @@ export function passwordResetEmailHtml({
 <body style="font-family: Inter, Arial, sans-serif; background: #f8fafc; margin: 0; padding: 32px;">
   <div style="max-width: 520px; margin: 0 auto; background: #fff; border-radius: 12px; border: 1px solid #e2e8f0; overflow: hidden;">
     <div style="background: #2B246D; padding: 24px 32px;">
-      <p style="color: #fff; font-size: 18px; font-weight: 600; margin: 0;">Backbone Dungeon</p>
+      <p style="color: #fff; font-size: 18px; font-weight: 600; margin: 0;">Backbone</p>
     </div>
     <div style="padding: 32px;">
       <p style="font-size: 16px; font-weight: 600; color: #0f172a; margin: 0 0 8px;">Your password has been reset</p>
       <p style="font-size: 14px; color: #475569; margin: 0 0 24px;">Hi ${name},</p>
       <p style="font-size: 14px; color: #475569; margin: 0 0 24px;">
-        Your Backbone Dungeon password has been reset by <strong>${resetByName}</strong> (Administrator).
+        Your Backbone password has been reset by <strong>${resetByName}</strong> (Administrator).
       </p>
       <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-bottom: 24px;">
         <p style="margin: 0 0 8px; font-size: 13px; color: #64748b;"><strong>Portal URL:</strong> <a href="${loginUrl}" style="color: #2B246D;">${loginUrl}</a></p>
@@ -38,7 +38,7 @@ export function passwordResetEmailHtml({
         <p style="margin: 0; font-size: 13px; color: #991b1b;">If you did not expect this change, please contact your HR administrator immediately.</p>
       </div>
       <a href="${loginUrl}" style="display: inline-block; background: #2B246D; color: #fff; text-decoration: none; padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 500;">Sign In Now</a>
-      <p style="font-size: 13px; color: #94a3b8; margin: 24px 0 0;">This is an automated message from Backbone Dungeon. Please do not reply.</p>
+      <p style="font-size: 13px; color: #94a3b8; margin: 24px 0 0;">This is an automated message from Backbone. Please do not reply.</p>
     </div>
   </div>
 </body>
@@ -46,5 +46,5 @@ export function passwordResetEmailHtml({
 }
 
 export function passwordResetEmailSubject(): string {
-  return 'Your Backbone Dungeon password has been reset';
+  return 'Your Backbone password has been reset';
 }

@@ -12,7 +12,7 @@ export async function POST() {
   if (error) return error;
   if (!slackConfigured()) return NextResponse.json({ error: 'Slack is not connected yet. Add SLACK_BOT_TOKEN in Vercel first.' }, { status: 400 });
 
-  const m = notificationMessage('SYSTEM', 'Slack is connected', 'This is a test message from the Backbone Dungeon portal. Real notifications will arrive like this.', '/dashboard');
+  const m = notificationMessage('SYSTEM', 'Slack is connected', 'This is a test message from the Backbone portal. Real notifications will arrive like this.', '/dashboard');
   const say = (e: unknown) => (e instanceof SlackError ? e.message : 'Could not reach Slack');
   const result = { channel: 'skipped (SLACK_CHANNEL_ID is not set)', dm: 'skipped', channelOk: false, dmOk: false };
 

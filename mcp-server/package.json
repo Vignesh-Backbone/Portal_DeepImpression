@@ -1,7 +1,7 @@
 {
   "name": "backbone-dungeon-mcp",
   "version": "1.0.0",
-  "description": "MCP server exposing the Backbone Dungeon task board (tasks, clients, engagements, dependencies) to MCP-compatible LLM clients.",
+  "description": "MCP server exposing the Backbone task board (tasks, clients, engagements, dependencies) to MCP-compatible LLM clients.",
   "private": true,
   "type": "module",
   "main": "dist/index.js",

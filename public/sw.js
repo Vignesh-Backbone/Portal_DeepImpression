@@ -1,4 +1,4 @@
-/* Backbone Dungeon — service worker.
+/* Backbone — service worker.
  * - Makes the portal installable as an app.
  * - Shows phone/desktop alerts sent by the portal (Web Push) and opens the right page when tapped.
  * - Shows a small "you're offline" page when there is no connection. Nothing private is cached.
@@ -25,8 +25,8 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('push', (event) => {
   let data = {};
-  try { data = event.data ? event.data.json() : {}; } catch (e) { data = { title: 'Backbone Dungeon', body: event.data ? event.data.text() : '' }; }
-  const title = data.title || 'Backbone Dungeon';
+  try { data = event.data ? event.data.json() : {}; } catch (e) { data = { title: 'Backbone', body: event.data ? event.data.text() : '' }; }
+  const title = data.title || 'Backbone';
   event.waitUntil(self.registration.showNotification(title, {
     body: data.body || '',
     icon: '/icons/icon-192.png',

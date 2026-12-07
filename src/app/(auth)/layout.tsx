@@ -17,7 +17,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         {/* Logo */}
         <img
           src="/branding/logo-primary.svg"
-          alt="Backbone Dungeon"
+          alt="Backbone"
           className="animate-fade-in-up mb-10 h-12 w-auto"
         />
 
@@ -30,7 +30,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <QuoteRotator />
 
         <p className="mt-8 text-center text-xs text-gray-400">
-          © {new Date().getFullYear()} Backbone Dungeon · All rights reserved
+          © {new Date().getFullYear()} Backbone · All rights reserved
         </p>
       </div>
     </div>

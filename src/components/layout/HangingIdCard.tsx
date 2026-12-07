@@ -47,7 +47,7 @@ interface HangingIdCardProps {
 }
 
 /**
- * The full ID card: it falls from the top of the screen on a Backbone Dungeon lanyard,
+ * The full ID card: it falls from the top of the screen on a Backbone lanyard,
  * swings with real rope physics, can be grabbed and thrown, and flips over (tap it)
  * to show today's clock-in, your details and shortcuts.
  */
@@ -102,7 +102,7 @@ function CardStage({ anchorX, onClose, name, role, designation, avatarUrl, canPr
   const mustClockIn = t?.attendanceMode !== 'ANYWHERE';
   const workedMins = (t?.totalWorkedMins ?? 0) + (active && t?.activeSession ? Math.max(0, Math.round((Date.now() - new Date(t.activeSession.clockIn).getTime()) / 60000)) : 0);
   const initials = getInitials(name);
-  const brand = (companyName || 'Backbone Dungeon').toUpperCase();
+  const brand = (companyName || 'Backbone').toUpperCase();
 
   // ── Physics (kept in refs; React only re-renders for content changes) ─────────
   const sim = useRef({
@@ -252,7 +252,7 @@ function CardStage({ anchorX, onClose, name, role, designation, avatarUrl, canPr
       <div className="absolute inset-0 bg-zinc-950/25 backdrop-blur-[2px] dark:bg-black/50" onClick={onClose} />
 
       <div className={cn('absolute inset-0 transition-transform duration-500 [transition-timing-function:cubic-bezier(.55,0,.75,0)] pointer-events-none', closing && '-translate-y-[115%]')} style={{ perspective: 1200 }}>
-        {/* The lanyard, with Backbone Dungeon woven in */}
+        {/* The lanyard, with Backbone woven in */}
         <svg className="absolute inset-0 size-full overflow-visible" aria-hidden>
           <path ref={edgeRef} fill="none" stroke="#3B0A8C" strokeWidth={22} strokeLinecap="round" />
           <path ref={strapRef} id="di-strap" fill="none" stroke="#2B246D" strokeWidth={18} strokeLinecap="round" />

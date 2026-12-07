@@ -299,7 +299,7 @@ export function OnboardEmployeeModal({ onClose }: OnboardEmployeeModalProps) {
               <div className="flex items-center justify-between bg-gray-50 dark:bg-surface-dark-3/50 rounded-xl border border-gray-200 dark:border-violet-900/40 px-4 py-3">
                 <div>
                   <p className="text-sm font-medium text-gray-900 dark:text-white">Enable portal access</p>
-                  <p className="text-xs text-gray-400 dark:text-violet-300/45 mt-0.5">Allow this employee to sign in to Backbone Dungeon.</p>
+                  <p className="text-xs text-gray-400 dark:text-violet-300/45 mt-0.5">Allow this employee to sign in to Backbone.</p>
                 </div>
                 <button
                   type="button"

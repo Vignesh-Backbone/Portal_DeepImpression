@@ -132,8 +132,8 @@ export async function DELETE(_req: NextRequest, props: { params: Promise<{ id: s
     try {
       await sendEmail({
         to:      target.email,
-        subject: 'Your Backbone Dungeon account has been deactivated',
-        html:    `<p>Hi ${target.name},</p><p>Your Backbone Dungeon account has been deactivated by an administrator. If you believe this is an error, please contact HR.</p>`,
+        subject: 'Your Backbone account has been deactivated',
+        html:    `<p>Hi ${target.name},</p><p>Your Backbone account has been deactivated by an administrator. If you believe this is an error, please contact HR.</p>`,
       });
     } catch {
       console.error('[deactivate] Failed to send deactivation email to', target.email);

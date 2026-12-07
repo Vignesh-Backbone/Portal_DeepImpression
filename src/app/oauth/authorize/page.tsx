@@ -77,7 +77,7 @@ export default async function AuthorizePage(props: PageProps) {
           {client.clientName} wants to connect
         </h1>
         <p className="text-sm text-gray-500 dark:text-violet-300/55 text-center mb-6">
-          to Backbone Dungeon, as <span className="font-medium text-gray-700 dark:text-violet-200">{userName}</span>
+          to Backbone, as <span className="font-medium text-gray-700 dark:text-violet-200">{userName}</span>
         </p>
 
         <div className="bg-gray-50 dark:bg-surface-dark-3 rounded-xl p-4 mb-6">

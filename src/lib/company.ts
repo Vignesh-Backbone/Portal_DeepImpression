@@ -6,7 +6,7 @@ import { prisma } from '@/lib/prisma';
  * overwrite something an admin entered.
  */
 export const COMPANY_DEFAULTS = {
-  legalName:       'Backbone Dungeon',
+  legalName:       'Backbone',
   proprietor:      'Balakrishnan Vignesh',
   gstin:           '33AXGPV9637F2Z0',
   // Principal place of business on the GST certificate
@@ -36,7 +36,7 @@ const filled = (v: string | null | undefined) => (v && v.trim() ? v.trim() : und
 /** Stored values win; anything blank falls back to the official details. */
 export function withCompanyDefaults(s: Stored): CompanyDetails {
   return {
-    name:          filled(s?.name) ?? 'Backbone Dungeon',
+    name:          filled(s?.name) ?? 'Backbone',
     logoUrl:       s?.logoUrl ?? null,
     payslipFooter: s?.payslipFooter ?? null,
     legalName:     filled(s?.legalName)     ?? COMPANY_DEFAULTS.legalName,

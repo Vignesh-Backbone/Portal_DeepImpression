@@ -15,11 +15,11 @@ export function welcomeEmployeeEmailHtml({
 <body style="font-family: Inter, Arial, sans-serif; background: #f8fafc; margin: 0; padding: 32px;">
   <div style="max-width: 520px; margin: 0 auto; background: #fff; border-radius: 12px; border: 1px solid #e2e8f0; overflow: hidden;">
     <div style="background: #2B246D; padding: 24px 32px;">
-      <p style="color: #fff; font-size: 18px; font-weight: 600; margin: 0;">Backbone Dungeon</p>
+      <p style="color: #fff; font-size: 18px; font-weight: 600; margin: 0;">Backbone</p>
       <p style="color: #c7d2fe; font-size: 13px; margin: 4px 0 0;">Your account is ready</p>
     </div>
     <div style="padding: 32px;">
-      <p style="font-size: 15px; font-weight: 600; color: #0f172a; margin: 0 0 4px;">Welcome to Backbone Dungeon, ${name}! 🎉</p>
+      <p style="font-size: 15px; font-weight: 600; color: #0f172a; margin: 0 0 4px;">Welcome to Backbone, ${name}! 🎉</p>
       <p style="font-size: 14px; color: #475569; margin: 0 0 24px;">Your employee account has been created. Here are your login details:</p>
 
       <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; margin-bottom: 20px;">
@@ -61,7 +61,7 @@ export function welcomeEmployeeEmailHtml({
       </a>
 
       <p style="font-size: 12px; color: #94a3b8; margin: 24px 0 0;">
-        — The Backbone Dungeon Team<br />
+        — The Backbone Team<br />
         This is an automated message. Please do not reply.
       </p>
     </div>
@@ -70,4 +70,4 @@ export function welcomeEmployeeEmailHtml({
 </html>`;
 }
 
-export const welcomeEmployeeEmailSubject = 'Welcome to Backbone Dungeon — Your account is ready';
+export const welcomeEmployeeEmailSubject = 'Welcome to Backbone — Your account is ready';

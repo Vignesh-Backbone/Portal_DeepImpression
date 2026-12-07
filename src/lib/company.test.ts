@@ -3,8 +3,8 @@ import { COMPANY_DEFAULTS, withCompanyDefaults } from './company';
 
 describe('company details', () => {
   it('fills every blank detail from the GST certificate and Google listing', () => {
-    const c = withCompanyDefaults({ name: 'Backbone Dungeon', address: null, gstin: '  ' });
-    expect(c.legalName).toBe('Backbone Dungeon');
+    const c = withCompanyDefaults({ name: 'Backbone', address: null, gstin: '  ' });
+    expect(c.legalName).toBe('Backbone');
     expect(c.gstin).toBe('33AXGPV9637F2Z0');
     expect(c.address).toContain('Palladam');
     expect(c.address).toContain('641664');

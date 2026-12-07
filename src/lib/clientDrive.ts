@@ -5,6 +5,7 @@ import { DRIVE_API, DriveError, driveCall, driveSetup, ensureFolder } from '@/li
 // client folder inside opens for them.
 
 export const CLIENT_SUBFOLDERS = ['Creatives', 'Reports', 'Approvals', 'Slack uploads', 'Brand assets', 'Contracts & invoices'] as const;
+// Kept as the old portal name on purpose: renaming it would make a new Drive folder and lose the existing ones.
 const ROOT_NAME = 'Backbone Dungeon';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 

@@ -161,7 +161,7 @@ export function CompanyTab() {
           {/* Legal name */}
           <div>
             <label className="text-xs font-medium text-gray-500 dark:text-violet-300/55 uppercase tracking-wider mb-1 block">Legal / Trade Name</label>
-            <input value={legalName} onChange={(e) => setLegalName(e.target.value)} placeholder="Backbone Dungeon" className={IC} />
+            <input value={legalName} onChange={(e) => setLegalName(e.target.value)} placeholder="Backbone" className={IC} />
             <p className="text-xs text-gray-400 dark:text-violet-300/45 mt-1">As written on the GST registration. Shown in the payslip header.</p>
           </div>
 
@@ -213,7 +213,7 @@ export function CompanyTab() {
             <input
               value={payslipFooter}
               onChange={(e) => setPayslipFooter(e.target.value)}
-              placeholder={`Powered by ${name || 'Backbone Dungeon'} Payroll`}
+              placeholder={`Powered by ${name || 'Backbone'} Payroll`}
               className={IC}
             />
           </div>

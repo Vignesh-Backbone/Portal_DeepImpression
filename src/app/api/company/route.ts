@@ -26,7 +26,7 @@ export async function GET() {
     const settings = await prisma.companySettings.upsert({
       where:  { id: 'singleton' },
       update: {},
-      create: { id: 'singleton', name: 'Backbone Dungeon' },
+      create: { id: 'singleton', name: 'Backbone' },
     });
     return NextResponse.json({ data: settings });
   } catch {
@@ -50,7 +50,7 @@ export async function PATCH(req: NextRequest) {
       update: Object.fromEntries(Object.entries(parsed.data).map(([k, v]) => [k, v === '' ? null : v])),
       create: {
         id:            'singleton',
-        name:          parsed.data.name          ?? 'Backbone Dungeon',
+        name:          parsed.data.name          ?? 'Backbone',
         logoUrl:       parsed.data.logoUrl       ?? null,
         address:       parsed.data.address       ?? null,
         payslipFooter: parsed.data.payslipFooter ?? null,

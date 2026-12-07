@@ -356,7 +356,7 @@ export async function generateProjectReport(
     monthLabel,
     generatedAt: new Date(),
     generatedBy: generatedByName,
-    companyName: companySettings?.name ?? 'Backbone Dungeon',
+    companyName: companySettings?.name ?? 'Backbone',
     companyLogo: companySettings?.logoUrl ?? null,
     totalTasks: reportTasks.filter((t) => t.itemType === 'TASK').length,
     totalBugs: reportTasks.filter((t) => t.itemType === 'BUG').length,

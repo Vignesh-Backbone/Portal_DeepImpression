@@ -21,7 +21,7 @@ function Row({ label, value }: { label: string; value: number }) {
 
 export function PayslipTemplate({ payslip }: Props) {
   const { data: settings } = useCompanySettings();
-  const companyName    = settings?.name          ?? 'Backbone Dungeon';
+  const companyName    = settings?.name          ?? 'Backbone';
   const companyAddress = settings?.address       ?? '';
   const footerText     = settings?.payslipFooter ?? `Powered by ${companyName} Payroll`;
 

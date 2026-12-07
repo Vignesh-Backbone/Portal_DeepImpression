@@ -58,7 +58,7 @@ function resolveTitle(pathname: string): string {
     .filter((route) => pathname.startsWith(route + '/') || pathname === route)
     .sort((a, b) => b.length - a.length)[0]; // longest wins
 
-  return match ? ROUTE_TITLES[match] : 'Backbone Dungeon';
+  return match ? ROUTE_TITLES[match] : 'Backbone';
 }
 
 // ── Notification bell with shake animation ───────────────────────────────────

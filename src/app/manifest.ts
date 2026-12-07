@@ -3,9 +3,9 @@ import type { MetadataRoute } from 'next';
 /** Makes the portal installable ("Add to Home Screen" / "Install app"). */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Backbone Dungeon',
+    name: 'Backbone',
     short_name: 'Backbone',
-    description: 'Attendance, leave, tasks and more for the Backbone Dungeon team.',
+    description: 'Attendance, leave, tasks and more for the Backbone team.',
     id: '/',
     start_url: '/dashboard',
     scope: '/',

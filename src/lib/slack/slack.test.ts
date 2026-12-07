@@ -84,7 +84,7 @@ describe('messages', () => {
     const m = celebrationsMessage([{ name: 'Asha' }, { name: 'Ravi' }, { name: 'Mei' }], [{ name: 'Kiran', years: 1 }])!;
     const t = JSON.stringify(m.blocks);
     expect(t).toContain('*Asha*, *Ravi* and *Mei*');
-    expect(t).toContain('1 year at Backbone Dungeon');
+    expect(t).toContain('1 year at Backbone');
     expect(t).not.toContain('1 years');
   });
 });

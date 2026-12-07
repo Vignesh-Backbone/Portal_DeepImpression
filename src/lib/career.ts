@@ -63,7 +63,7 @@ export function buildTimeline(events: StoredEvent[], joiningDate: Date | null, j
   }));
   list.sort((a, b) => b.date.localeCompare(a.date));
   if (joiningDate) {
-    list.push({ id: null, kind: 'JOINED', date: joiningDate.toISOString().slice(0, 10), title: 'Joined Backbone Dungeon', fromDesignation: null, toDesignation: joinedAs, note: null });
+    list.push({ id: null, kind: 'JOINED', date: joiningDate.toISOString().slice(0, 10), title: 'Joined Backbone', fromDesignation: null, toDesignation: joinedAs, note: null });
   }
   return list;
 }

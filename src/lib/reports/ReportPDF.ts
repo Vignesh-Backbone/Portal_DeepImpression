@@ -215,7 +215,7 @@ function drawTopHeader(
   rect(page, 0, headerY, PW, headerH, C.primary);
 
   // Left: Company name
-  txt(page, data.companyName || 'Backbone Dungeon', ML, headerY + 16, 13, bold, C.white);
+  txt(page, data.companyName || 'Backbone', ML, headerY + 16, 13, bold, C.white);
 
   // Center: "MONTHLY PROJECT REPORT"
   const title = 'MONTHLY PROJECT REPORT';
@@ -258,7 +258,7 @@ function drawFooter(
   totalPages: number
 ) {
   line(page, ML, FOOTER_Y + 12, PW - MR, FOOTER_Y + 12, C.border);
-  txt(page, `${data.companyName || 'Backbone Dungeon'}  ·  ${data.projectName}  ·  ${data.monthLabel} Report`, ML, FOOTER_Y + 2, 7.5, regular, C.muted);
+  txt(page, `${data.companyName || 'Backbone'}  ·  ${data.projectName}  ·  ${data.monthLabel} Report`, ML, FOOTER_Y + 2, 7.5, regular, C.muted);
   txtCenter(page, 'Confidential — For Internal Use Only', PW / 2, FOOTER_Y + 2, 7.5, regular, C.muted);
   txtRight(page, `Page ${pageNum} of ${totalPages}`, PW - MR, FOOTER_Y + 2, 7.5, regular, C.muted);
 }

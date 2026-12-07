@@ -6,8 +6,8 @@ import { PwaRegister } from '@/components/pwa/PwaRegister';
 
 export const metadata: Metadata = {
   title: {
-    default:  'Backbone Dungeon',
-    template: '%s | Backbone Dungeon',
+    default:  'Backbone',
+    template: '%s | Backbone',
   },
   description: 'Employee self-service portal — attendance, leaves, tasks, and more.',
   applicationName: 'Backbone',

@@ -17,7 +17,7 @@ export async function POST() {
   try {
     await sendEmail({
       to: me.email,
-      subject: 'Backbone Dungeon portal: test email ✅',
+      subject: 'Backbone portal: test email ✅',
       html: `<div style="font-family:system-ui,sans-serif;font-size:15px;color:#111">
         <h2 style="margin:0 0 8px;color:#2B246D">It works!</h2>
         <p>Hi ${me.name?.split(' ')[0] ?? 'there'}, this is a test from backbone-dungeon.vercel.app.</p>

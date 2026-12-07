@@ -41,7 +41,7 @@ export function Celebrations() {
               <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{c.name}</p>
               <p className="flex items-center gap-1 text-xs text-gray-400 dark:text-violet-300/45">
                 {c.type === 'BIRTHDAY' ? <Cake className="w-3 h-3" /> : <Award className="w-3 h-3" />}
-                {c.type === 'BIRTHDAY' ? 'Birthday' : `${c.years} year${c.years === 1 ? '' : 's'} at Backbone Dungeon`} · {format(parseISO(c.date), 'd MMM')}
+                {c.type === 'BIRTHDAY' ? 'Birthday' : `${c.years} year${c.years === 1 ? '' : 's'} at Backbone`} · {format(parseISO(c.date), 'd MMM')}
               </p>
             </div>
             <span className={cn('shrink-0 px-2 py-0.5 rounded-full text-[11px] font-medium', c.daysAway === 0 ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400' : 'bg-gray-100 dark:bg-surface-dark-2 text-gray-500 dark:text-violet-300/55')}>
