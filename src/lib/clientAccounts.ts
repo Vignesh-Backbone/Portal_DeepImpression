@@ -21,3 +21,56 @@ export function readAccounts(v: unknown): SellerAccount[] {
   return v.filter((a): a is SellerAccount => !!a && typeof a === 'object' && typeof (a as SellerAccount).market === 'string')
     .map((a) => ({ ...a, platforms: Array.isArray(a.platforms) ? a.platforms.filter((p) => p && typeof p.name === 'string') : [] }));
 }
+
+/* ── Brands under one client, each with its own ASINs ─────────────────────── */
+
+export interface BrandAsin { asin: string; market: string }
+export interface ClientBrand { name: string; driveFolderId?: string | null; asins: BrandAsin[] }
+
+export const MAX_ASINS_PER_BRAND = 2000;
+export const isAsin = (v: string): boolean => /^[A-Z0-9]{10}$/.test(v);
+
+export function readBrands(v: unknown): ClientBrand[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((b): b is ClientBrand => !!b && typeof b === 'object' && typeof (b as ClientBrand).name === 'string')
+    .map((b) => ({
+      name: b.name,
+      driveFolderId: b.driveFolderId ?? null,
+      asins: Array.isArray(b.asins) ? b.asins.filter((a) => a && typeof a.asin === 'string' && typeof a.market === 'string') : [],
+    }));
+}
+
+/** The markets a client sells in, from its accounts: "India, USA, UK" → ["India", "USA", "UK"]. */
+export function marketsOf(accounts: SellerAccount[]): string[] {
+  const out: string[] = [];
+  for (const a of accounts) for (const m of a.market.split(/,|&|\band\b/i)) {
+    const t = m.trim();
+    if (t && !out.includes(t)) out.push(t);
+  }
+  return out;
+}
+
+/** ASINs from pasted text: one per line, or separated by commas or spaces; Amazon product links work too. */
+export function parseAsins(text: string): { asins: string[]; bad: string[] } {
+  const asins: string[] = []; const bad: string[] = [];
+  for (const raw of text.split(/[\s,;]+/)) {
+    const t = raw.trim();
+    if (!t) continue;
+    const fromUrl = /\/(?:dp|gp\/product|product)\/([A-Za-z0-9]{10})(?:[/?#]|$)/.exec(t)?.[1];
+    const v = (fromUrl ?? t).toUpperCase();
+    if (isAsin(v)) { if (!asins.includes(v)) asins.push(v); } else bad.push(t);
+  }
+  return { asins, bad };
+}
+
+/** The first ASIN mapped to two brands in the same market, or null. A product belongs to one brand. */
+export function asinClash(brands: ClientBrand[]): { asin: string; market: string; brands: [string, string] } | null {
+  const seen = new Map<string, string>();
+  for (const b of brands) for (const a of b.asins) {
+    const key = `${a.market.toLowerCase()}|${a.asin}`;
+    const other = seen.get(key);
+    if (other && other !== b.name) return { asin: a.asin, market: a.market, brands: [other, b.name] };
+    seen.set(key, b.name);
+  }
+  return null;
+}

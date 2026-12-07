@@ -19,3 +19,22 @@ describe('client accounts', () => {
     expect(readAccounts('nope')).toEqual([]);
   });
 });
+
+import { asinClash, marketsOf, parseAsins, readBrands } from './clientAccounts';
+
+describe('client brands', () => {
+  it('reads ASINs from pasted text and links', () => {
+    expect(parseAsins('B0ABC12345, b0abc12345\nhttps://www.amazon.ae/dp/B0XYZ98765?th=1  nope')).toEqual({ asins: ['B0ABC12345', 'B0XYZ98765'], bad: ['nope'] });
+  });
+  it('splits account markets', () => {
+    expect(marketsOf([{ legalName: null, market: 'India, USA & UK', platforms: [] }, { legalName: null, market: 'UAE', platforms: [] }])).toEqual(['India', 'USA', 'UK', 'UAE']);
+  });
+  it('finds an ASIN given to two brands in one market', () => {
+    const b = [{ name: 'BSY', asins: [{ asin: 'B0ABC12345', market: 'India' }] }, { name: 'Malono', asins: [{ asin: 'B0ABC12345', market: 'India' }] }];
+    expect(asinClash(b)).toEqual({ asin: 'B0ABC12345', market: 'India', brands: ['BSY', 'Malono'] });
+    expect(asinClash([b[0], { name: 'Malono', asins: [{ asin: 'B0ABC12345', market: 'UK' }] }])).toBeNull();
+  });
+  it('ignores malformed brands', () => {
+    expect(readBrands([{ name: 'Exint', asins: [{ asin: 'B0ABC12345', market: 'UAE' }, 3] }, { x: 1 }])).toEqual([{ name: 'Exint', driveFolderId: null, asins: [{ asin: 'B0ABC12345', market: 'UAE' }] }]);
+  });
+});

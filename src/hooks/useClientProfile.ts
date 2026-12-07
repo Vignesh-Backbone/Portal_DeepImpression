@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { errBody } from '@/lib/errBody';
 import type { BrandKit, Health, NoteKind, ProgressLine, TimelineEvent } from '@/lib/clientRules';
 import type { ClientFile } from '@/lib/clientDrive';
+import type { ClientBrand } from '@/lib/clientAccounts';
 
 async function call<T>(url: string, method = 'GET', body?: unknown): Promise<T> {
   const res = await fetch(url, { method, headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined });
@@ -88,6 +89,15 @@ export function useSetHealth(clientId: string) {
   return useMutation({
     mutationFn: (v: { health: Health | null; healthNote?: string }) => call<unknown>(`/api/clients/${clientId}/health`, 'PATCH', v),
     onSuccess: () => { refresh(); toast.success('Saved.'); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export function useSaveBrands(clientId: string) {
+  const refresh = useRefresh(clientId);
+  return useMutation({
+    mutationFn: (brands: ClientBrand[]) => call<ClientBrand[]>(`/api/clients/${clientId}/brands`, 'PUT', { brands }),
+    onSuccess: () => { refresh(); toast.success('Brands and ASINs saved.'); },
     onError: (e: Error) => toast.error(e.message),
   });
 }

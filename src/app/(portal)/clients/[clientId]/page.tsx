@@ -189,7 +189,7 @@ export default function ClientDetailPage(props: { params: Promise<{ clientId: st
       {tab === 'files' && <ClientFiles client={client} canManage={canManage} isAdmin={isAdmin} />}
 
       {tab === 'overview' && (<>
-      <ClientAccounts client={client} />
+      <ClientAccounts client={client} canManage={canManage} />
 
       {/* Contact info */}
       <div className="bg-white dark:bg-surface-dark-3 rounded-xl border border-gray-200 dark:border-violet-900/40 p-6 mb-5">

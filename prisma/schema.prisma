@@ -313,6 +313,8 @@ model Client {
   kamName       String?
   // The brand's seller/vendor accounts: [{ legalName, market, platforms: [{ name, model }], driveFolderId? }]
   accounts      Json?
+  // The brands sold under this client (one client can own several): [{ name, driveFolderId?, asins: [{ asin, market }] }]
+  brands        Json?
   // The brand's own Slack channel
   slackChannelId   String?
   slackChannelName String?

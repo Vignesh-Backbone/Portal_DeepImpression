@@ -174,6 +174,7 @@ export interface Client {
   financeParty?:  string | null;
   kamName?:       string | null;
   accounts?:      unknown;
+  brands?:        unknown;
   slackChannelId?:   string | null;
   slackChannelName?: string | null;
   slackChannelUrl?:  string | null;
