@@ -97,16 +97,27 @@ async function boatRows(): Promise<DeltaRow[]> {
   return boatDeltas(JSON.parse(await download(f.id)) as BoatPayload, istDayKey(new Date(f.modifiedTime)), f.modifiedTime);
 }
 
-let boatPage: { at: number; html: string; saved: string } | null = null;
-/** boAt's full dashboard page, as its engine last saved it. Null until the first cloud run has saved one. */
-export async function loadBoatPage(fresh = false): Promise<{ html: string; saved: string } | null> {
-  if (!fresh && boatPage && Date.now() - boatPage.at < CACHE_MS) return boatPage;
-  const f = await newestNamed(BOAT_PAGE_FILE);
+/** Full dashboards that an engine saves on Google Drive as one finished page each. The portal serves them as they are. */
+export const DASHBOARDS: Record<string, { file: string; label: string; needs?: string }> = {
+  boat: { file: BOAT_PAGE_FILE, label: 'boAt · Noon + Amazon', needs: 'let DATA = {' },   // `needs` tells a real page from the placeholder
+  'dh-ads': { file: 'DH_Manjilas_Dashboard.html', label: 'Double Horse · Ads & Sales' },
+  'dh-noon': { file: 'DH_Noon_Dashboard.html', label: 'Double Horse · Noon' },
+  'dh-qc': { file: 'DH_QC_Intelligence_Dashboard.html', label: 'Double Horse · QC Intelligence' },
+};
+const pages = new Map<string, { at: number; html: string; saved: string }>();
+/** One dashboard page, as last saved on Drive. Null when the key is unknown or no page has been saved yet. */
+export async function loadDashboardPage(key: string, fresh = false): Promise<{ html: string; saved: string } | null> {
+  const d = Object.hasOwn(DASHBOARDS, key) ? DASHBOARDS[key] : null;
+  if (!d) return null;
+  const hit = pages.get(key);
+  if (!fresh && hit && Date.now() - hit.at < CACHE_MS) return hit;
+  const f = await newestNamed(d.file);
   if (!f) return null;
   const html = await download(f.id);
-  if (!html.includes('let DATA = {')) return null;   // still the placeholder
-  boatPage = { at: Date.now(), html, saved: f.modifiedTime };
-  return boatPage;
+  if (d.needs && !html.includes(d.needs)) return null;
+  const page = { at: Date.now(), html, saved: f.modifiedTime };
+  pages.set(key, page);
+  return page;
 }
 
 let cache: { at: number; today: string; data: CommandCentreData & { files: number; unreadable: string[] } } | null = null;

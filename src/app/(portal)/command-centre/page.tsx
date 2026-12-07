@@ -143,7 +143,7 @@ export default function CommandCentrePage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {(brand ? brand.slug.startsWith('boat-') : data?.brands.some((x) => x.slug.startsWith('boat-'))) ? <a className="rounded-lg bg-[#2B236C] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90" href="/api/command-centre/boat" target="_blank" rel="noreferrer">boAt full dashboard ↗</a> : null}
+          {!brand ? ((data as { dashboards?: { key: string; label: string }[] } | undefined)?.dashboards ?? []).map((d) => <a key={d.key} className="rounded-lg bg-[#2B236C] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90" href={`/api/command-centre/dashboard/${d.key}`} target="_blank" rel="noreferrer">{d.label} ↗</a>) : brand.slug.startsWith('boat-') ? <a className="rounded-lg bg-[#2B236C] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90" href="/api/command-centre/dashboard/boat" target="_blank" rel="noreferrer">boAt full dashboard ↗</a> : null}
           {brand ? <button className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-violet-100 dark:hover:bg-white/5" onClick={() => setOpen(null)}>← All brands</button> : null}
         </div>
       </div>

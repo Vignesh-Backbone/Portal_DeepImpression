@@ -1,0 +1,32 @@
+import { gzipSync } from 'zlib';
+import { NextRequest, NextResponse } from 'next/server';
+import { requireAdmin } from '@/lib/requireAdmin';
+import { DASHBOARDS, commandCentreAccount, loadDashboardPage } from '@/lib/commandCentreDrive';
+
+export const maxDuration = 60;
+
+const note = (text: string, status: number) => new NextResponse(
+  `<!doctype html><meta charset="utf-8"><title>Dashboard</title><body style="font:16px/1.5 system-ui;margin:3rem auto;max-width:36rem;padding:0 1rem;color:#2B236C"><h2>Dashboard</h2><p>${text}</p><p><a href="/command-centre">← Command Centre</a></p></body>`,
+  { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' } });
+
+/**
+ * Admin only: a brand's full dashboard, exactly as its engine last saved it on Google Drive. Each is a whole page of its
+ * own, so it opens in its own tab. The pages run to several MB, so they are sent compressed.
+ */
+export async function GET(req: NextRequest, props: { params: Promise<{ key: string }> }) {
+  const { key } = await props.params;
+  const { error } = await requireAdmin();
+  if (error) return error.status === 401 ? NextResponse.redirect(new URL('/login', req.url)) : note('Only admins can open this page.', 403);
+  if (!Object.hasOwn(DASHBOARDS, key)) return note('There is no dashboard at this address.', 404);
+  if (!commandCentreAccount()) return note('The Command Centre is not connected to Google Drive yet.', 503);
+  try {
+    const page = await loadDashboardPage(key, req.nextUrl.searchParams.get('fresh') === '1');
+    if (!page) return note('This dashboard has not been saved to Google Drive yet.', 404);
+    const headers: Record<string, string> = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' };
+    if (!/\bgzip\b/.test(req.headers.get('accept-encoding') ?? '')) return new Response(new Blob([page.html]).stream(), { headers });
+    return new Response(new Uint8Array(gzipSync(page.html)), { headers: { ...headers, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } });
+  } catch (e) {
+    console.error('command-centre dashboard:', key, (e as Error).message);
+    return note('Could not read this dashboard from Google Drive. Try again in a minute.', 502);
+  }
+}
