@@ -9,9 +9,11 @@ import { useDashboard, useImportLegacy } from '@/hooks/useFinance';
 import { BTN, StatCard, inr } from '@/components/finance/ui';
 import { LedgerTab } from '@/components/finance/LedgerTab';
 import { RecurringTab } from '@/components/finance/RecurringTab';
+import { PnlTab } from '@/components/finance/pnl/PnlTab';
+import { useAuth } from '@/hooks/useAuth';
 
-type Tab = 'overview' | 'ledger' | 'regular';
-const TABS: [Tab, string][] = [['overview', 'Overview'], ['ledger', 'Money in & out'], ['regular', 'Regular payments']];
+type Tab = 'overview' | 'ledger' | 'regular' | 'pnl';
+const TABS: [Tab, string][] = [['overview', 'Overview'], ['ledger', 'Money in & out'], ['regular', 'Regular payments'], ['pnl', 'P&L & Cashflow']];
 const shortMonth = (m: string) => new Date(`${m}-01T12:00:00Z`).toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' });
 const niceDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
@@ -128,20 +130,23 @@ function Overview({ go }: { go: (t: Tab) => void }) {
 export function FinancePanel() {
   const router = useRouter();
   const params = useSearchParams();
+  const { isAdmin } = useAuth();
+  const tabs = TABS.filter(([t]) => t !== 'pnl' || isAdmin); // P&L & Cashflow is company-wide money: admins only
   const raw = params?.get('tab') ?? '';
-  const tab: Tab = (TABS.some(([t]) => t === raw) ? raw : 'overview') as Tab;
+  const tab: Tab = (tabs.some(([t]) => t === raw) ? raw : 'overview') as Tab;
   const go = (t: Tab) => router.replace(`/finance?tab=${t}`);
 
   return (
     <div className="space-y-5">
       <div className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg bg-gray-100 p-1 dark:bg-surface-dark-3">
-        {TABS.map(([t, label]) => (
+        {tabs.map(([t, label]) => (
           <button key={t} onClick={() => go(t)} className={cn('whitespace-nowrap rounded-md px-4 py-1.5 text-sm font-medium transition-colors', tab === t ? 'bg-white text-gray-900 shadow-sm dark:bg-surface-dark-2 dark:text-white' : 'text-gray-500 hover:text-gray-700')}>{label}</button>
         ))}
       </div>
       {tab === 'overview' && <Overview go={go} />}
       {tab === 'ledger' && <LedgerTab />}
       {tab === 'regular' && <RecurringTab />}
+      {tab === 'pnl' && <PnlTab />}
     </div>
   );
 }

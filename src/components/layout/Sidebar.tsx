@@ -2,7 +2,7 @@
 
 import { useSession } from 'next-auth/react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ChevronsUpDown, Settings, Filter, Wallet, type LucideIcon } from 'lucide-react';
+import { X, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, type LucideIcon } from 'lucide-react';
 import {
   LayoutDashboard,
   CalendarDays,
@@ -28,10 +28,11 @@ import { cn, getInitials } from '@/lib/utils';
 import { useUIStore } from '@/store/useUIStore';
 import { useAuth } from '@/hooks/useAuth';
 import { SidebarItem, isActivePath } from './SidebarItem';
+import { useAgreementsAccess } from '@/components/agreements/access';
 
 // ── Nav structure ─────────────────────────────────────────────────────────────
 
-interface NavItem { label: string; href: string; icon: LucideIcon; exact?: boolean; module?: 'sales' | 'finance' }
+interface NavItem { label: string; href: string; icon: LucideIcon; exact?: boolean; module?: 'sales' | 'finance' | 'agreements' }
 interface NavGroup { key: string; label: string; items: NavItem[]; adminOnly?: boolean }
 
 const NAV_GROUPS: NavGroup[] = [
@@ -61,6 +62,8 @@ const NAV_GROUPS: NavGroup[] = [
   { key: 'BUSINESS', label: 'Business', items: [
     { label: 'Sales Funnel', href: '/sales',   icon: Filter, module: 'sales' },
     { label: 'Finance',      href: '/finance', icon: Wallet, module: 'finance' },
+    // Only the people on the Agreements list (not every admin), see src/lib/agreements/access.ts
+    { label: 'Agreements',   href: '/agreements', icon: FileSignature, module: 'agreements' },
   ] },
   { key: 'ADMIN', label: 'Admin', adminOnly: true, items: [
     { label: 'Meta Ads',  href: '/meta-ads',         icon: BarChart3 },
@@ -173,10 +176,11 @@ export function Sidebar() {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const moduleAccess = (((session?.user as any)?.moduleAccess ?? []) as string[]);
+  const { data: agreements } = useAgreementsAccess();
   const groups = NAV_GROUPS
     .filter((g) => !g.adminOnly || isAdmin)
     // Items tied to a module (Sales Funnel, Finance) show for admins, and for anyone an admin gave access to
-    .map((g) => ({ ...g, items: g.items.filter((i) => !i.module || isAdmin || (i.module === 'sales' && moduleAccess.includes('sales'))) }))
+    .map((g) => ({ ...g, items: g.items.filter((i) => (i.module === 'agreements' ? !!agreements?.allowed : !i.module || isAdmin || (i.module === 'sales' && moduleAccess.includes('sales')))) }))
     .filter((g) => g.items.length > 0)
     .map((g) => (g.key === 'MAIN' && !isAdmin && hasEmployeeReports
       ? { ...g, items: [...g.items, { label: 'Reports', href: '/reports', icon: FileBarChart2 }] }

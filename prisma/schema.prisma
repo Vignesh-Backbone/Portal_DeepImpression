@@ -653,6 +653,8 @@ model CompanySettings {
   website        String?
   updatedAt      DateTime @updatedAt
   driveLink      Json?    // Google Drive connected through "Connect Google Drive": { refreshTokenEnc, email, folders, connectedAt }
+  agreementEmails String[] @default([]) // who may open Agreements, besides the owner (see src/lib/agreements/access.ts)
+  pnlIgnoredLedgers String[] @default([]) // Tally ledgers left out of P&L & Cashflow (bank, cash, loans…)
 }
 
 model AttendanceRegularization {
@@ -1589,4 +1591,97 @@ model JoinerChecklist {
   items     Json     // [{ id, section, label, done, doneAt?, doneBy? }]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+
+// Client consultancy agreements, built from the India / UAE masters (src/lib/agreements). Only the people on the
+// Agreements access list can see these. The Word and PDF files are drawn from `data` each time; a signed copy can be attached.
+model Agreement {
+  id             String    @id @default(cuid()) @map("_id")
+  clientName     String
+  country        String    // 'IN' | 'UAE'
+  status         String    @default("DRAFT") // DRAFT | SENT | SIGNED | ENDED
+  version        Int       @default(1)       // goes up when a sent agreement is revised (file name gets " - v2")
+  data           Json      // AgreementData (src/lib/agreements/types.ts)
+  notes          String?
+  signedFile     Bytes?
+  signedFileName String?
+  signedFileType String?
+  signedAt       DateTime?
+  createdById    String
+  createdByName  String
+  updatedByName  String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([updatedAt])
+}
+
+// P&L & Cashflow (Finance → "P&L & Cashflow", admins only). The plan is read once from the cashflow workbook and edited here;
+// actuals come from weekly Tally Day Book uploads, bank balances from bank statement uploads (src/lib/finance/pnl).
+model PnlLine {
+  id        String   @id @default(cuid()) @map("_id")
+  fy        Int      // the April it starts in: 2026 = FY 2026-27
+  kind      String   // INCOME | EXPENSE
+  section   String   // "E-Commerce Management", "Office & Infrastructure"…
+  name      String
+  kam       String?
+  gstRate   Float    @default(0) // 0.18
+  tdsRate   Float    @default(0) // 0.10
+  aliases   String[] @default([]) // Tally ledger names that count towards this line
+  plan      Json     // { "2026-04": 50000, … } rupees before GST
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([fy, sortOrder])
+}
+
+// One row of an uploaded Tally Day Book. A new upload replaces every voucher in the dates it covers.
+model TallyVoucher {
+  id       String @id @default(cuid()) @map("_id")
+  date     String // yyyy-MM-dd
+  vchType  String
+  kind     String // SALES | CREDIT_NOTE | RECEIPT | PAYMENT | PURCHASE | DEBIT_NOTE | JOURNAL | CONTRA | OTHER
+  vchNo    String?
+  party    String
+  amount   Float
+  side     String // DR | CR
+  uploadId String
+
+  @@index([date])
+  @@index([uploadId])
+}
+
+// One line of an uploaded bank statement. A new upload replaces that account's lines in the dates it covers.
+model BankTxn {
+  id         String  @id @default(cuid()) @map("_id")
+  account    String
+  date       String  // yyyy-MM-dd
+  seq        Int     // order within the statement
+  narration  String
+  ref        String?
+  withdrawal Float
+  deposit    Float
+  balance    Float?
+  uploadId   String
+
+  @@index([account, date])
+  @@index([uploadId])
+}
+
+model FinUpload {
+  id             String   @id @default(cuid()) @map("_id")
+  kind           String   // PLAN | TALLY | BANK
+  account        String?
+  fileName       String
+  rows           Int
+  replaced       Int      @default(0)
+  from           String?
+  to             String?
+  uploadedById   String
+  uploadedByName String
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
 }
