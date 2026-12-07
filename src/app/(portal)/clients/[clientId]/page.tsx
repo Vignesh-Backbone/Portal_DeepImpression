@@ -20,6 +20,7 @@ import { ClientBrandKit } from '@/components/clients/ClientBrandKit';
 import { ClientDeliverables } from '@/components/clients/ClientDeliverables';
 import { ClientFiles } from '@/components/clients/ClientFiles';
 import { ClientMoney } from '@/components/clients/ClientMoney';
+import { ClientApprovals } from '@/components/clients/ClientApprovals';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { SkeletonCard } from '@/components/shared/SkeletonCard';
 
@@ -29,10 +30,10 @@ const HEALTH_CONFIG: Record<string, { label: string; className: string }> = {
   blocked:  { label: 'Blocked',  className: 'bg-status-absent/10 text-status-absent border-status-absent/20' },
 };
 
-type Tab = 'overview' | 'timeline' | 'brand' | 'work' | 'files';
+type Tab = 'overview' | 'timeline' | 'brand' | 'work' | 'approvals' | 'files';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'overview', label: 'Overview' }, { id: 'timeline', label: 'Timeline' }, { id: 'brand', label: 'Brand kit' },
-  { id: 'work', label: 'Monthly work' }, { id: 'files', label: 'Files' },
+  { id: 'work', label: 'Monthly work' }, { id: 'approvals', label: 'Approvals' }, { id: 'files', label: 'Files' },
 ];
 
 // ── Delete confirm ────────────────────────────────────────────────────────────
@@ -183,6 +184,7 @@ export default function ClientDetailPage(props: { params: Promise<{ clientId: st
       {tab === 'timeline' && <ClientTimeline clientId={client.id} />}
       {tab === 'brand' && <ClientBrandKit client={client} canManage={canManage} />}
       {tab === 'work' && <ClientDeliverables clientId={client.id} canManage={canManage} />}
+      {tab === 'approvals' && <ClientApprovals clientId={client.id} clientName={client.name} canManage={canManage} />}
       {tab === 'files' && <ClientFiles client={client} canManage={canManage} isAdmin={isAdmin} />}
 
       {tab === 'overview' && (<>

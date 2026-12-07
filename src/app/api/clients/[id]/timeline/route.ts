@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { loadClient } from '@/lib/clientAccess';
+import { loadClient, canManageClient } from '@/lib/clientAccess';
+import { DECISION_LABEL, type Decision } from '@/lib/approvalRequestRules';
 import { taskVisibilityFilter } from '@/lib/taskVisibility';
 import { NOTE_LABEL, mergeTimeline, type NoteKind, type TimelineEvent } from '@/lib/clientRules';
 
@@ -48,7 +49,14 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
     prisma.clientNote.findMany({ where: { clientId: id, occurredAt: { lt: before } }, orderBy: { occurredAt: 'desc' }, take: PER_SOURCE }),
   ]);
 
-  const actorIds = [...new Set([...history.map((h) => h.actorId), ...logins.map((l) => l.createdById), ...notes.map((n) => n.authorId)])];
+  // Brand approval requests: only for the people who may see them (admins and the account lead)
+  const requests = canManageClient(user, client) ? await prisma.approvalRequest.findMany({
+    where: { clientId: id, OR: [{ createdAt: { lt: before } }, { decidedAt: { lt: before } }] },
+    orderBy: { createdAt: 'desc' }, take: PER_SOURCE,
+    select: { id: true, title: true, createdAt: true, createdById: true, decision: true, decidedAt: true, comment: true, approverName: true, approverEmail: true, emailVerified: true, approverPhone: true },
+  }) : [];
+
+  const actorIds = [...new Set([...history.map((h) => h.actorId), ...logins.map((l) => l.createdById), ...notes.map((n) => n.authorId), ...requests.map((r) => r.createdById)])];
   const people = actorIds.length ? await prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true } }) : [];
   const who = (uid: string) => people.find((p) => p.id === uid)?.name ?? null;
   const label = (t?: { humanId: string; title: string }) => (t ? `${t.humanId} ${t.title}` : 'a task');
@@ -77,6 +85,17 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
     return out;
   });
 
+  const href = `/clients/${id}?tab=approvals`;
+  const brandApprovals: TimelineEvent[] = requests.flatMap((r): TimelineEvent[] => {
+    const out: TimelineEvent[] = [];
+    if (r.createdAt < before) out.push({ id: `q${r.id}`, at: iso(r.createdAt), group: 'APPROVAL', title: `Approval requested: ${r.title}`, actor: who(r.createdById), href });
+    if (r.decision && r.decidedAt && r.decidedAt < before) {
+      const by = `${r.approverName ?? 'Client'}${r.approverEmail ? ` (${r.approverEmail}${r.emailVerified ? ', verified' : ''})` : r.approverPhone ? ` (WhatsApp ${r.approverPhone}, not verified)` : ''}`;
+      out.push({ id: `qd${r.id}`, at: iso(r.decidedAt), group: 'APPROVAL', title: `${DECISION_LABEL[r.decision as Decision] ?? r.decision} by ${by}: ${r.title}`, detail: r.comment, href });
+    }
+    return out;
+  });
+
   const rest: TimelineEvent[] = [
     ...reports.map((r): TimelineEvent => ({ id: `r${r.id}`, at: iso(r.generatedAt), group: 'REPORT', title: `Report saved: ${r.title}`, href: `/reports/${r.id}` })),
     ...projects.filter((p) => p.createdAt < before).map((p): TimelineEvent => ({ id: `p${p.id}`, at: iso(p.createdAt), group: 'PROJECT', title: `Project started: ${p.name}` })),
@@ -90,5 +109,5 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
   const created = await prisma.client.findUnique({ where: { id }, select: { createdAt: true } });
   const start: TimelineEvent[] = created && created.createdAt < before ? [{ id: 'start', at: iso(created.createdAt), group: 'PROJECT', title: `${client.name} became a client` }] : [];
 
-  return NextResponse.json({ data: mergeTimeline([work, approvals, rest, start], PAGE) });
+  return NextResponse.json({ data: mergeTimeline([work, approvals, brandApprovals, rest, start], PAGE) });
 }

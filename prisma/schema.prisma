@@ -1587,6 +1587,50 @@ model ClientApprovalLink {
   @@index([taskId])
 }
 
+// A KAM asks a brand to approve something (a plan, a budget, a price change) with supporting workings.
+// The brand opens a one-time link without signing in, proves their email with a code (or, for WhatsApp-only
+// contacts, gives a number that is recorded but not checked), and approves, rejects or asks for changes.
+// Who answered, from where and when is kept here as the record. Only the token's SHA-256 is stored.
+model ApprovalRequest {
+  id            String    @id @default(cuid()) @map("_id")
+  clientId      String
+  createdById   String
+  title         String
+  details       String                // what is being approved, in the KAM's words
+  files         Json      @default("[]") // [{ driveId, name, mime, size }] in the client's Drive "Approvals" folder
+  tokenHash     String    @unique
+  sentToName    String?
+  sentToEmail   String?
+  sentToPhone   String?
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  firstViewedAt DateTime?
+  viewCount     Int       @default(0)
+
+  // The answer
+  decision      String?   // APPROVED | REJECTED | CHANGES
+  decidedAt     DateTime?
+  comment       String?
+  approverName  String?
+  approverEmail String?
+  emailVerified Boolean   @default(false) // true when the email was proven with a code
+  approverPhone String?   // WhatsApp number as typed (not checked)
+  approverIp    String?
+  approverAgent String?
+
+  // Email code in progress (hash only)
+  otpHash       String?
+  otpEmail      String?
+  otpExpiresAt  DateTime?
+  otpTries      Int       @default(0)
+  otpSends      Int       @default(0)
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([clientId, createdAt])
+}
+
 // ── New-joiner checklist ──────────────────────────────────────────────────────
 // One per person: documents, logins and first-week steps, ticked off by HR/admin (and the person, for their own).
 model JoinerChecklist {
