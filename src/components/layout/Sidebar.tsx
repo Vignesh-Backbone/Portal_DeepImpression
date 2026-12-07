@@ -2,7 +2,7 @@
 
 import { useSession } from 'next-auth/react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, type LucideIcon } from 'lucide-react';
+import { X, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Gauge, type LucideIcon } from 'lucide-react';
 import {
   LayoutDashboard,
   CalendarDays,
@@ -66,6 +66,7 @@ const NAV_GROUPS: NavGroup[] = [
     { label: 'Agreements',   href: '/agreements', icon: FileSignature, module: 'agreements' },
   ] },
   { key: 'ADMIN', label: 'Admin', adminOnly: true, items: [
+    { label: 'Command Centre', href: '/command-centre', icon: Gauge },
     { label: 'Meta Ads',  href: '/meta-ads',         icon: BarChart3 },
     { label: 'Approvals', href: '/approvals',        icon: ClipboardCheck },
     { label: 'Birthdays', href: '/birthdays',        icon: Cake },
