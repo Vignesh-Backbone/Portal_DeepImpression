@@ -11,7 +11,7 @@ const OAUTH_STEPS = [
   'Open "Google Auth platform" (or "OAuth consent screen") → set it up with User type "External" → add your email as the support email → Save. Under "Audience" press "Publish app" so the connection does not expire after 7 days. No Google review is needed for this permission.',
   'Open Credentials → Create credentials → OAuth client ID → Web application. Under "Authorized redirect URIs" add exactly: https://backbone-dungeon.vercel.app/api/admin/google/callback → Create. Copy the Client ID and Client secret.',
   'In Vercel → Settings → Environment Variables add GOOGLE_DRIVE_CLIENT_ID and GOOGLE_DRIVE_CLIENT_SECRET (mark the secret Sensitive). Redeploy.',
-  'Come back here and press "Connect Google Drive". Sign in with the Google account that owns the storage and approve. The portal makes a folder "Backbone Dungeon" with Payslips, Backups and Finance inside, and can only see what it makes itself.',
+  'Come back here and press "Connect Google Drive". Sign in with the Google account that owns the storage and approve. The portal makes a folder "Backbone" with Payslips, Backups and Finance inside, and can only see what it makes itself.',
 ];
 
 const SERVICE_STEPS = [
