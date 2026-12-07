@@ -172,6 +172,11 @@ export interface Client {
   lastContactAt?: string | Date | null;
   brandKit?:      unknown;
   financeParty?:  string | null;
+  kamName?:       string | null;
+  accounts?:      unknown;
+  slackChannelId?:   string | null;
+  slackChannelName?: string | null;
+  slackChannelUrl?:  string | null;
   accountLead?:  Pick<Employee, 'id' | 'name' | 'avatarUrl'> | null;
   projects?:     (Project & { _count?: { tasks: number } })[];
   _count?:       { projects: number; tasks: number };

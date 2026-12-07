@@ -1,0 +1,23 @@
+/**
+ * A brand's seller and vendor accounts as kept on the client: which legal entity, which market, which platforms,
+ * and where its data comes from. No database here.
+ */
+export interface PlatformLink { name: string; model: string | null }
+export interface SellerAccount { legalName: string | null; market: string; platforms: PlatformLink[]; driveFolderId?: string | null }
+
+/** Where a platform's numbers come from: Amazon through Kwick Metrics, everything else through the Grok automation. */
+export const dataSourceOf = (platform: string): string => (/amazon/i.test(platform) ? 'Kwick Metrics' : 'Grok automation');
+
+/** "SC" → "Seller Central", "VC" → "Vendor Central", "Min" → "Minutes"; anything else as written. */
+export function modelLabel(model: string | null): string | null {
+  const m = (model ?? '').trim();
+  if (!m || /^yes$/i.test(m)) return null;
+  const map: Record<string, string> = { SC: 'Seller Central', VC: 'Vendor Central', 'SC/VC': 'Seller + Vendor Central', MIN: 'Minutes' };
+  return map[m.toUpperCase()] ?? m;
+}
+
+export function readAccounts(v: unknown): SellerAccount[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((a): a is SellerAccount => !!a && typeof a === 'object' && typeof (a as SellerAccount).market === 'string')
+    .map((a) => ({ ...a, platforms: Array.isArray(a.platforms) ? a.platforms.filter((p) => p && typeof p.name === 'string') : [] }));
+}

@@ -309,6 +309,14 @@ model Client {
   brandKit      Json?
   // The name this client appears under in Finance ("Received from"). Blank = the client's name.
   financeParty  String?
+  // The KAM named in the brand sheet, shown while they have no portal login of their own (accountLead is then an admin).
+  kamName       String?
+  // The brand's seller/vendor accounts: [{ legalName, market, platforms: [{ name, model }], driveFolderId? }]
+  accounts      Json?
+  // The brand's own Slack channel
+  slackChannelId   String?
+  slackChannelName String?
+  slackChannelUrl  String?
 }
 
 // More people at the client besides the main contact kept on the client itself.

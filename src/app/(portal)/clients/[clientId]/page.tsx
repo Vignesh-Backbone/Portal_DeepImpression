@@ -21,6 +21,7 @@ import { ClientDeliverables } from '@/components/clients/ClientDeliverables';
 import { ClientFiles } from '@/components/clients/ClientFiles';
 import { ClientMoney } from '@/components/clients/ClientMoney';
 import { ClientApprovals } from '@/components/clients/ClientApprovals';
+import { ClientAccounts } from '@/components/clients/ClientAccounts';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { SkeletonCard } from '@/components/shared/SkeletonCard';
 
@@ -188,6 +189,8 @@ export default function ClientDetailPage(props: { params: Promise<{ clientId: st
       {tab === 'files' && <ClientFiles client={client} canManage={canManage} isAdmin={isAdmin} />}
 
       {tab === 'overview' && (<>
+      <ClientAccounts client={client} />
+
       {/* Contact info */}
       <div className="bg-white dark:bg-surface-dark-3 rounded-xl border border-gray-200 dark:border-violet-900/40 p-6 mb-5">
         <p className="text-xs font-medium text-gray-400 dark:text-violet-300/45 uppercase tracking-wider mb-4">Contact Info</p>
