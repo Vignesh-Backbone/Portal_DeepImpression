@@ -74,3 +74,16 @@ export function asinClash(brands: ClientBrand[]): { asin: string; market: string
   }
   return null;
 }
+
+/* ── Platform logos (files in public/platform-logos) ──────────────────────── */
+
+const PLATFORM_LOGOS: [RegExp, string][] = [
+  [/amazon/i, 'amazon'], [/flipkart/i, 'flipkart'], [/noon/i, 'noon'], [/blink ?it/i, 'blinkit'], [/big ?basket/i, 'bigbasket'],
+  [/instamart|swiggy/i, 'instamart'], [/zepto/i, 'zepto'], [/myntra/i, 'myntra'], [/meesho/i, 'meesho'],
+];
+
+/** The logo for a platform name ("Amazon", "Swiggy Instamart"…), or null when there is none. */
+export function platformLogo(platform: string): string | null {
+  const hit = PLATFORM_LOGOS.find(([re]) => re.test(platform));
+  return hit ? `/platform-logos/${hit[1]}.webp` : null;
+}

@@ -38,3 +38,14 @@ describe('client brands', () => {
     expect(readBrands([{ name: 'Exint', asins: [{ asin: 'B0ABC12345', market: 'UAE' }, 3] }, { x: 1 }])).toEqual([{ name: 'Exint', driveFolderId: null, asins: [{ asin: 'B0ABC12345', market: 'UAE' }] }]);
   });
 });
+
+import { platformLogo } from './clientAccounts';
+
+describe('platform logos', () => {
+  it('finds the logo by platform name', () => {
+    expect(platformLogo('Amazon')).toBe('/platform-logos/amazon.webp');
+    expect(platformLogo('Swiggy Instamart')).toBe('/platform-logos/instamart.webp');
+    expect(platformLogo('Blink it')).toBe('/platform-logos/blinkit.webp');
+    expect(platformLogo('JioMart')).toBeNull();
+  });
+});

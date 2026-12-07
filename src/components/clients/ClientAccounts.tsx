@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { ExternalLink, FolderOpen, Hash, Pencil, Plus, Store, Tag, Trash2 } from 'lucide-react';
-import { dataSourceOf, marketsOf, modelLabel, parseAsins, readAccounts, readBrands, type ClientBrand } from '@/lib/clientAccounts';
+import { dataSourceOf, marketsOf, modelLabel, parseAsins, platformLogo, readAccounts, readBrands, type ClientBrand } from '@/lib/clientAccounts';
 import { useSaveBrands } from '@/hooks/useClientProfile';
 import type { Client } from '@/types';
 
@@ -41,10 +41,13 @@ export function ClientAccounts({ client, canManage = false }: { client: Client; 
             {a.platforms.length > 0 && (
               <ul className="mt-2 flex flex-wrap gap-1.5">
                 {a.platforms.map((p, j) => (
-                  <li key={j} className="rounded-md border border-gray-200 bg-white px-2 py-1 text-xs text-gray-700 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-violet-100">
+                  <li key={j} className="inline-flex items-center gap-2 rounded-md border border-gray-200 bg-white px-2 py-1 text-xs text-gray-700 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-violet-100">
+                    {platformLogo(p.name) && <img src={platformLogo(p.name)!} alt="" className="h-6 w-auto max-w-[72px] rounded-sm bg-white object-contain" />}
+                    <span>
                     <span className="font-medium">{p.name}</span>
                     {modelLabel(p.model) && <span className="text-gray-500 dark:text-violet-300/60"> · {modelLabel(p.model)}</span>}
                     <span className="text-gray-400 dark:text-violet-300/45"> · data: {dataSourceOf(p.name)}</span>
+                    </span>
                   </li>
                 ))}
               </ul>
