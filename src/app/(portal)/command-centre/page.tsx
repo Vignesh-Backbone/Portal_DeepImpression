@@ -6,7 +6,7 @@ import { useUIStore } from '@/store/useUIStore';
 import { cn } from '@/lib/utils';
 import type { Alert, BrandView, CommandCentreData, DayLine, Totals } from '@/lib/commandCentre';
 
-const SYMBOL: Record<string, string> = { INR: '₹', AED: 'AED ', USD: '$' };
+const SYMBOL: Record<string, string> = { INR: '₹', AED: 'AED ', SAR: 'SAR ', USD: '$' };
 const money = (v: number | null | undefined, cur = 'INR') => (v == null ? '—' : `${v < 0 ? '−' : ''}${SYMBOL[cur] ?? ''}${Math.abs(Math.round(v)).toLocaleString('en-IN')}`);
 const pct = (v: number | null | undefined) => (v == null ? '—' : v >= 9.99 ? 'No ad sales' : `${(v * 100).toFixed(0)}%`);
 const delta = (v: number | null) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(0)}%`);
@@ -142,7 +142,10 @@ export default function CommandCentrePage() {
             {brand ? `Data to ${day(brand.lastDate)}. Last 7 days against the 7 before.` : `Every brand's last 7 days against the 7 before.${data?.lastRun ? ` Last morning run: ${day(data.lastRun)}.` : ''}`}
           </p>
         </div>
-        {brand ? <button className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-violet-100 dark:hover:bg-white/5" onClick={() => setOpen(null)}>← All brands</button> : null}
+        <div className="flex flex-wrap gap-2">
+          {(brand ? brand.slug.startsWith('boat-') : data?.brands.some((x) => x.slug.startsWith('boat-'))) ? <a className="rounded-lg bg-[#2B236C] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90" href="/api/command-centre/boat" target="_blank" rel="noreferrer">boAt full dashboard ↗</a> : null}
+          {brand ? <button className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-violet-100 dark:hover:bg-white/5" onClick={() => setOpen(null)}>← All brands</button> : null}
+        </div>
       </div>
 
       {isLoading ? <div className={card}>Loading…</div> : error ? <div className={cn(card, 'text-red-700 dark:text-red-300')}>{(error as Error).message}</div>

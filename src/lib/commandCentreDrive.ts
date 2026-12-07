@@ -12,6 +12,8 @@
 import { createSign } from 'crypto';
 import { DriveError, parseServiceAccount } from '@/lib/google/drive';
 import { buildAll, shiftDay, type CommandCentreData, type DeltaRow } from '@/lib/commandCentre';
+import { BOAT_DATA_FILE, BOAT_PAGE_FILE, boatDeltas, type BoatPayload } from '@/lib/commandCentreBoat';
+import { istDayKey } from '@/lib/recurringSchedule';
 
 const API = 'https://www.googleapis.com/drive/v3';
 const NAME = /^(.+)_delta_(\d{4}-\d{2}-\d{2})(_kam)?\.json$/;
@@ -81,6 +83,32 @@ async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promis
   return out;
 }
 
+/** The newest file of that exact name the robot can see (boAt's engine saves over the same two files every morning). */
+async function newestNamed(name: string): Promise<{ id: string; modifiedTime: string } | null> {
+  const q = `name = '${name}' and trashed = false`;
+  const r = (await (await get(`${API}/files?q=${encodeURIComponent(q)}&orderBy=modifiedTime desc&pageSize=1&fields=files(id,modifiedTime)&supportsAllDrives=true&includeItemsFromAllDrives=true`)).json()) as { files?: { id: string; modifiedTime: string }[] };
+  return r.files?.[0] ?? null;
+}
+const download = async (id: string) => (await get(`${API}/files/${id}?alt=media&supportsAllDrives=true`)).text();
+
+async function boatRows(): Promise<DeltaRow[]> {
+  const f = await newestNamed(BOAT_DATA_FILE);
+  if (!f) return [];
+  return boatDeltas(JSON.parse(await download(f.id)) as BoatPayload, istDayKey(new Date(f.modifiedTime)), f.modifiedTime);
+}
+
+let boatPage: { at: number; html: string; saved: string } | null = null;
+/** boAt's full dashboard page, as its engine last saved it. Null until the first cloud run has saved one. */
+export async function loadBoatPage(fresh = false): Promise<{ html: string; saved: string } | null> {
+  if (!fresh && boatPage && Date.now() - boatPage.at < CACHE_MS) return boatPage;
+  const f = await newestNamed(BOAT_PAGE_FILE);
+  if (!f) return null;
+  const html = await download(f.id);
+  if (!html.includes('let DATA = {')) return null;   // still the placeholder
+  boatPage = { at: Date.now(), html, saved: f.modifiedTime };
+  return boatPage;
+}
+
 let cache: { at: number; today: string; data: CommandCentreData & { files: number; unreadable: string[] } } | null = null;
 
 export async function loadCommandCentre(today: string, fresh = false) {
@@ -99,7 +127,8 @@ export async function loadCommandCentre(today: string, fresh = false) {
       return { brand: f.brand, kind: f.kind, runDate: f.runDate, tabs: json.tabs ?? {}, stamp: f.modifiedTime };
     } catch { unreadable.push(f.name); return null; }
   });
-  const data = { ...buildAll(rows.filter((r): r is DeltaRow => !!r), today), files: wanted.length, unreadable };
+  const boat = await boatRows().catch(() => { unreadable.push(BOAT_DATA_FILE); return [] as DeltaRow[]; });
+  const data = { ...buildAll([...rows.filter((r): r is DeltaRow => !!r), ...boat], today), files: wanted.length + (boat.length ? 1 : 0), unreadable };
   cache = { at: Date.now(), today, data };
   return data;
 }

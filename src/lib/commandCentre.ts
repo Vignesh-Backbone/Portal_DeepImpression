@@ -22,10 +22,10 @@ export interface BrandView {
 export const TARGET_ACOS = 0.3;
 const DROP = 0.2, DROP_CRITICAL = 0.4, MIN_UNITS = 7;
 
-const NAMES: Record<string, string> = { 'bsy-noni': 'BSY Noni', 'tpv-philips': 'TPV Philips', 'tpv-aoc': 'TPV AOC', 'nibit-distribution-uae': 'Nibit Distribution UAE', 'salpido-cocoblu': 'Salpido (Cocoblu)', 'salpido-jins': 'Salpido (Jins)', 'hoi-polloi': 'Hoi Polloi', 'double-horse': 'Double Horse' };
+const NAMES: Record<string, string> = { 'bsy-noni': 'BSY Noni', 'tpv-philips': 'TPV Philips', 'tpv-aoc': 'TPV AOC', 'nibit-distribution-uae': 'Nibit Distribution UAE', 'salpido-cocoblu': 'Salpido (Cocoblu)', 'salpido-jins': 'Salpido (Jins)', 'hoi-polloi': 'Hoi Polloi', 'double-horse': 'Double Horse', 'boat-uae': 'boAt UAE', 'boat-ksa': 'boAt KSA' };
 export const brandName = (slug: string) => NAMES[slug] ?? slug.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 
-const currencyOf = (platforms: string[]) => platforms.some((p) => /\.ae|uae|noon/i.test(p)) ? 'AED' : platforms.some((p) => /amazon\.com$|amazon us/i.test(p)) ? 'USD' : 'INR';
+const currencyOf = (platforms: string[]) => platforms.some((p) => /ksa|\.sa$/i.test(p)) ? 'SAR' : platforms.some((p) => /\.ae|uae|noon/i.test(p)) ? 'AED' : platforms.some((p) => /amazon\.com$|amazon us/i.test(p)) ? 'USD' : 'INR';
 
 const num = (v: unknown) => { const n = typeof v === 'number' ? v : Number(v); return Number.isFinite(n) ? n : 0; };
 const clean = (v: unknown) => String(v ?? '').replace(/^"+|"+$/g, '').replace(/^SKU:/i, '').trim();
