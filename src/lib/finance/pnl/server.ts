@@ -32,11 +32,12 @@ export async function loadPnl(fyParam?: number) {
     prisma.tallyVoucher.findMany({ select: { date: true, kind: true, party: true, amount: true } }),
     prisma.bankTxn.findMany({ select: { account: true, date: true, seq: true, withdrawal: true, deposit: true, balance: true } }),
     prisma.finUpload.findMany({ orderBy: { createdAt: 'desc' }, take: 25 }),
-    prisma.companySettings.findUnique({ where: { id: 'singleton' }, select: { pnlIgnoredLedgers: true } }),
+    prisma.companySettings.findUnique({ where: { id: 'singleton' }, select: { pnlIgnoredLedgers: true, pnlTallyFrom: true } }),
   ]);
   const ignored = settings?.pnlIgnoredLedgers ?? [];
-  const shaped = lines.map((l) => ({ id: l.id, kind: l.kind, group: l.section, name: l.name, gstRate: l.gstRate, tdsRate: l.tdsRate, aliases: l.aliases, plan: planOf(l.plan) }));
-  const result = computePnl({ months, lines: shaped, vouchers, bank, ignored });
+  const tallyFrom = settings?.pnlTallyFrom ?? null;
+  const shaped = lines.map((l) => ({ id: l.id, kind: l.kind, group: l.section, name: l.name, gstRate: l.gstRate, tdsRate: l.tdsRate, aliases: l.aliases, plan: planOf(l.plan), manual: planOf(l.actual) }));
+  const result = computePnl({ months, lines: shaped, vouchers, bank, ignored, tallyFrom });
 
   return {
     fy, fyLabel: fyLabel(fy), fys, months, today,
@@ -48,6 +49,8 @@ export async function loadPnl(fyParam?: number) {
     balances: result.balances,
     bankTotal: result.bankTotal,
     tallyThrough: result.tallyThrough,
+    tallyFrom,
+    actualSource: result.actualSource,
     accounts: [...new Set(bank.map((b) => b.account))].sort(),
     uploads: uploads.map((u) => ({ id: u.id, kind: u.kind, account: u.account, fileName: u.fileName, rows: u.rows, replaced: u.replaced, from: u.from, to: u.to, by: u.uploadedByName, at: u.createdAt.toISOString() })),
   };

@@ -655,6 +655,7 @@ model CompanySettings {
   driveLink      Json?    // Google Drive connected through "Connect Google Drive": { refreshTokenEnc, email, folders, connectedAt }
   agreementEmails String[] @default([]) // who may open Agreements, besides the owner (see src/lib/agreements/access.ts)
   pnlIgnoredLedgers String[] @default([]) // Tally ledgers left out of P&L & Cashflow (bank, cash, loans…)
+  pnlTallyFrom   String?  // first month (yyyy-MM) whose actuals come from Tally; earlier months use the workbook's actuals
 }
 
 model AttendanceRegularization {
@@ -1404,6 +1405,7 @@ model Lead {
   lostReason         String?
   ownerId            String?        // the admin looking after it
   clientId           String?        // set when the lead became a client
+  agreementId        String?        // the portal agreement that closed it as Won
   createdById        String
   stageChangedAt     DateTime       @default(now())
   wonAt              DateTime?
@@ -1418,10 +1420,12 @@ model LeadActivity {
   lead        Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   kind        String   // NOTE | CALL | MEETING | EMAIL | STAGE
   text        String
+  ref         String?  // the email's Message-ID for captured proposals, so the same mail is never logged twice
   createdById String
   createdAt   DateTime @default(now())
 
   @@index([leadId])
+  @@index([ref])
 }
 
 model Expense {
@@ -1630,6 +1634,7 @@ model PnlLine {
   tdsRate   Float    @default(0) // 0.10
   aliases   String[] @default([]) // Tally ledger names that count towards this line
   plan      Json     // { "2026-04": 50000, … } rupees before GST
+  actual    Json?    // actuals from the workbook, used for months before Tally takes over (CompanySettings.pnlTallyFrom)
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

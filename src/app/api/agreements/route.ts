@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { markWonFromAgreement } from '@/lib/finance/leadCaptureServer';
 import { prisma } from '@/lib/prisma';
 import { requireAgreements } from '@/lib/agreements/access';
 import { agreementDataSchema, STATUSES } from '@/lib/agreements/types';
@@ -29,5 +30,7 @@ export async function POST(req: NextRequest) {
     data: { clientName: parsed.data.client.brand || parsed.data.client.legalName, country: parsed.data.country, status, data: parsed.data, notes: typeof body?.notes === 'string' ? body.notes.slice(0, 2000) : null, createdById: user.id, createdByName: user.name },
     select: LIST_SELECT,
   });
+  // Creating an agreement closes the brand's deal in the sales funnel as Won.
+  await markWonFromAgreement({ agreementId: created.id, brand: parsed.data.client.brand || parsed.data.client.legalName, legalName: parsed.data.client.legalName, email: parsed.data.client.email || null, userId: user.id });
   return NextResponse.json({ data: created }, { status: 201 });
 }

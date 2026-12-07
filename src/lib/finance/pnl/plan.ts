@@ -13,6 +13,7 @@ export interface PlanLine {
   gstRate: number; // 0.18
   tdsRate: number; // 0.10
   plan: Record<string, number>; // yyyy-MM → rupees (base, before GST)
+  actual: Record<string, number>; // the workbook's own Actual column, used for months before Tally takes over
   sortOrder: number;
 }
 
@@ -20,18 +21,23 @@ const rate = (v: unknown) => { const n = toNum(v); if (n == null) return 0; retu
 const text = (v: unknown) => (v == null ? '' : String(v).replace(/\s+/g, ' ').trim());
 const isTotal = (s: string) => /^(sub ?-?total|grand total|total|legend)/i.test(s);
 
-/** Month columns: the heading row with month labels, and the "Plan" column under each. */
-function monthColumns(rows: Rows, from: number): { row: number; cols: [string, number][] } | null {
+/** Month columns: the heading row with month labels, and the "Plan" and "Actual" columns under each. */
+function monthColumns(rows: Rows, from: number): { row: number; cols: [string, number, number][] } | null {
   for (let r = from; r < Math.min(rows.length, from + 15); r++) {
     const sub = rows[r + 1] ?? [];
     const subHasPlan = sub.some((c) => /plan|budget/.test(norm(c)));
     // A heading is text like "Apr-26"; a date-formatted number only counts when "Plan" sits under the headings.
     const labels = (rows[r] ?? []).map((c, i) => [typeof c === 'string' || subHasPlan ? toMonth(c) : null, i] as const).filter(([m]) => m) as [string, number][];
     if (labels.length < 2) continue;
-    const cols = labels.map(([m, i], k): [string, number] => {
+    const cols = labels.map(([m, i], k): [string, number, number] => {
       const end = k + 1 < labels.length ? labels[k + 1][1] : i + 3;
-      for (let j = i; j < end; j++) if (/plan|budget/.test(norm(sub[j]))) return [m, j];
-      return [m, i];
+      let plan = i, actual = -1;
+      for (let j = i; j < end; j++) {
+        const h = norm(sub[j]);
+        if (/plan|budget/.test(h)) plan = j;
+        else if (actual < 0 && /^actual/.test(h)) actual = j;
+      }
+      return [m, plan, actual];
     });
     return { row: r, cols };
   }
@@ -61,15 +67,18 @@ function readSheet(rows: Rows, kind: 'INCOME' | 'EXPENSE', order: { n: number })
     if (isTotal(first)) continue;
     const name = text(row[h.col.name]);
     if (!name || isTotal(name) || name.toLowerCase() === 'none') continue;
-    const plan: Record<string, number> = {};
-    for (const [m, c] of months.cols) { const v = toNum(row[c]); if (v) plan[m] = round2(v); }
+    const plan: Record<string, number> = {}, actual: Record<string, number> = {};
+    for (const [m, c, a] of months.cols) {
+      const v = toNum(row[c]); if (v) plan[m] = round2(v);
+      const w = a >= 0 ? toNum(row[a]) : null; if (w) actual[m] = round2(w);
+    }
     out.push({
       kind, name,
       group: kind === 'EXPENSE' && catCol >= 0 && text(row[catCol]) ? text(row[catCol]) : group,
       kam: kamCol >= 0 ? text(row[kamCol]) || null : null,
       gstRate: gstCol >= 0 ? rate(row[gstCol]) : 0,
       tdsRate: tdsCol >= 0 ? rate(row[tdsCol]) : 0,
-      plan, sortOrder: order.n++,
+      plan, actual, sortOrder: order.n++,
     });
   }
   return out;

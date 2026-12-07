@@ -25,10 +25,17 @@ export async function POST(req: Request) {
     prisma.pnlLine.deleteMany({ where: { fy: parsed.fy } }),
     prisma.pnlLine.createMany({ data: parsed.lines.map((l) => ({
       fy: parsed.fy, kind: l.kind, section: l.group, name: l.name, kam: l.kam, gstRate: l.gstRate, tdsRate: l.tdsRate,
-      plan: l.plan, sortOrder: l.sortOrder, aliases: keep.get(l.kind + key(l.name)) ?? [],
+      plan: l.plan, actual: l.actual, sortOrder: l.sortOrder, aliases: keep.get(l.kind + key(l.name)) ?? [],
     })) }),
   ]);
+  // Workbook actuals cover the months up to the last one filled in; Tally takes over the month after (changeable on the page).
+  const lastActual = parsed.lines.flatMap((l) => Object.keys(l.actual)).sort().pop();
+  const settings = await prisma.companySettings.upsert({ where: { id: 'singleton' }, create: { id: 'singleton' }, update: {}, select: { pnlTallyFrom: true } });
+  if (!settings.pnlTallyFrom && lastActual) {
+    const [y, m] = lastActual.split('-').map(Number);
+    await prisma.companySettings.update({ where: { id: 'singleton' }, data: { pnlTallyFrom: m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}` } });
+  }
   const upload = await prisma.finUpload.create({ data: { kind: 'PLAN', fileName: up.name, rows: parsed.lines.length, replaced: old.length, from: `${parsed.fy}-04-01`, to: `${parsed.fy + 1}-03-31`, uploadedById: user.id, uploadedByName: user.name } });
   await createAuditLog(user.id, 'PNL_PLAN_IMPORTED', upload.id, 'FinUpload', { Lines: { before: old.length, after: parsed.lines.length } });
-  return NextResponse.json({ data: { fy: parsed.fy, lines: parsed.lines.length, replaced: old.length } });
+  return NextResponse.json({ data: { fy: parsed.fy, lines: parsed.lines.length, replaced: old.length, actualsThrough: lastActual ?? null } });
 }

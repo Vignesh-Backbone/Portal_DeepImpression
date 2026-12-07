@@ -68,7 +68,7 @@ export function PnlLines({ data, kind }: { data: PnlData; kind: 'INCOME' | 'EXPE
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-gray-400">Top number: actual from Tally ({kind === 'INCOME' ? 'Sales less Credit Notes' : 'bills, journals and direct payments'}), before GST. Under it: the plan. Click a plan figure to change it. Months with no Tally upload show —.</p>
+      <p className="text-xs text-gray-400">Top number: actual, before GST, from the workbook for months before Tally takes over, then from Tally ({kind === 'INCOME' ? 'Sales less Credit Notes' : 'bills, journals and direct payments'}). Under it: the plan. Click a plan figure to change it. Months with no Tally upload show —.</p>
 
       {edit && <LineModal data={data} kind={kind} line={edit === 'new' ? null : edit} sections={sections} onClose={() => setEdit(null)} />}
     </div>

@@ -7,11 +7,12 @@
  *    A Payment to a party that also has Purchase bills is treated as paying those bills, so it is not counted twice.
  *  - Receivables = Sales − Credit Notes − Receipts, per party, over the uploaded Day Books.
  *  - Bank balance = the balance on the latest transaction of each account's latest statement.
+ *  - Months before `tallyFrom` take their actuals from the workbook (line.manual) instead of Tally.
  */
 import { key, round2 } from './sheet';
 import type { VchKind } from './daybook';
 
-export interface LineLike { id: string; kind: string; group: string; name: string; gstRate: number; tdsRate: number; aliases: string[]; plan: Record<string, number> }
+export interface LineLike { id: string; kind: string; group: string; name: string; gstRate: number; tdsRate: number; aliases: string[]; plan: Record<string, number>; manual?: Record<string, number> }
 export interface VoucherLike { date: string; kind: string; party: string; amount: number }
 export interface BankLike { account: string; date: string; seq: number; withdrawal: number; deposit: number; balance: number | null }
 
@@ -24,8 +25,10 @@ export interface AccountBalance { account: string; balance: number | null; asOf:
 const INCOME_KINDS: VchKind[] = ['SALES', 'CREDIT_NOTE'];
 const EXPENSE_KINDS: VchKind[] = ['PURCHASE', 'DEBIT_NOTE', 'JOURNAL', 'PAYMENT'];
 
-export function computePnl(input: { months: string[]; lines: LineLike[]; vouchers: VoucherLike[]; bank: BankLike[]; ignored?: string[] }) {
+export function computePnl(input: { months: string[]; lines: LineLike[]; vouchers: VoucherLike[]; bank: BankLike[]; ignored?: string[]; tallyFrom?: string | null }) {
   const { months, lines, vouchers, bank } = input;
+  const from = input.tallyFrom ?? null;
+  const fromWorkbook = (m: string) => !!from && m < from;
   const inFy = new Set(months);
   const ignored = new Set((input.ignored ?? []).map(key));
 
@@ -35,14 +38,16 @@ export function computePnl(input: { months: string[]; lines: LineLike[]; voucher
 
   const billedParties = new Set(vouchers.filter((v) => v.kind === 'PURCHASE').map((v) => key(v.party)));
   const covered = new Set(vouchers.map((v) => v.date.slice(0, 7)));
+  const actualKnown = (m: string) => fromWorkbook(m) || (covered.has(m) && !fromWorkbook(m));
   const bankCovered = new Set(bank.map((b) => b.date.slice(0, 7)));
 
-  const actual = new Map<string, Record<string, number>>(lines.map((l) => [l.id, {}]));
+  const actual = new Map<string, Record<string, number>>(lines.map((l) => [l.id, Object.fromEntries(Object.entries(l.manual ?? {}).filter(([m]) => fromWorkbook(m)))]));
   const unmapped = new Map<string, Unmapped>();
   const add = (rec: Record<string, number>, m: string, n: number) => { rec[m] = round2((rec[m] ?? 0) + n); };
 
   for (const v of vouchers) {
     const m = v.date.slice(0, 7);
+    if (fromWorkbook(m)) continue; // the workbook already has this month
     const kind = v.kind as VchKind;
     const isIncome = INCOME_KINDS.includes(kind);
     const isExpense = EXPENSE_KINDS.includes(kind);
@@ -95,9 +100,9 @@ export function computePnl(input: { months: string[]; lines: LineLike[]; voucher
     return {
       month: m,
       incomePlan: total(kindLines('INCOME'), m, 'plan'),
-      incomeActual: covered.has(m) ? total(kindLines('INCOME'), m, 'actual') : null,
+      incomeActual: actualKnown(m) ? total(kindLines('INCOME'), m, 'actual') : null,
       expensePlan: total(kindLines('EXPENSE'), m, 'plan'),
-      expenseActual: covered.has(m) ? total(kindLines('EXPENSE'), m, 'actual') : null,
+      expenseActual: actualKnown(m) ? total(kindLines('EXPENSE'), m, 'actual') : null,
       receipts: covered.has(m) ? round2(vs.filter((v) => v.kind === 'RECEIPT').reduce((n, v) => n + v.amount, 0)) : null,
       payments: covered.has(m) ? round2(vs.filter((v) => v.kind === 'PAYMENT').reduce((n, v) => n + v.amount, 0)) : null,
       bankIn: bankCovered.has(m) ? round2(bs.reduce((n, b) => n + b.deposit, 0)) : null,
@@ -124,6 +129,7 @@ export function computePnl(input: { months: string[]; lines: LineLike[]; voucher
     unmapped: [...unmapped.values()].sort((a, b) => b.total - a.total),
     balances,
     bankTotal: round2(balances.reduce((n, b) => n + (b.balance ?? 0), 0)),
+    actualSource: months.map((m) => (fromWorkbook(m) ? 'WORKBOOK' : 'TALLY')),
     tallyThrough: vouchers.length ? vouchers.reduce((m, v) => (v.date > m ? v.date : m), '') : null,
   };
 }

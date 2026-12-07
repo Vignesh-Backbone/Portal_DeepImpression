@@ -42,6 +42,7 @@ export function PnlTab() {
         <select className={cn(INPUT, 'w-auto')} value={data.fy} onChange={(e) => setFy(Number(e.target.value))} aria-label="Financial year">
           {[...new Set([...data.fys, data.fy])].sort().map((y) => <option key={y} value={y}>FY {y}-{String((y + 1) % 100).padStart(2, '0')}</option>)}
         </select>
+        <TallyFrom data={data} />
         <span className="text-xs text-gray-400">{data.tallyThrough ? `Tally up to ${dayName(data.tallyThrough)}` : 'No Tally upload yet'}</span>
         <div className="ml-auto flex flex-wrap gap-2">
           <button className={BTN} onClick={() => setUpload('TALLY')}><Upload className="h-4 w-4" /> Tally Day Book</button>
@@ -98,6 +99,22 @@ export function PnlTab() {
   );
 }
 
+/** From which month actuals come from Tally; earlier months use the workbook's Actual columns. */
+function TallyFrom({ data }: { data: PnlData }) {
+  const act = usePnlAction();
+  const value = data.tallyFrom ?? '';
+  return (
+    <label className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-violet-300/55" title="Months before this use the Actual columns of the cashflow workbook">
+      Actuals from Tally from
+      <select className={cn(INPUT, 'w-auto py-1 text-xs')} value={value} disabled={act.isPending}
+        onChange={(e) => act.mutate({ url: '/api/finance/pnl/settings', method: 'PATCH', body: { tallyFrom: e.target.value || null }, ok: e.target.value ? `Tally from ${monthName(e.target.value)}; earlier months use the workbook` : 'Tally for every month' })}>
+        <option value="">the start (no workbook actuals)</option>
+        {data.months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
+      </select>
+    </label>
+  );
+}
+
 const pct = (a: number, p: number) => (p ? `${Math.round((a / p) * 100)}% of plan` : 'no plan');
 
 function Months({ data }: { data: PnlData }) {
@@ -116,11 +133,11 @@ function Months({ data }: { data: PnlData }) {
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-100 dark:divide-violet-900/30">
-          {data.monthly.map((m) => {
+          {data.monthly.map((m, i) => {
             const pa = net(m.incomeActual, m.expenseActual);
             return (
               <tr key={m.month}>
-                <td className="px-3 py-2 font-medium text-gray-900 dark:text-white">{monthName(m.month)}</td>
+                <td className="px-3 py-2 font-medium text-gray-900 dark:text-white">{monthName(m.month)}{data.actualSource[i] === 'WORKBOOK' && <span className="ml-1.5 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-normal text-gray-500 dark:bg-white/10" title="Actuals from the cashflow workbook">sheet</span>}</td>
                 <td className={cn(TD, 'text-gray-500')}>{lakh(m.incomePlan)}</td>
                 <td className={cn(TD, m.incomeActual == null ? 'text-gray-300' : m.incomeActual >= m.incomePlan ? 'text-emerald-700' : 'text-rose-600')}>{lakh(m.incomeActual)}</td>
                 <td className={cn(TD, 'text-gray-500')}>{lakh(m.expensePlan)}</td>
@@ -136,7 +153,7 @@ function Months({ data }: { data: PnlData }) {
           })}
         </tbody>
       </table>
-      <p className="border-t border-gray-100 px-3 py-2 text-xs text-gray-400 dark:border-violet-900/30">Income and expenses are before GST. Received / Paid are Tally Receipt and Payment vouchers. Bank in / out are from the uploaded statements, all accounts.</p>
+      <p className="border-t border-gray-100 px-3 py-2 text-xs text-gray-400 dark:border-violet-900/30">Income and expenses are before GST. Months marked "sheet" use the Actual columns of the cashflow workbook; later months use Tally. Received / Paid are Tally Receipt and Payment vouchers. Bank in / out are from the uploaded statements, all accounts.</p>
     </div>
   );
 }
@@ -290,7 +307,7 @@ function UploadModal({ kind, data, onClose }: { kind: UploadKind; data: PnlData;
       onSuccess: (d) => {
         const r = d as { rows?: number; lines?: number; replaced?: number; from?: string; to?: string };
         toast.success(kind === 'PLAN'
-          ? `Plan loaded: ${r.lines} lines`
+          ? `Plan loaded: ${r.lines} lines${(r as { actualsThrough?: string }).actualsThrough ? `, actuals up to ${monthName((r as { actualsThrough: string }).actualsThrough)}` : ''}`
           : `${r.rows} ${kind === 'TALLY' ? 'vouchers' : 'transactions'} from ${dayName(r.from ?? null)} to ${dayName(r.to ?? null)}${r.replaced ? ` (replaced ${r.replaced} for those dates)` : ''}`);
         onClose();
       },
@@ -303,7 +320,7 @@ function UploadModal({ kind, data, onClose }: { kind: UploadKind; data: PnlData;
       <div className="space-y-4 text-sm text-gray-600 dark:text-violet-200/70">
         {kind === 'TALLY' && <p>In Tally: <b>Display → Day Book</b>, set the period (e.g. the last week, or from 1 April), then <b>Export → Excel</b>. Uploading again for the same dates replaces those vouchers, so corrections in Tally come through.</p>}
         {kind === 'BANK' && <p>Download the statement from net banking as <b>Excel or CSV</b> (not PDF). Upload one per account; the latest balance becomes that account&apos;s actual balance. Uploading the same dates again replaces them.</p>}
-        {kind === 'PLAN' && <p>The cashflow workbook with <b>Income</b> and <b>Expenses</b> sheets. Only the monthly <b>Plan</b> columns are read; actuals come from Tally. After this you can change any plan figure on the Income and Expenses views.</p>}
+        {kind === 'PLAN' && <p>The cashflow workbook with <b>Income</b> and <b>Expenses</b> sheets. The monthly <b>Plan</b> columns become the plan; the <b>Actual</b> columns fill the months before Tally takes over (set with &quot;Actuals from Tally from&quot;). After this you can change any plan figure on the Income and Expenses views.</p>}
         {kind !== 'PLAN' && (
           <a href={kind === 'TALLY' ? PNL_FOLDERS.tally : PNL_FOLDERS.bank} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-medium text-brand hover:underline dark:text-violet-200">
             <FolderOpen className="h-4 w-4" />Open the {kind === 'TALLY' ? 'Tally Day Book' : 'Bank Statements'} folder on Drive<ExternalLink className="h-3 w-3" />

@@ -113,7 +113,8 @@ describe('plan workbook', () => {
     expect(lines.map((l) => l.name)).toEqual(['Boat -India', 'Nibit Warehouse', 'Office Rent (Landlord)']);
     expect(lines[0]).toMatchObject({ kind: 'INCOME', group: 'E-Commerce Management', kam: 'Keerthi', gstRate: 0.18, tdsRate: 0.1, plan: { '2026-04': 50000, '2026-05': 60000 } });
     expect(lines[1].group).toBe('Other Income');
-    expect(lines[2]).toMatchObject({ kind: 'EXPENSE', group: 'Office & Infrastructure', plan: { '2026-04': 230000, '2026-05': 200000 } });
+    expect(lines[2]).toMatchObject({ kind: 'EXPENSE', group: 'Office & Infrastructure', plan: { '2026-04': 230000, '2026-05': 200000 }, actual: { '2026-04': 200000 } });
+    expect(lines[0].actual).toEqual({ '2026-04': 50000 });
   });
 });
 
@@ -159,5 +160,22 @@ describe('P&L maths', () => {
       { account: 'ICICI', balance: 1000, asOf: '2026-03-31', monthIn: 100, monthOut: 0 },
     ]);
     expect(r.bankTotal).toBe(341000);
+  });
+});
+
+describe('workbook actuals before Tally', () => {
+  it('uses the workbook for months before the cut-over and Tally after', () => {
+    const months = ['2026-10', '2026-11', '2026-12'];
+    const lines: LineLike[] = [{ id: 'boat', kind: 'INCOME', group: 'E', name: 'Boat', gstRate: 0.18, tdsRate: 0.1, aliases: [], plan: {}, manual: { '2026-10': 40000, '2026-11': 50000, '2026-12': 99999 } }];
+    const vouchers = [
+      { date: '2026-11-05', kind: 'SALES', party: 'Boat', amount: 11800 },   // ignored: November is from the workbook
+      { date: '2026-12-05', kind: 'SALES', party: 'Boat', amount: 59000 },
+      { date: '2026-11-07', kind: 'SALES', party: 'Old ledger', amount: 100 }, // not listed as unmatched before the cut-over
+    ];
+    const r = computePnl({ months, lines, vouchers, bank: [], tallyFrom: '2026-12' });
+    expect(r.lines[0].actual).toEqual({ '2026-10': 40000, '2026-11': 50000, '2026-12': 50000 });
+    expect(r.monthly.map((m) => m.incomeActual)).toEqual([40000, 50000, 50000]);
+    expect(r.actualSource).toEqual(['WORKBOOK', 'WORKBOOK', 'TALLY']);
+    expect(r.unmapped).toEqual([]);
   });
 });
