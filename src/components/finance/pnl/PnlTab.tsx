@@ -6,10 +6,11 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { BTN, BTN_GHOST, Field, INPUT, Modal, StatCard, inr } from '@/components/finance/ui';
 import { PnlLines } from './PnlLines';
+import { Cashflow, CashflowCards } from './Cashflow';
 import { PNL_FOLDERS } from './folders';
 import { dayName, lakh, monthName, usePnl, usePnlAction, type PnlData } from './usePnl';
 
-type View = 'months' | 'income' | 'expense' | 'receivables' | 'bank' | 'match' | 'uploads';
+type View = 'cashflow' | 'months' | 'income' | 'expense' | 'receivables' | 'bank' | 'match' | 'uploads';
 type UploadKind = 'TALLY' | 'BANK' | 'PLAN';
 
 const CARD = 'rounded-xl border border-gray-200 bg-white dark:border-violet-900/40 dark:bg-surface-dark-3';
@@ -19,7 +20,7 @@ const TD = 'px-3 py-2 text-right tabular-nums';
 /** Finance → P&L & Cashflow: the year's plan against actuals from Tally, receivables, and bank balances. Admins only. */
 export function PnlTab() {
   const [fy, setFy] = useState<number | null>(null);
-  const [view, setView] = useState<View>('months');
+  const [view, setView] = useState<View>('cashflow');
   const [upload, setUpload] = useState<UploadKind | null>(null);
   const { data, isLoading, error } = usePnl(fy);
 
@@ -32,7 +33,7 @@ export function PnlTab() {
   const incA = sum((m) => m.incomeActual), incP = sum((m) => m.incomePlan), expA = sum((m) => m.expenseActual), expP = sum((m) => m.expensePlan);
   const owed = data.receivables.reduce((n, r) => n + Math.max(0, r.outstanding), 0);
   const VIEWS: [View, string][] = [
-    ['months', 'Month by month'], ['income', 'Income'], ['expense', 'Expenses'], ['receivables', 'Receivables'], ['bank', 'Bank'],
+    ['cashflow', 'Cashflow: invoice, GST, TDS'], ['months', 'Plan vs actual'], ['income', 'Income'], ['expense', 'Expenses'], ['receivables', 'Receivables'], ['bank', 'Bank'],
     ['match', `Not matched${data.unmapped.length ? ` (${data.unmapped.length})` : ''}`], ['uploads', 'Uploads'],
   ];
 
@@ -73,6 +74,8 @@ export function PnlTab() {
         <StatCard label="To collect" value={data.receivables.length ? inr(Math.round(owed)) : '—'} note="Invoiced in Tally, not yet received" />
       </div>
 
+      <CashflowCards data={data} />
+
       {data.unmapped.length > 0 && view !== 'match' && (
         <button onClick={() => setView('match')} className="flex w-full items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-900 hover:bg-amber-100/70">
           <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -86,6 +89,7 @@ export function PnlTab() {
         ))}
       </div>
 
+      {view === 'cashflow' && <Cashflow data={data} />}
       {view === 'months' && <Months data={data} />}
       {view === 'income' && <PnlLines data={data} kind="INCOME" />}
       {view === 'expense' && <PnlLines data={data} kind="EXPENSE" />}

@@ -8,6 +8,7 @@
  *  - Receivables = Sales − Credit Notes − Receipts, per party, over the uploaded Day Books.
  *  - Bank balance = the balance on the latest transaction of each account's latest statement.
  *  - Months before `tallyFrom` take their actuals from the workbook (line.manual) instead of Tally.
+ *  - GST and TDS per month = each line's amount (before GST) × that line's GST % and TDS %.
  */
 import { key, round2 } from './sheet';
 import type { VchKind } from './daybook';
@@ -19,7 +20,9 @@ export interface BankLike { account: string; date: string; seq: number; withdraw
 export interface LineResult { id: string; plan: Record<string, number>; actual: Record<string, number>; planTotal: number; actualTotal: number }
 export interface Unmapped { ledger: string; side: 'INCOME' | 'EXPENSE'; count: number; total: number; last: string }
 export interface Receivable { party: string; lineId: string | null; invoiced: number; received: number; outstanding: number; lastInvoice: string | null; lastReceipt: string | null }
-export interface MonthTotals { month: string; incomePlan: number; incomeActual: number | null; expensePlan: number; expenseActual: number | null; receipts: number | null; payments: number | null; bankIn: number | null; bankOut: number | null }
+/** GST and TDS worked out from each line's rates: GST we charge clients and pay on bills, TDS clients hold back and TDS we hold back from vendors. */
+export interface Taxes { gstCharged: number; tdsByClients: number; gstOnBills: number; tdsOnVendors: number }
+export interface MonthTotals { month: string; incomePlan: number; incomeActual: number | null; expensePlan: number; expenseActual: number | null; taxPlan: Taxes; taxActual: Taxes | null; receipts: number | null; payments: number | null; bankIn: number | null; bankOut: number | null }
 export interface AccountBalance { account: string; balance: number | null; asOf: string; monthIn: number; monthOut: number }
 
 const INCOME_KINDS: VchKind[] = ['SALES', 'CREDIT_NOTE'];
@@ -94,6 +97,16 @@ export function computePnl(input: { months: string[]; lines: LineLike[]; voucher
 
   const kindLines = (k: string) => lineResults.filter((_, i) => lines[i].kind === k);
   const total = (rs: LineResult[], m: string, f: 'plan' | 'actual') => round2(rs.reduce((n, r) => n + (r[f][m] ?? 0), 0));
+  const taxes = (m: string, f: 'plan' | 'actual'): Taxes => {
+    const t = { gstCharged: 0, tdsByClients: 0, gstOnBills: 0, tdsOnVendors: 0 };
+    lines.forEach((l, i) => {
+      const base = lineResults[i][f][m] ?? 0;
+      if (!base) return;
+      if (l.kind === 'INCOME') { t.gstCharged += base * (l.gstRate || 0); t.tdsByClients += base * (l.tdsRate || 0); }
+      else { t.gstOnBills += base * (l.gstRate || 0); t.tdsOnVendors += base * (l.tdsRate || 0); }
+    });
+    return { gstCharged: round2(t.gstCharged), tdsByClients: round2(t.tdsByClients), gstOnBills: round2(t.gstOnBills), tdsOnVendors: round2(t.tdsOnVendors) };
+  };
   const monthly: MonthTotals[] = months.map((m) => {
     const vs = vouchers.filter((v) => v.date.startsWith(m));
     const bs = bank.filter((b) => b.date.startsWith(m));
@@ -103,6 +116,8 @@ export function computePnl(input: { months: string[]; lines: LineLike[]; voucher
       incomeActual: actualKnown(m) ? total(kindLines('INCOME'), m, 'actual') : null,
       expensePlan: total(kindLines('EXPENSE'), m, 'plan'),
       expenseActual: actualKnown(m) ? total(kindLines('EXPENSE'), m, 'actual') : null,
+      taxPlan: taxes(m, 'plan'),
+      taxActual: actualKnown(m) ? taxes(m, 'actual') : null,
       receipts: covered.has(m) ? round2(vs.filter((v) => v.kind === 'RECEIPT').reduce((n, v) => n + v.amount, 0)) : null,
       payments: covered.has(m) ? round2(vs.filter((v) => v.kind === 'PAYMENT').reduce((n, v) => n + v.amount, 0)) : null,
       bankIn: bankCovered.has(m) ? round2(bs.reduce((n, b) => n + b.deposit, 0)) : null,

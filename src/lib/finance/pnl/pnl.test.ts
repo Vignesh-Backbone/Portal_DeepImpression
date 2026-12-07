@@ -179,3 +179,18 @@ describe('workbook actuals before Tally', () => {
     expect(r.unmapped).toEqual([]);
   });
 });
+
+describe('GST and TDS per month', () => {
+  it('works them out from each line\'s rates, for plan and actual', () => {
+    const months = ['2026-11', '2026-12'];
+    const lines: LineLike[] = [
+      { id: 'a', kind: 'INCOME', group: 'E-Com', name: 'Domestic client', gstRate: 0.18, tdsRate: 0.1, aliases: [], plan: { '2026-11': 100000, '2026-12': 100000 }, manual: { '2026-11': 90000 } },
+      { id: 'b', kind: 'INCOME', group: 'E-Com', name: 'Export client', gstRate: 0, tdsRate: 0, aliases: [], plan: { '2026-11': 50000 }, manual: { '2026-11': 50000 } },
+      { id: 'c', kind: 'EXPENSE', group: 'Office', name: 'Rent', gstRate: 0.18, tdsRate: 0.1, aliases: [], plan: { '2026-11': 20000 }, manual: { '2026-11': 20000 } },
+    ];
+    const r = computePnl({ months, lines, vouchers: [], bank: [], tallyFrom: '2026-12' });
+    expect(r.monthly[0].taxPlan).toEqual({ gstCharged: 18000, tdsByClients: 10000, gstOnBills: 3600, tdsOnVendors: 2000 });
+    expect(r.monthly[0].taxActual).toEqual({ gstCharged: 16200, tdsByClients: 9000, gstOnBills: 3600, tdsOnVendors: 2000 });
+    expect(r.monthly[1].taxActual).toBeNull(); // no Tally for December yet
+  });
+});
