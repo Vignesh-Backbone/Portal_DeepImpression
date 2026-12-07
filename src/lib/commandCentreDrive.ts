@@ -45,24 +45,22 @@ async function get(url: string): Promise<Response> {
 
 interface Found { id: string; name: string; modifiedTime: string; brand: string; runDate: string; kind: 'sales' | 'kam' }
 
-/** Every daily file the robot can see from the last `days` days: the newest copy of each name. */
+/** Every daily file the robot can see from the last `days` days. */
 async function listFiles(days: number): Promise<Found[]> {
   const since = new Date(Date.now() - days * 864e5).toISOString();
   const q = `name contains '_delta_' and mimeType = 'application/json' and trashed = false and modifiedTime > '${since}'`;
-  const newest = new Map<string, Found>();
+  const all = new Map<string, Found>(); // every copy: two runs can save the same name, and both are read
   let pageToken = '';
   for (let page = 0; page < 30; page++) {
     const r = (await (await get(`${API}/files?q=${encodeURIComponent(q)}&pageSize=1000&fields=nextPageToken,files(id,name,modifiedTime)&supportsAllDrives=true&includeItemsFromAllDrives=true${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`)).json()) as { files?: { id: string; name: string; modifiedTime: string }[]; nextPageToken?: string };
     for (const f of r.files ?? []) {
       const m = NAME.exec(f.name);
-      if (!m) continue; // _ads and _detail files are not used yet
-      const prev = newest.get(f.name);
-      if (!prev || f.modifiedTime > prev.modifiedTime) newest.set(f.name, { ...f, brand: m[1], runDate: m[2], kind: m[3] ? 'kam' : 'sales' });
+      if (m) all.set(f.id, { ...f, brand: m[1], runDate: m[2], kind: m[3] ? 'kam' : 'sales' }); // _ads and _detail files are not used yet
     }
     if (!r.nextPageToken) break;
     pageToken = r.nextPageToken;
   }
-  return [...newest.values()];
+  return [...all.values()];
 }
 
 /** Of one brand's files of one kind: the latest, then the latest at least 7 days older, and so on. */
@@ -89,12 +87,16 @@ export async function loadCommandCentre(today: string, fresh = false) {
   if (!fresh && cache && cache.today === today && Date.now() - cache.at < CACHE_MS) return cache.data;
   const groups = new Map<string, Found[]>();
   for (const f of await listFiles(WEEKS * 7 + 10)) { const k = `${f.brand}|${f.kind}`; if (!groups.has(k)) groups.set(k, []); groups.get(k)!.push(f); }
-  const wanted = [...groups.values()].flatMap((g) => pickWeekly(g));
+  // one run date a week per brand, and every copy saved for that run date (at most 4, newest first)
+  const wanted = [...groups.values()].flatMap((g) => {
+    const dates = new Set(pickWeekly([...new Map(g.map((f) => [f.runDate, f])).values()]).map((f) => f.runDate));
+    return [...dates].flatMap((d) => g.filter((f) => f.runDate === d).sort((a, b) => b.modifiedTime.localeCompare(a.modifiedTime)).slice(0, 4));
+  });
   const unreadable: string[] = [];
   const rows = await inBatches(wanted, 12, async (f): Promise<DeltaRow | null> => {
     try {
       const json = JSON.parse(await (await get(`${API}/files/${f.id}?alt=media&supportsAllDrives=true`)).text()) as { tabs?: unknown };
-      return { brand: f.brand, kind: f.kind, runDate: f.runDate, tabs: json.tabs ?? {} };
+      return { brand: f.brand, kind: f.kind, runDate: f.runDate, tabs: json.tabs ?? {}, stamp: f.modifiedTime };
     } catch { unreadable.push(f.name); return null; }
   });
   const data = { ...buildAll(rows.filter((r): r is DeltaRow => !!r), today), files: wanted.length, unreadable };

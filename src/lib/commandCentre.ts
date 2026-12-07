@@ -2,7 +2,8 @@
  * Command Centre maths: turns the daily brand files (CcDelta rows) into what the pages show.
  * No database here, so it can be tested on its own.
  */
-export interface DeltaRow { brand: string; kind: string; runDate: string; tabs: unknown }
+/** `stamp` is when the file was saved: two runs can save a file for the same day, and the later one wins line by line. */
+export interface DeltaRow { brand: string; kind: string; runDate: string; tabs: unknown; stamp?: string }
 
 export interface DayLine { date: string; revenue: number; units: number; orders: number; adSpend: number; adSales: number; profit: number | null }
 export interface Totals { revenue: number; units: number; orders: number; adSpend: number; adSales: number; profit: number | null }
@@ -42,7 +43,7 @@ interface Line { date: string; platform: string; sku: string; product: string; r
 /** Every day/platform/SKU line of one brand. A later run's figure for the same day replaces an earlier one. */
 export function mergeLines(deltas: DeltaRow[]): Line[] {
   const byKey = new Map<string, Line>();
-  for (const d of [...deltas].sort((a, b) => a.runDate.localeCompare(b.runDate))) {
+  for (const d of [...deltas].sort((a, b) => a.runDate.localeCompare(b.runDate) || (a.stamp ?? '').localeCompare(b.stamp ?? ''))) {
     const src = d.kind === 'sales' ? tabRows(d.tabs, 'DB_SkuDaily') : d.kind === 'kam' ? tabRows(d.tabs, 'KAM_Upload') : [];
     for (const r of src) {
       const date = String(r.date ?? '').slice(0, 10), platform = String(r.portal ?? '').trim(), sku = clean(r.sku);
