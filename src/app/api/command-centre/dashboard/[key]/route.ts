@@ -1,6 +1,6 @@
 import { gzipSync } from 'zlib';
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/requireAdmin';
+import { canSee, requireCommandCentre } from '@/lib/commandCentreAccess';
 import { DASHBOARDS, commandCentreAccount, loadDashboardPage } from '@/lib/commandCentreDrive';
 
 export const maxDuration = 60;
@@ -10,14 +10,15 @@ const note = (text: string, status: number) => new NextResponse(
   { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' } });
 
 /**
- * Admin only: a brand's full dashboard, exactly as its engine last saved it on Google Drive. Each is a whole page of its
+ * A brand's full dashboard (admins and Operations: any; a KAM: only their own brands), exactly as its engine last saved it on Google Drive. Each is a whole page of its
  * own, so it opens in its own tab. The pages run to several MB, so they are sent compressed.
  */
 export async function GET(req: NextRequest, props: { params: Promise<{ key: string }> }) {
   const { key } = await props.params;
-  const { error } = await requireAdmin();
-  if (error) return error.status === 401 ? NextResponse.redirect(new URL('/login', req.url)) : note('Only admins can open this page.', 403);
+  const { scope, error } = await requireCommandCentre();
+  if (error) return error.status === 401 ? NextResponse.redirect(new URL('/login', req.url)) : note('You do not have access to this dashboard.', 403);
   if (!Object.hasOwn(DASHBOARDS, key)) return note('There is no dashboard at this address.', 404);
+  if (!canSee(scope, DASHBOARDS[key].brand)) return note('You do not have access to this dashboard.', 403);
   if (!commandCentreAccount()) return note('The Command Centre is not connected to Google Drive yet.', 503);
   try {
     const page = await loadDashboardPage(key, req.nextUrl.searchParams.get('fresh') === '1');

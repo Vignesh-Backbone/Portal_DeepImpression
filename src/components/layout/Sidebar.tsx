@@ -164,10 +164,16 @@ export function Sidebar() {
   const { isAdmin } = useAuth();
   const { sidebarOpen, mobileMenuOpen, setMobileMenuOpen } = useUIStore();
   const [hasEmployeeReports, setHasEmployeeReports] = useState(false);
+  const [hasCommandCentre, setHasCommandCentre] = useState(false);
 
   useEffect(() => {
     if (isAdmin || !session?.user) return;
     let cancelled = false;
+    // KAMs and the Operations team get the Command Centre too (a KAM sees only their own brands)
+    fetch('/api/command-centre/access')
+      .then((r) => r.json())
+      .then((j) => { if (!cancelled && j.data?.allowed) setHasCommandCentre(true); })
+      .catch(() => { /* silent */ });
     fetch('/api/reports/mine')
       .then((r) => r.json())
       .then((j) => { if (!cancelled && j.data?.count > 0) setHasEmployeeReports(true); })
@@ -185,6 +191,9 @@ export function Sidebar() {
     .filter((g) => g.items.length > 0)
     .map((g) => (g.key === 'MAIN' && !isAdmin && hasEmployeeReports
       ? { ...g, items: [...g.items, { label: 'Reports', href: '/reports', icon: FileBarChart2 }] }
+      : g))
+    .map((g) => (g.key === 'MAIN' && !isAdmin && hasCommandCentre
+      ? { ...g, items: [...g.items, { label: 'Command Centre', href: '/command-centre', icon: Gauge }] }
       : g));
   // Settings sits at the bottom for everyone
   const settings: NavGroup = { key: 'SETTINGS', label: 'Settings', items: [{ label: 'Settings', href: '/settings', icon: Settings }] };

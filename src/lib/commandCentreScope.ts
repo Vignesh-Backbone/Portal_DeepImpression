@@ -1,0 +1,20 @@
+/** Which Command Centre brands a set of client names covers. No database here, so it can be tested on its own. See commandCentreAccess.ts. */
+export type Scope = { all: true } | { all: false; names: string[] };
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** The names a client goes by: its own, each part of a joint name ("BSY & Malano"), and its brands. */
+export function clientNames(c: { name: string; brands?: unknown }): string[] {
+  const brands = Array.isArray(c.brands) ? c.brands.map((b) => (b as { name?: unknown } | null)?.name).filter((n): n is string => typeof n === 'string') : [];
+  const all = [c.name, ...c.name.split(/&|,|\/|\band\b/i), ...brands].map(norm).filter((n) => n.length >= 3);
+  return [...new Set(all)];
+}
+
+/** True when the brand's file name starts with one of the names, or has it as a whole word. */
+export function slugMatches(slug: string, names: string[]): boolean {
+  const whole = norm(slug), words = slug.split('-').map(norm);
+  return names.some((n) => whole.startsWith(n) || words.includes(n));
+}
+
+export const canSee = (scope: Scope, slug: string) => scope.all || slugMatches(slug, scope.names);
+

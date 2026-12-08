@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useUIStore } from '@/store/useUIStore';
 import { cn } from '@/lib/utils';
-import type { Alert, BrandView, CommandCentreData, DayLine, Totals } from '@/lib/commandCentre';
+import type { Alert, BrandView, CommandCentreData, DayLine, Period, Totals } from '@/lib/commandCentre';
 
 const SYMBOL: Record<string, string> = { INR: '₹', AED: 'AED ', SAR: 'SAR ', USD: '$' };
 const money = (v: number | null | undefined, cur = 'INR') => (v == null ? '—' : `${v < 0 ? '−' : ''}${SYMBOL[cur] ?? ''}${Math.abs(Math.round(v)).toLocaleString('en-IN')}`);
@@ -18,6 +18,13 @@ const td = 'px-3 py-2 text-sm text-gray-800 dark:text-violet-100';
 const tone = { good: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', warn: 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300', bad: 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300', plain: 'bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-violet-200' };
 const Chip = ({ t, children }: { t: keyof typeof tone; children: React.ReactNode }) => <span className={cn('inline-block rounded-full px-2 py-0.5 text-xs font-medium', tone[t])}>{children}</span>;
 const changeTone = (v: number | null): keyof typeof tone => (v == null ? 'plain' : v <= -0.4 ? 'bad' : v <= -0.2 ? 'warn' : 'good');
+
+type Preset = '7d' | 'mtd' | '30d' | '60d' | 'custom';
+const PRESETS: [Preset, string][] = [['7d', '7 days'], ['mtd', 'MTD'], ['30d', '30 days'], ['60d', '60 days'], ['custom', 'Custom']];
+/** Short name of the period for column heads ("7d", "MTD", "1 Nov – 20 Nov"), and what it is compared with. */
+const periodText = (p: Period | undefined) => !p || p.kind === 'last' ? { short: `${p?.days ?? 7}d`, long: `Last ${p?.days ?? 7} days`, against: `the ${p?.days ?? 7} days before` }
+  : p.kind === 'mtd' ? { short: 'MTD', long: 'This month so far', against: 'the same days last month' }
+  : { short: `${day(p.from)} – ${day(p.to)}`, long: `${day(p.from)} – ${day(p.to)}`, against: 'the same number of days before' };
 const acosTone = (v: number | null): keyof typeof tone => (v == null ? 'plain' : v > 0.45 ? 'bad' : v > 0.3 ? 'warn' : 'good');
 
 function Bars({ days, cur }: { days: DayLine[]; cur: string }) {
@@ -62,13 +69,13 @@ function AlertList({ alerts, onOpen }: { alerts: Alert[]; onOpen: (slug: string)
   );
 }
 
-function BrandDetail({ b }: { b: BrandView }) {
-  const t: Totals = b.last7, c = b.currency;
+function BrandDetail({ b, period }: { b: BrandView; period: Period | undefined }) {
+  const t: Totals = b.cur, c = b.currency, pt = periodText(period);
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <Kpi label="Sales, 7 days" value={money(t.revenue, c)} sub={<>{delta(b.revenueChange)} on the week before</>} />
-        <Kpi label="Units" value={t.units.toLocaleString('en-IN')} sub={<>{delta(b.unitsChange)} on the week before</>} />
+        <Kpi label={`Sales, ${pt.short}`} value={money(t.revenue, c)} sub={<>{delta(b.revenueChange)} on {pt.against}</>} />
+        <Kpi label="Units" value={t.units.toLocaleString('en-IN')} sub={<>{delta(b.unitsChange)} on {pt.against}</>} />
         <Kpi label="Ad spend" value={money(t.adSpend, c)} sub={<>Ad sales {money(t.adSales, c)}</>} />
         <Kpi label="ACoS" value={pct(b.acos)} sub={<>TACoS {pct(b.tacos)}</>} />
         <Kpi label="Net profit" value={money(t.profit, c)} sub="Where the file gives it" />
@@ -76,27 +83,27 @@ function BrandDetail({ b }: { b: BrandView }) {
       <div className={card}>
         <div className="mb-2 text-sm font-semibold text-gray-900 dark:text-white">Sales per day, all platforms</div>
         <Bars days={b.days} cur={c} />
-        <div className="mt-1 flex justify-between text-xs text-gray-500 dark:text-violet-300/55"><span>{day(b.days[0]?.date)}</span><span>{day(b.lastDate)}</span></div>
+        <div className="mt-1 flex justify-between text-xs text-gray-500 dark:text-violet-300/55"><span>{day(b.days[0]?.date)}</span><span>{day(b.days[b.days.length - 1]?.date)}</span></div>
       </div>
       <div className={cn(card, 'overflow-x-auto p-0')}>
         <table className="w-full">
-          <thead><tr>{['Platform', 'Data to', 'Sales 7d', 'Change', 'Units 7d', 'Units change', 'Ad spend', 'ACoS'].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+          <thead><tr>{['Platform', 'Dates', `Sales ${pt.short}`, 'Change', 'Units', 'Units change', 'Ad spend', 'ACoS'].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-gray-100 dark:divide-white/5">
             {b.platforms.map((p) => (
               <tr key={p.platform}>
-                <td className={cn(td, 'font-medium')}>{p.platform}</td><td className={td}>{day(p.lastDate)}</td>
-                <td className={td}>{money(p.last7.revenue, c)}</td><td className={td}><Chip t={changeTone(p.revenueChange)}>{delta(p.revenueChange)}</Chip></td>
-                <td className={td}>{p.last7.units}</td><td className={td}><Chip t={changeTone(p.unitsChange)}>{delta(p.unitsChange)}</Chip></td>
-                <td className={td}>{money(p.last7.adSpend, c)}</td><td className={td}><Chip t={acosTone(p.acos)}>{pct(p.acos)}</Chip></td>
+                <td className={cn(td, 'font-medium')}>{p.platform}</td><td className={td}>{p.from <= p.to ? `${day(p.from)} – ${day(p.to)}` : `No data yet (last ${day(p.lastDate)})`}</td>
+                <td className={td}>{money(p.cur.revenue, c)}</td><td className={td}><Chip t={changeTone(p.revenueChange)}>{delta(p.revenueChange)}</Chip></td>
+                <td className={td}>{p.cur.units}</td><td className={td}><Chip t={changeTone(p.unitsChange)}>{delta(p.unitsChange)}</Chip></td>
+                <td className={td}>{money(p.cur.adSpend, c)}</td><td className={td}><Chip t={acosTone(p.acos)}>{pct(p.acos)}</Chip></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <div className={cn(card, 'overflow-x-auto p-0')}>
-        <div className="px-3 pt-3 text-sm font-semibold text-gray-900 dark:text-white">Products, last 7 days</div>
+        <div className="px-3 pt-3 text-sm font-semibold text-gray-900 dark:text-white">Products, {pt.long.toLowerCase()}</div>
         <table className="w-full">
-          <thead><tr>{['Product / SKU', 'Platform', 'Sales', 'Units', 'Units week before', 'Ad spend', 'Ad sales', 'Stock'].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+          <thead><tr>{['Product / SKU', 'Platform', 'Sales', 'Units', 'Units before', 'Ad spend', 'Ad sales', 'Stock'].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-gray-100 dark:divide-white/5">
             {b.skus.map((s) => (
               <tr key={`${s.platform}|${s.sku}`}>
@@ -118,17 +125,24 @@ export default function CommandCentrePage() {
   useEffect(() => { setPageTitle('Command Centre'); }, [setPageTitle]);
   const [open, setOpen] = useState<string | null>(null);
   const [only, setOnly] = useState<'all' | 'critical' | 'sales' | 'acos' | 'stale'>('all');
+  const [preset, setPreset] = useState<Preset>('7d');
+  const [range, setRange] = useState<{ from: string; to: string } | null>(null);   // the custom dates in use
+  const [draft, setDraft] = useState({ from: '', to: '' });
+  const query = preset === 'custom' && range ? `period=custom&from=${range.from}&to=${range.to}` : `period=${preset === 'custom' ? '7d' : preset}`;
 
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['command-centre'], staleTime: 5 * 60_000,
+  const { data, isLoading, isFetching, error } = useQuery({
+    queryKey: ['command-centre', query], staleTime: 5 * 60_000, placeholderData: (prev) => prev,
     queryFn: async () => {
-      const res = await fetch('/api/command-centre');
-      const json = (await res.json().catch(() => ({}))) as { data?: CommandCentreData; error?: string };
+      const res = await fetch(`/api/command-centre?${query}`);
+      const json = (await res.json().catch(() => ({}))) as { data?: CommandCentreData & { period?: Period; today?: string; allBrands?: boolean; account?: string | null; dashboards?: { key: string; label: string }[] }; error?: string };
       if (!res.ok || !json.data) throw new Error(json.error ?? 'Could not load the Command Centre.');
       return json.data;
     },
   });
 
+  const pt = periodText(data?.period);
+  const starts = data?.brands.reduce((m, b) => (b.firstDate < m ? b.firstDate : m), '9999-12-31');
+  const draftOk = !!draft.from && !!draft.to && draft.from <= draft.to && (Date.parse(draft.to) - Date.parse(draft.from)) / 864e5 < 184;
   const brand = useMemo(() => data?.brands.find((b) => b.slug === open) ?? null, [data, open]);
   const alerts = useMemo(() => (data?.alerts ?? []).filter((a) => only === 'all' || (only === 'critical' ? a.level === 'critical' : a.kind === only)), [data, only]);
   const count = (k: typeof only) => (data?.alerts ?? []).filter((a) => k === 'all' || (k === 'critical' ? a.level === 'critical' : a.kind === k)).length;
@@ -139,18 +153,36 @@ export default function CommandCentrePage() {
         <div>
           <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">{brand ? brand.name : 'Command Centre'}</h1>
           <p className="mt-1 text-sm text-gray-500 dark:text-violet-300/55">
-            {brand ? `Data to ${day(brand.lastDate)}. Last 7 days against the 7 before.` : `Every brand's last 7 days against the 7 before.${data?.lastRun ? ` Last morning run: ${day(data.lastRun)}.` : ''}`}
+            {brand ? `Data to ${day(brand.lastDate)}. ${pt.long} against ${pt.against}.` : `${data?.allBrands === false ? 'Your brands' : 'Every brand'}: ${pt.long.toLowerCase()} against ${pt.against}.${data?.lastRun ? ` Last morning run: ${day(data.lastRun)}.` : ''}`}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {!brand ? ((data as { dashboards?: { key: string; label: string }[] } | undefined)?.dashboards ?? []).map((d) => <a key={d.key} className="rounded-lg bg-[#2B236C] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90" href={`/api/command-centre/dashboard/${d.key}`} target="_blank" rel="noreferrer">{d.label} ↗</a>) : brand.slug.startsWith('boat-') ? <a className="rounded-lg bg-[#2B236C] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90" href="/api/command-centre/dashboard/boat" target="_blank" rel="noreferrer">boAt full dashboard ↗</a> : null}
+          {!brand ? (data?.dashboards ?? []).map((d) => <a key={d.key} className="rounded-lg bg-[#2B236C] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90" href={`/api/command-centre/dashboard/${d.key}`} target="_blank" rel="noreferrer">{d.label} ↗</a>) : brand.slug.startsWith('boat-') && data?.dashboards?.some((d) => d.key === 'boat') ? <a className="rounded-lg bg-[#2B236C] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90" href="/api/command-centre/dashboard/boat" target="_blank" rel="noreferrer">boAt full dashboard ↗</a> : null}
           {brand ? <button className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-violet-100 dark:hover:bg-white/5" onClick={() => setOpen(null)}>← All brands</button> : null}
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Period">
+        {PRESETS.map(([k, label]) => (
+          <button key={k} aria-pressed={preset === k} onClick={() => { setPreset(k); if (k === 'custom' && !range && data?.today) setDraft({ from: `${data.today.slice(0, 8)}01`, to: data.today }); }}
+            className={cn('rounded-lg border px-3 py-1.5 text-sm font-medium', preset === k ? 'border-[#2B236C] bg-[#2B236C] text-white' : 'border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-violet-100 dark:hover:bg-white/5')}>{label}</button>
+        ))}
+        {preset === 'custom' ? (
+          <span className="flex flex-wrap items-center gap-2 text-sm text-gray-600 dark:text-violet-200/70">
+            <input type="date" aria-label="From" value={draft.from} max={draft.to || data?.today} onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))} className="rounded-lg border border-gray-200 bg-white px-2 py-1 dark:border-white/10 dark:bg-white/5" />
+            to
+            <input type="date" aria-label="To" value={draft.to} min={draft.from} max={data?.today} onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))} className="rounded-lg border border-gray-200 bg-white px-2 py-1 dark:border-white/10 dark:bg-white/5" />
+            <button disabled={!draftOk} onClick={() => setRange(draft)} className="rounded-lg bg-[#FAA41B] px-3 py-1.5 text-sm font-semibold text-[#2B236C] disabled:opacity-40">Apply</button>
+            {draft.from && draft.to && !draftOk ? <span className="text-red-600 dark:text-red-400">Pick up to 6 months, start before end.</span> : !range ? <span>Pick the dates, then Apply.</span> : null}
+          </span>
+        ) : null}
+        {isFetching && !isLoading ? <span className="text-sm text-gray-500 dark:text-violet-300/55">Updating…</span> : null}
+        {starts && starts !== '9999-12-31' ? <span className="ml-auto text-xs text-gray-500 dark:text-violet-300/55">Daily data starts {day(starts)}. A change shows “—” where the earlier dates are not on file.</span> : null}
+      </div>
+
       {isLoading ? <div className={card}>Loading…</div> : error ? <div className={cn(card, 'text-red-700 dark:text-red-300')}>{(error as Error).message}</div>
-        : !data?.brands.length ? <div className={card}>No brand files found. Share each brand&apos;s Dashboard_Data folder on Google Drive with the Command Centre account{(data as { account?: string } | undefined)?.account ? ` (${(data as { account?: string }).account})` : ''}.</div>
-        : brand ? <BrandDetail b={brand} /> : (
+        : !data?.brands.length ? <div className={card}>No brand files found. Share each brand&apos;s Dashboard_Data folder on Google Drive with the Command Centre account{data?.account ? ` (${data.account})` : ''}.</div>
+        : brand ? <BrandDetail b={brand} period={data.period} /> : (
           <>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
               {([['critical', 'Critical'], ['sales', 'Sales down'], ['acos', 'ACoS high'], ['stale', 'Data missing'], ['all', 'All alerts']] as const).map(([k, label]) => (
@@ -162,15 +194,15 @@ export default function CommandCentrePage() {
             </div>
             <div className={cn(card, 'overflow-x-auto p-0')}>
               <table className="w-full">
-                <thead><tr>{['Brand', 'Data to', 'Sales 7d', 'Change', 'Units change', 'Ad spend 7d', 'ACoS', 'Alerts'].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+                <thead><tr>{['Brand', 'Data to', `Sales ${pt.short}`, 'Change', 'Units change', 'Ad spend', 'ACoS', 'Alerts (7 days)'].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-white/5">
                   {data.brands.map((b) => (
                     <tr key={b.slug} className="cursor-pointer hover:bg-gray-50 dark:hover:bg-white/5" onClick={() => setOpen(b.slug)}>
                       <td className={td}><button className="font-semibold text-violet-700 hover:underline dark:text-violet-300">{b.name}</button><div className="text-xs text-gray-500 dark:text-violet-300/55">{b.platforms.map((p) => p.platform).join(', ')}</div></td>
-                      <td className={td}>{day(b.lastDate)}</td><td className={td}>{money(b.last7.revenue, b.currency)}</td>
+                      <td className={td}>{day(b.lastDate)}</td><td className={td}>{money(b.cur.revenue, b.currency)}</td>
                       <td className={td}><Chip t={changeTone(b.revenueChange)}>{delta(b.revenueChange)}</Chip></td>
                       <td className={td}><Chip t={changeTone(b.unitsChange)}>{delta(b.unitsChange)}</Chip></td>
-                      <td className={td}>{money(b.last7.adSpend, b.currency)}</td><td className={td}><Chip t={acosTone(b.acos)}>{pct(b.acos)}</Chip></td>
+                      <td className={td}>{money(b.cur.adSpend, b.currency)}</td><td className={td}><Chip t={acosTone(b.acos)}>{pct(b.acos)}</Chip></td>
                       <td className={td}>{b.alerts.length ? <Chip t={b.alerts.some((a) => a.level === 'critical') ? 'bad' : 'warn'}>{b.alerts.length}</Chip> : <Chip t="good">OK</Chip>}</td>
                     </tr>
                   ))}

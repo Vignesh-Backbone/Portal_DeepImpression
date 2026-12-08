@@ -7,15 +7,19 @@ export interface DeltaRow { brand: string; kind: string; runDate: string; tabs: 
 
 export interface DayLine { date: string; revenue: number; units: number; orders: number; adSpend: number; adSales: number; profit: number | null }
 export interface Totals { revenue: number; units: number; orders: number; adSpend: number; adSales: number; profit: number | null }
+/** What the page is asked to show: the latest N days, this month so far, or two picked dates. */
+export type Period = { kind: 'last'; days: number } | { kind: 'mtd' } | { kind: 'range'; from: string; to: string };
+/** The dates a period covers for one platform, and the equal stretch it is compared with. */
+export interface Span { from: string; to: string; prevFrom: string; prevTo: string; days: number }
 export interface PlatformView {
-  platform: string; lastDate: string; last7: Totals; prev7: Totals;
+  platform: string; lastDate: string; from: string; to: string; cur: Totals; prev: Totals;
   unitsChange: number | null; revenueChange: number | null; acos: number | null; prevAcos: number | null; days: DayLine[];
 }
 export interface SkuView { platform: string; sku: string; product: string; revenue: number; units: number; adSpend: number; adSales: number; prevUnits: number; stock: number | null }
 export interface Alert { level: 'critical' | 'watch'; kind: 'sales' | 'acos' | 'stale'; brand: string; brandName: string; platform: string; title: string; detail: string }
 export interface BrandView {
-  slug: string; name: string; currency: string; runDate: string; lastDate: string;
-  last7: Totals; prev7: Totals; revenueChange: number | null; unitsChange: number | null; acos: number | null; tacos: number | null;
+  slug: string; name: string; currency: string; runDate: string; lastDate: string; firstDate: string;
+  cur: Totals; prev: Totals; revenueChange: number | null; unitsChange: number | null; acos: number | null; tacos: number | null;
   platforms: PlatformView[]; skus: SkuView[]; days: DayLine[]; alerts: Alert[];
 }
 
@@ -75,24 +79,67 @@ function daily(lines: Line[]): DayLine[] {
   for (const l of lines) { if (!m.has(l.date)) m.set(l.date, zero()); add(m.get(l.date)!, l); }
   return [...m.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, t]) => ({ date, ...round(t) }));
 }
-function windows(lines: Line[], last: string) {
-  const a = zero(), b = zero(), from = shiftDay(last, -6), prevFrom = shiftDay(last, -13);
-  for (const l of lines) { if (l.date >= from && l.date <= last) add(a, l); else if (l.date >= prevFrom && l.date < from) add(b, l); }
-  return { last7: round(a), prev7: round(b) };
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const validDay = (d: unknown): d is string => typeof d === 'string' && DAY.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`));
+export const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 864e5);
+export const MAX_RANGE_DAYS = 184;
+export const WEEK: Period = { kind: 'last', days: 7 };
+
+/** Reads ?period=7d|mtd|30d|60d|custom (&from=&to= for custom). Anything unclear falls back to 7 days. */
+export function parsePeriod(period: string | null | undefined, from?: string | null, to?: string | null): Period {
+  if (period === 'mtd') return { kind: 'mtd' };
+  const m = /^(\d{1,3})d$/.exec(period ?? '');
+  if (m && +m[1] >= 1 && +m[1] <= MAX_RANGE_DAYS) return { kind: 'last', days: +m[1] };
+  if (period === 'custom' && validDay(from) && validDay(to) && from <= to && daysBetween(from, to) < MAX_RANGE_DAYS) return { kind: 'range', from, to };
+  return WEEK;
 }
 
-export function buildBrand(slug: string, deltas: DeltaRow[], today: string): BrandView | null {
-  const lines = mergeLines(deltas);
+/**
+ * The dates one platform is measured over. "Last N days" ends on the platform's own latest day of data (portals report
+ * with different delays). Month to date is compared with the same days of the month before; the others with the equal
+ * stretch just before.
+ */
+export function spanOf(period: Period, last: string, today: string): Span {
+  if (period.kind === 'mtd') {
+    const from = `${today.slice(0, 8)}01`, to = last < today ? last : today, days = Math.max(0, daysBetween(from, to) + 1);
+    const before = new Date(`${from}T00:00:00Z`); before.setUTCMonth(before.getUTCMonth() - 1);
+    const prevFrom = before.toISOString().slice(0, 10), monthEnd = shiftDay(from, -1), want = shiftDay(prevFrom, days - 1);
+    return { from, to, prevFrom, prevTo: want < monthEnd ? want : monthEnd, days };
+  }
+  const to = period.kind === 'range' ? period.to : last;
+  const days = period.kind === 'range' ? daysBetween(period.from, period.to) + 1 : period.days;
+  const from = shiftDay(to, -(days - 1));
+  return { from, to, prevFrom: shiftDay(from, -days), prevTo: shiftDay(from, -1), days };
+}
+
+/** The earliest day of data a period can need, so the loader knows how far back to read. */
+export function earliestNeeded(period: Period, today: string): string {
+  if (period.kind === 'mtd') return spanOf(period, today, today).prevFrom;
+  if (period.kind === 'range') return spanOf(period, today, today).prevFrom;
+  return shiftDay(today, -(2 * Math.max(7, period.days) + 10));   // 10 days of slack for portals that report late
+}
+
+function windows(lines: Line[], s: Span) {
+  const a = zero(), b = zero();
+  for (const l of lines) { if (l.date >= s.from && l.date <= s.to) add(a, l); else if (l.date >= s.prevFrom && l.date <= s.prevTo) add(b, l); }
+  return { cur: round(a), prev: round(b) };
+}
+
+export function buildBrand(slug: string, deltas: DeltaRow[], today: string, period: Period = WEEK): BrandView | null {
+  const lines = mergeLines(deltas).sort((a, b) => a.date.localeCompare(b.date));   // in date order, so the latest stock figure wins
   if (!lines.length) return null;
   const name = brandName(slug), names = [...new Set(lines.map((l) => l.platform))].sort();
   const lastDate = lines.reduce((m, l) => (l.date > m ? l.date : m), '');
+  const firstDate = lines.reduce((m, l) => (l.date < m ? l.date : m), '9999-12-31');
   const runDate = deltas.reduce((m, d) => (d.runDate > m ? d.runDate : m), '');
   const alerts: Alert[] = [];
   const money = (v: number) => Math.round(v).toLocaleString('en-IN');
 
   const platforms = names.map((platform): PlatformView => {
     const L = lines.filter((l) => l.platform === platform), last = L.reduce((m, l) => (l.date > m ? l.date : m), '');
-    const { last7, prev7 } = windows(L, last);
+    // alerts always look at the latest 7 days against the 7 before, whatever period the page shows
+    const { cur: last7, prev: prev7 } = windows(L, spanOf(WEEK, last, today));
+    const span = spanOf(period, last, today), { cur, prev } = windows(L, span);
     const unitsChange = change(last7.units, prev7.units), acos = acosOf(last7), prevAcos = acosOf(prev7);
     if (unitsChange != null && prev7.units >= MIN_UNITS && unitsChange <= -DROP) {
       alerts.push({ level: unitsChange <= -DROP_CRITICAL ? 'critical' : 'watch', kind: 'sales', brand: slug, brandName: name, platform,
@@ -104,21 +151,25 @@ export function buildBrand(slug: string, deltas: DeltaRow[], today: string): Bra
         title: acos >= 9.99 ? 'Ad spend with no ad sales' : `ACoS ${(acos * 100).toFixed(0)}% against a ${TARGET_ACOS * 100}% target`,
         detail: `Last 7 days: ad spend ${money(last7.adSpend)}, ad sales ${money(last7.adSales)}.${prevAcos != null && prevAcos < 9.99 ? ` Week before: ${(prevAcos * 100).toFixed(0)}%.` : ''}` });
     }
-    return { platform, lastDate: last, last7, prev7, unitsChange, revenueChange: change(last7.revenue, prev7.revenue), acos, prevAcos, days: daily(L).slice(-30) };
+    const chartFrom = span.days >= 30 ? span.from : shiftDay(span.to, -29);
+    // no change is shown when the files do not reach back over the whole stretch being compared with
+    const first = L.reduce((m, l) => (l.date < m ? l.date : m), '9999-12-31'), covered = first <= span.prevFrom;
+    return { platform, lastDate: last, from: span.from, to: span.to, cur, prev, unitsChange: covered ? change(cur.units, prev.units) : null, revenueChange: covered ? change(cur.revenue, prev.revenue) : null,
+      acos: acosOf(cur), prevAcos: acosOf(prev), days: daily(L.filter((l) => l.date >= chartFrom && l.date <= span.to)) };
   });
 
   const gap = Math.round((Date.parse(today) - Date.parse(lastDate)) / 864e5);
   if (gap > 3) alerts.push({ level: gap > 7 ? 'critical' : 'watch', kind: 'stale', brand: slug, brandName: name, platform: '', title: `No new data for ${gap} days`, detail: `The latest figures are for ${lastDate}. Check that the morning run and the KAM uploads are arriving.` });
 
-  // each platform is measured over its own latest 7 days, then added up
-  const last7 = zero(), prev7 = zero();
-  for (const p of platforms) { add(last7, p.last7); add(prev7, p.prev7); }
+  // each platform is measured over its own dates (see spanOf), then added up
+  const cur = zero(), prev = zero();
+  for (const p of platforms) { add(cur, p.cur); add(prev, p.prev); }
 
   const skuMap = new Map<string, SkuView>();
   for (const p of platforms) {
-    const from = shiftDay(p.lastDate, -6), prevFrom = shiftDay(p.lastDate, -13);
+    const { from, to, prevFrom, prevTo } = spanOf(period, p.lastDate, today);
     for (const l of lines) {
-      if (l.platform !== p.platform || l.date < prevFrom || l.date > p.lastDate) continue;
+      if (l.platform !== p.platform || !((l.date >= from && l.date <= to) || (l.date >= prevFrom && l.date <= prevTo))) continue;
       const k = `${l.platform}|${l.sku}`;
       if (!skuMap.has(k)) skuMap.set(k, { platform: l.platform, sku: l.sku, product: l.product, revenue: 0, units: 0, adSpend: 0, adSales: 0, prevUnits: 0, stock: null });
       const s = skuMap.get(k)!;
@@ -130,18 +181,22 @@ export function buildBrand(slug: string, deltas: DeltaRow[], today: string): Bra
     .map((s) => ({ ...s, revenue: Math.round(s.revenue), adSpend: Math.round(s.adSpend), adSales: Math.round(s.adSales) }))
     .sort((a, b) => b.revenue - a.revenue || b.adSpend - a.adSpend).slice(0, 60);
 
+  // a brand's change needs its files to reach back over the whole earlier stretch (a platform added later simply had no sales then)
+  const uncovered = firstDate > platforms.reduce((m, p) => { const f = spanOf(period, p.lastDate, today).prevFrom; return f < m ? f : m; }, '9999-12-31');
+  const chartFrom = platforms.reduce((m, p) => (p.days[0] && p.days[0].date < m ? p.days[0].date : m), '9999-12-31');
+  const chartTo = platforms.reduce((m, p) => (p.to > m ? p.to : m), '');
   return {
-    slug, name, currency: currencyOf(names), runDate, lastDate, last7: round(last7), prev7: round(prev7),
-    revenueChange: change(last7.revenue, prev7.revenue), unitsChange: change(last7.units, prev7.units),
-    acos: acosOf(last7), tacos: last7.revenue > 0 && last7.adSpend > 0 ? last7.adSpend / last7.revenue : null,
-    platforms, skus, days: daily(lines).slice(-30), alerts,
+    slug, name, currency: currencyOf(names), runDate, lastDate, firstDate, cur: round(cur), prev: round(prev),
+    revenueChange: uncovered ? null : change(cur.revenue, prev.revenue), unitsChange: uncovered ? null : change(cur.units, prev.units),
+    acos: acosOf(cur), tacos: cur.revenue > 0 && cur.adSpend > 0 ? cur.adSpend / cur.revenue : null,
+    platforms, skus, days: daily(lines.filter((l) => l.date >= chartFrom && l.date <= chartTo)), alerts,
   };
 }
 
-export function buildAll(deltas: DeltaRow[], today: string) {
+export function buildAll(deltas: DeltaRow[], today: string, period: Period = WEEK) {
   const by = new Map<string, DeltaRow[]>();
   for (const d of deltas) { if (!by.has(d.brand)) by.set(d.brand, []); by.get(d.brand)!.push(d); }
-  const brands = [...by.entries()].map(([slug, rows]) => buildBrand(slug, rows, today)).filter((b): b is BrandView => !!b).sort((a, b) => a.name.localeCompare(b.name));
+  const brands = [...by.entries()].map(([slug, rows]) => buildBrand(slug, rows, today, period)).filter((b): b is BrandView => !!b).sort((a, b) => a.name.localeCompare(b.name));
   const alerts = brands.flatMap((b) => b.alerts).sort((a, b) => (a.level === b.level ? a.brandName.localeCompare(b.brandName) : a.level === 'critical' ? -1 : 1));
   const lastRun = deltas.reduce((m, d) => (d.runDate > m ? d.runDate : m), '');
   return { brands, alerts, lastRun };

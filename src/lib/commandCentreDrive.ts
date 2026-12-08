@@ -11,13 +11,13 @@
  */
 import { createSign } from 'crypto';
 import { DriveError, parseServiceAccount } from '@/lib/google/drive';
-import { buildAll, shiftDay, type CommandCentreData, type DeltaRow } from '@/lib/commandCentre';
+import { WEEK, buildAll, daysBetween, earliestNeeded, shiftDay, type CommandCentreData, type DeltaRow, type Period } from '@/lib/commandCentre';
 import { BOAT_DATA_FILE, BOAT_PAGE_FILE, boatDeltas, type BoatPayload } from '@/lib/commandCentreBoat';
 import { istDayKey } from '@/lib/recurringSchedule';
 
 const API = 'https://www.googleapis.com/drive/v3';
 const NAME = /^(.+)_delta_(\d{4}-\d{2}-\d{2})(_kam)?\.json$/;
-const WEEKS = 3;          // each file holds 7 days, so 3 files give the last 7 days, the 7 before and a 3-week chart
+const WEEKS = 3;          // each file holds 7 days, so 3 files give the last 7 days, the 7 before and a 3-week chart; longer periods read more
 const CACHE_MS = 10 * 60_000;
 
 const key = () => parseServiceAccount(process.env.COMMAND_CENTRE_SERVICE_ACCOUNT_JSON);
@@ -91,18 +91,18 @@ async function newestNamed(name: string): Promise<{ id: string; modifiedTime: st
 }
 const download = async (id: string) => (await get(`${API}/files/${id}?alt=media&supportsAllDrives=true`)).text();
 
-async function boatRows(): Promise<DeltaRow[]> {
+async function boatRows(days: number): Promise<DeltaRow[]> {
   const f = await newestNamed(BOAT_DATA_FILE);
   if (!f) return [];
-  return boatDeltas(JSON.parse(await download(f.id)) as BoatPayload, istDayKey(new Date(f.modifiedTime)), f.modifiedTime);
+  return boatDeltas(JSON.parse(await download(f.id)) as BoatPayload, istDayKey(new Date(f.modifiedTime)), f.modifiedTime, days);
 }
 
 /** Full dashboards that an engine saves on Google Drive as one finished page each. The portal serves them as they are. */
-export const DASHBOARDS: Record<string, { file: string; label: string; needs?: string }> = {
-  boat: { file: BOAT_PAGE_FILE, label: 'boAt · Noon + Amazon', needs: 'let DATA = {' },   // `needs` tells a real page from the placeholder
-  'dh-ads': { file: 'DH_Manjilas_Dashboard.html', label: 'Double Horse · Ads & Sales' },
-  'dh-noon': { file: 'DH_Noon_Dashboard.html', label: 'Double Horse · Noon' },
-  'dh-qc': { file: 'DH_QC_Intelligence_Dashboard.html', label: 'Double Horse · QC Intelligence' },
+export const DASHBOARDS: Record<string, { file: string; label: string; brand: string; needs?: string }> = {
+  boat: { file: BOAT_PAGE_FILE, label: 'boAt · Noon + Amazon', brand: 'boat', needs: 'let DATA = {' },   // `needs` tells a real page from the placeholder
+  'dh-ads': { file: 'DH_Manjilas_Dashboard.html', label: 'Double Horse · Ads & Sales', brand: 'double-horse' },
+  'dh-noon': { file: 'DH_Noon_Dashboard.html', label: 'Double Horse · Noon', brand: 'double-horse' },
+  'dh-qc': { file: 'DH_QC_Intelligence_Dashboard.html', label: 'Double Horse · QC Intelligence', brand: 'double-horse' },
 };
 const pages = new Map<string, { at: number; html: string; saved: string }>();
 /** One dashboard page, as last saved on Drive. Null when the key is unknown or no page has been saved yet. */
@@ -120,15 +120,17 @@ export async function loadDashboardPage(key: string, fresh = false): Promise<{ h
   return page;
 }
 
-let cache: { at: number; today: string; data: CommandCentreData & { files: number; unreadable: string[] } } | null = null;
+interface Raw { at: number; today: string; weeks: number; rows: DeltaRow[]; files: number; unreadable: string[] }
+let cache: Raw | null = null;
 
-export async function loadCommandCentre(today: string, fresh = false) {
-  if (!fresh && cache && cache.today === today && Date.now() - cache.at < CACHE_MS) return cache.data;
+/** The daily files for the last `weeks` weeks, kept for 10 minutes. A longer read also serves every shorter period. */
+async function loadRows(today: string, weeks: number, fresh: boolean): Promise<Raw> {
+  if (!fresh && cache && cache.today === today && cache.weeks >= weeks && Date.now() - cache.at < CACHE_MS) return cache;
   const groups = new Map<string, Found[]>();
-  for (const f of await listFiles(WEEKS * 7 + 10)) { const k = `${f.brand}|${f.kind}`; if (!groups.has(k)) groups.set(k, []); groups.get(k)!.push(f); }
+  for (const f of await listFiles(weeks * 7 + 10)) { const k = `${f.brand}|${f.kind}`; if (!groups.has(k)) groups.set(k, []); groups.get(k)!.push(f); }
   // one run date a week per brand, and every copy saved for that run date (at most 4, newest first)
   const wanted = [...groups.values()].flatMap((g) => {
-    const dates = new Set(pickWeekly([...new Map(g.map((f) => [f.runDate, f])).values()]).map((f) => f.runDate));
+    const dates = new Set(pickWeekly([...new Map(g.map((f) => [f.runDate, f])).values()], weeks).map((f) => f.runDate));
     return [...dates].flatMap((d) => g.filter((f) => f.runDate === d).sort((a, b) => b.modifiedTime.localeCompare(a.modifiedTime)).slice(0, 4));
   });
   const unreadable: string[] = [];
@@ -138,8 +140,14 @@ export async function loadCommandCentre(today: string, fresh = false) {
       return { brand: f.brand, kind: f.kind, runDate: f.runDate, tabs: json.tabs ?? {}, stamp: f.modifiedTime };
     } catch { unreadable.push(f.name); return null; }
   });
-  const boat = await boatRows().catch(() => { unreadable.push(BOAT_DATA_FILE); return [] as DeltaRow[]; });
-  const data = { ...buildAll([...rows.filter((r): r is DeltaRow => !!r), ...boat], today), files: wanted.length + (boat.length ? 1 : 0), unreadable };
-  cache = { at: Date.now(), today, data };
-  return data;
+  const boat = await boatRows(weeks * 7).catch(() => { unreadable.push(BOAT_DATA_FILE); return [] as DeltaRow[]; });
+  cache = { at: Date.now(), today, weeks, rows: [...rows.filter((r): r is DeltaRow => !!r), ...boat], files: wanted.length + (boat.length ? 1 : 0), unreadable };
+  return cache;
+}
+
+/** Every brand for the period asked for. `only` keeps the brands a person may see (and their alerts). */
+export async function loadCommandCentre(today: string, fresh = false, period: Period = WEEK, only?: (slug: string) => boolean): Promise<CommandCentreData & { files: number; unreadable: string[] }> {
+  const weeks = Math.min(60, Math.max(WEEKS, Math.ceil(daysBetween(earliestNeeded(period, today), today) / 7) + 1));
+  const raw = await loadRows(today, weeks, fresh);
+  return { ...buildAll(only ? raw.rows.filter((r) => only(r.brand)) : raw.rows, today, period), files: raw.files, unreadable: raw.unreadable };
 }
