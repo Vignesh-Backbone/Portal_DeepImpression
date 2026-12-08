@@ -185,6 +185,73 @@ export function stockSignals(b: BrandView, st: StockView): Signal[] {
 // ── ads balance ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface WalletRow { brand: string; platform: string; balance: number | null; lowAt: number | null; noWallet: boolean; updatedDay: string; updatedByName: string }
+/** One line of a brand's "Ads Wallet Balance" sheet: Date (IST), Time, Platform, Account/Market, Wallet balance, Currency, Notes. */
+export interface WalletSheetRow { day: string; time: string; platform: string; market: string; balance: number; currency: string }
+export interface WalletSheet { brand: string; rows: WalletSheetRow[] }
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** A day as typed in a sheet: 2026-12-08, 08/12/2026, 08-12-2026 or 08-Dec-2026 (day first, as in India). */
+export function sheetDay(v: string): string | null {
+  const t = v.trim();
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  m = /^(\d{1,2})[\/.\- ]([A-Za-z]{3,9}|\d{1,2})[\/.\- ](\d{4})/.exec(t);
+  if (!m) return null;
+  const mon = /^\d+$/.test(m[2]) ? Number(m[2]) : MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) + 1;
+  return mon >= 1 && mon <= 12 && Number(m[1]) >= 1 && Number(m[1]) <= 31 ? `${m[3]}-${String(mon).padStart(2, '0')}-${m[1].padStart(2, '0')}` : null;
+}
+
+export function walletSheetRows(csv: string): WalletSheetRow[] {
+  const [head, ...body] = parseCsv(csv);
+  if (!head) return [];
+  const col = (re: RegExp) => head.findIndex((h) => re.test(h.trim()));
+  const iDay = col(/^date/i), iTime = col(/^time/i), iPlat = col(/^platform/i), iMkt = col(/account|market/i), iBal = col(/balance/i), iCur = col(/^currency/i);
+  if (iDay < 0 || iPlat < 0 || iBal < 0) return [];
+  const out: WalletSheetRow[] = [];
+  for (const r of body) {
+    const day = sheetDay(r[iDay] ?? ''), platform = (r[iPlat] ?? '').trim(), raw = (r[iBal] ?? '').replace(/[^0-9.\-]/g, ''), balance = Number(raw);
+    if (!day || !platform || raw === '' || !Number.isFinite(balance)) continue;
+    out.push({ day, time: iTime >= 0 ? (r[iTime] ?? '').trim() : '', platform, market: iMkt >= 0 ? (r[iMkt] ?? '').trim() : '', balance, currency: iCur >= 0 ? (r[iCur] ?? '').trim().toUpperCase() : '' });
+  }
+  return out;
+}
+
+const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+const MARKET_OF: Record<string, string> = { AED: 'uae', SAR: 'ksa' };
+
+/**
+ * The newest balance per brand and platform from the wallet sheets, matched to the brand files. A sheet named for a
+ * company with several brand files ("boAt") is split by its Account/Market column or currency. A platform is matched
+ * to the name used in the sales files where one fits; otherwise the sheet's own name is kept.
+ */
+export function sheetWallets(sheets: WalletSheet[], brands: { slug: string; platforms: string[] }[], matches: (slug: string, name: string) => boolean): WalletRow[] {
+  const best = new Map<string, { row: WalletRow; at: string }>();
+  for (const sh of sheets) {
+    const name = squash(sh.brand), cands = brands.filter((b) => matches(b.slug, name));
+    for (const r of sh.rows) {
+      const hint = squash(r.market), cur = MARKET_OF[r.currency];
+      const b = cands.length <= 1 ? cands[0] : cands.find((c) => (hint && c.slug.split('-').some((w) => hint.includes(w) && w !== name)) || (cur && c.slug.includes(cur)));
+      if (!b) continue;
+      const want = squash(r.platform), full = squash(`${r.platform}${r.market}`);
+      const fits = b.platforms.filter((p) => { const n = squash(p); return n === want || n === full || n.includes(want) || want.includes(n); });
+      const platform = (fits.find((p) => squash(p) === want || squash(p) === full) ?? fits.find((p) => hint && squash(p).includes(hint)) ?? fits.find((p) => !/vendor/i.test(p)) ?? fits[0]) ?? (r.market ? `${r.platform} ${r.market}` : r.platform);
+      const key = `${b.slug}|${platform}`, at = `${r.day} ${r.time}`, had = best.get(key);
+      if (!had || at >= had.at) best.set(key, { at, row: { brand: b.slug, platform, balance: r.balance, lowAt: null, noWallet: false, updatedDay: r.day, updatedByName: 'Ads wallet sheet' } });
+    }
+  }
+  return [...best.values()].map((v) => v.row);
+}
+
+/** Typed balances and sheet balances together: the newer one wins (the sheet on the same day), and the typed minimum is kept. */
+export function mergeWallets(typed: WalletRow[], sheet: WalletRow[]): WalletRow[] {
+  const out = new Map(typed.map((r) => [`${r.brand}|${r.platform}`, r]));
+  for (const s of sheet) {
+    const k = `${s.brand}|${s.platform}`, t = out.get(k);
+    if (!t || t.balance == null || s.updatedDay >= t.updatedDay) out.set(k, { ...s, lowAt: t?.lowAt ?? null });
+  }
+  return [...out.values()];
+}
+
 export type WalletState = 'not_entered' | 'no_wallet' | 'ok' | 'low' | 'critical';
 export interface WalletView {
   brand: string; brandName: string; platform: string; currency: string; avgDaily: number;

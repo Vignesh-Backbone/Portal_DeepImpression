@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildBrand, mergeLines } from '@/lib/commandCentre';
 import { clientNames, slugMatches } from '@/lib/commandCentreScope';
-import { anomaliesOf, parseCsv, planFor, planRows, planSheetFor, planSignals, stockOf, walletAlerts, walletsOf, type PlanSheet } from '@/lib/kamHome';
+import { anomaliesOf, parseCsv, planFor, planRows, planSheetFor, planSignals, stockOf, walletAlerts, walletsOf, mergeWallets, sheetDay, sheetWallets, walletSheetRows, type PlanSheet } from '@/lib/kamHome';
 
 const H = ['date', 'portal', 'sku', 'revenue', 'units', 'orders', 'ad_spend', 'ad_sales', 'net_profit'];
 const K = ['date', 'portal', 'sku', 'product', 'units', 'revenue', 'orders', 'ad_spend', 'ad_sales', 'stock_units'];
@@ -74,5 +74,30 @@ describe('my brands', () => {
     expect(walletsOf(b, [{ ...row, balance: 5000, lowAt: 4800 }], d(11))[0].state).toBe('low');
     expect(walletsOf(b, [{ ...row, balance: null, noWallet: true }], d(11))[0].state).toBe('no_wallet');
     expect(walletAlerts(walletsOf(b, [row], d(11)))).toEqual([]);
+  });
+});
+
+describe('ads wallet sheets', () => {
+  const csv = 'Date (IST),Time,Platform,Account/Market,Wallet balance,Currency,Notes\n08-Dec-2026,09:00,Amazon,Amazon.in,"12,500.50",INR,\n2026-12-09,09:00,Amazon,Amazon.in,9000,INR,top up due\n,,,,,\n09/12/2026,10:00,Noon,UAE,400,AED,\n09/12/2026,10:00,Noon,KSA,700,SAR,';
+  const rows = walletSheetRows(csv);
+  it('reads the rows and the three ways a day is typed', () => {
+    expect(rows.length).toBe(4); expect(rows[0]).toMatchObject({ day: '2026-12-08', balance: 12500.5, currency: 'INR' }); expect(rows[2].day).toBe('2026-12-09');
+    expect(sheetDay('32/13/2026')).toBeNull(); expect(walletSheetRows('Date (IST),Time,Platform,Account/Market,Wallet balance,Currency,Notes')).toEqual([]);
+  });
+  const brands = [{ slug: 'fulva', platforms: ['Amazon.in', 'Amazon Vendor (1P)', 'Flipkart'] }, { slug: 'boat-uae', platforms: ['Noon UAE'] }, { slug: 'boat-ksa', platforms: ['Noon KSA'] }];
+  const starts = (slug: string, name: string) => slug.replace(/-/g, '').startsWith(name);
+  it('keeps the newest balance per platform and names the platform as the sales files do', () => {
+    const w = sheetWallets([{ brand: 'Fulva', rows: rows.slice(0, 2) }], brands, starts);
+    expect(w).toEqual([{ brand: 'fulva', platform: 'Amazon.in', balance: 9000, lowAt: null, noWallet: false, updatedDay: '2026-12-09', updatedByName: 'Ads wallet sheet' }]);
+  });
+  it('splits one company sheet across its brand files by market', () => {
+    const w = sheetWallets([{ brand: 'boAt', rows: rows.slice(2) }], brands, starts);
+    expect(w.map((r) => [r.brand, r.platform, r.balance])).toEqual([['boat-uae', 'Noon UAE', 400], ['boat-ksa', 'Noon KSA', 700]]);
+  });
+  it('lets the newer of typed and sheet win and keeps the typed minimum', () => {
+    const typed = [{ brand: 'fulva', platform: 'Amazon.in', balance: 5000, lowAt: 2000, noWallet: false, updatedDay: '2026-12-08', updatedByName: 'KAM' }, { brand: 'fulva', platform: 'Flipkart', balance: 100, lowAt: null, noWallet: false, updatedDay: '2026-12-10', updatedByName: 'KAM' }];
+    const sheet = [{ brand: 'fulva', platform: 'Amazon.in', balance: 9000, lowAt: null, noWallet: false, updatedDay: '2026-12-09', updatedByName: 'Ads wallet sheet' }, { brand: 'fulva', platform: 'Flipkart', balance: 50, lowAt: null, noWallet: false, updatedDay: '2026-12-09', updatedByName: 'Ads wallet sheet' }];
+    const m = mergeWallets(typed, sheet);
+    expect(m.find((r) => r.platform === 'Amazon.in')).toMatchObject({ balance: 9000, lowAt: 2000 }); expect(m.find((r) => r.platform === 'Flipkart')?.balance).toBe(100);
   });
 });

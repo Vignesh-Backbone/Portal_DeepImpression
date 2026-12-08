@@ -12,7 +12,7 @@
 import { createSign } from 'crypto';
 import { DriveError, parseServiceAccount } from '@/lib/google/drive';
 import { WEEK, buildAll, daysBetween, earliestNeeded, shiftDay, tabRows, type CommandCentreData, type DeltaRow, type Period } from '@/lib/commandCentre';
-import { planRows, type PlanSheet } from '@/lib/kamHome';
+import { planRows, walletSheetRows, type PlanSheet, type WalletSheet } from '@/lib/kamHome';
 import { BOAT_DATA_FILE, BOAT_PAGE_FILE, boatDeltas, type BoatPayload } from '@/lib/commandCentreBoat';
 import { istDayKey } from '@/lib/recurringSchedule';
 
@@ -172,6 +172,22 @@ export async function loadPlans(month: string, fresh = false): Promise<PlanSheet
     try { return { ...f, rows: planRows(await (await get(`${API}/files/${f.id}/export?mimeType=text/csv`)).text()) }; } catch { return null; }
   })).filter((s): s is PlanSheet => !!s);
   planCache = { at: Date.now(), month, sheets };
+  return sheets;
+}
+
+const WALLET_NAME = /^(.+?)\s*[–—-]\s*Ads Wallet Balance$/i;
+let walletCache: { at: number; sheets: WalletSheet[] } | null = null;
+
+/** Every brand's "<Brand> – Ads Wallet Balance" sheet from the brand folders. A sheet that cannot be read is left out. */
+export async function loadWalletSheets(fresh = false): Promise<WalletSheet[]> {
+  if (!fresh && walletCache && Date.now() - walletCache.at < CACHE_MS) return walletCache.sheets;
+  const q = `name contains 'Ads Wallet Balance' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false`;
+  const r = (await (await get(`${API}/files?q=${encodeURIComponent(q)}&orderBy=modifiedTime desc&pageSize=1000&fields=files(id,name)&supportsAllDrives=true&includeItemsFromAllDrives=true`)).json()) as { files?: { id: string; name: string }[] };
+  const files = (r.files ?? []).map((f) => ({ id: f.id, brand: WALLET_NAME.exec(f.name.trim())?.[1] ?? '' })).filter((f) => f.brand);
+  const sheets = (await inBatches(files, 8, async (f): Promise<WalletSheet | null> => {
+    try { return { brand: f.brand, rows: walletSheetRows(await (await get(`${API}/files/${f.id}/export?mimeType=text/csv`)).text()) }; } catch { return null; }
+  })).filter((s): s is WalletSheet => !!s);
+  walletCache = { at: Date.now(), sheets };
   return sheets;
 }
 
