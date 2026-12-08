@@ -2,15 +2,16 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarDays, CalendarRange } from 'lucide-react';
+import { CalendarDays, CalendarRange, Video } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const TABS = [
   { href: '/attendance/team',          label: 'Daily',    icon: CalendarDays  },
   { href: '/attendance/team/timeline', label: 'Timeline', icon: CalendarRange },
+  { href: '/attendance/team/meetings', label: 'Meetings', icon: Video },
 ] as const;
 
-/** Switches the admin between the one-day view and the full-month timeline. */
+/** Switches the admin between the one-day view, the full-month timeline and the team's meetings. */
 export function TeamTimeTabs() {
   const pathname = usePathname();
   return (

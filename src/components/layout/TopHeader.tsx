@@ -25,6 +25,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/attendance/leaves': 'Time Off',
   '/attendance/team':   'Team Time',
   '/attendance/team/timeline': 'Team Timeline',
+  '/attendance/team/meetings': 'Team Meetings',
   '/holidays':          'Holidays',
   '/meta-ads':          'Meta Ads',
   '/clients':           'Client Directory',

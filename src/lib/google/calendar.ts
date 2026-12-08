@@ -85,19 +85,21 @@ async function accessToken(userId: string): Promise<string> {
 export interface Meeting {
   id: string; title: string; start: string; end: string;
   meetLink: string | null; location: string | null; organizer: string | null; attendees: number;
+  /** Marked Private (or Confidential) in Google Calendar by its owner. */
+  private: boolean;
 }
 
 interface GEvent {
-  id: string; status?: string; summary?: string; hangoutLink?: string; location?: string; htmlLink?: string;
+  id: string; status?: string; visibility?: string; summary?: string; hangoutLink?: string; location?: string; htmlLink?: string;
   start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string };
   organizer?: { displayName?: string; email?: string }; attendees?: { self?: boolean; responseStatus?: string }[];
   conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] };
 }
 
 /** Timed meetings from `from` to `to` on the primary calendar (all-day events and declined ones are skipped). */
-export async function listMeetings(userId: string, from: Date, to: Date): Promise<Meeting[]> {
+export async function listMeetings(userId: string, from: Date, to: Date, max = 25): Promise<Meeting[]> {
   const token = await accessToken(userId);
-  const q = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '25' });
+  const q = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: String(max) });
   const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${q}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
   if (!res.ok) {
     if (res.status === 401) tokens.delete(userId);
@@ -116,5 +118,6 @@ export async function listMeetings(userId: string, from: Date, to: Date): Promis
       location: e.location ?? null,
       organizer: e.organizer?.displayName ?? e.organizer?.email ?? null,
       attendees: e.attendees?.length ?? 0,
+      private: e.visibility === 'private' || e.visibility === 'confidential',
     }));
 }

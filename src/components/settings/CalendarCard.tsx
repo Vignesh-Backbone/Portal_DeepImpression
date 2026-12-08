@@ -41,6 +41,10 @@ export function CalendarCard() {
           “Last call” at 2 minutes, and a <b>Board now</b> button that opens the Meet link. Today&apos;s meetings also show on Home as a departures board.
           The portal can only <b>read</b> your events — it can never change or delete anything.
         </p>
+        <p className="mt-2 max-w-xl text-xs text-gray-500 dark:text-violet-300/55">
+          Once connected, admins can see the <b>time and title</b> of your meetings on the Team Time page, so everyone knows who is in which meeting.
+          An event you mark <b>Private</b> in Google Calendar shows only as “Busy”.
+        </p>
       </div>
 
       {notice && (
