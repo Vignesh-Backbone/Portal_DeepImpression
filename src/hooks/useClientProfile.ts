@@ -4,6 +4,7 @@ import { errBody } from '@/lib/errBody';
 import type { BrandKit, Health, NoteKind, ProgressLine, TimelineEvent } from '@/lib/clientRules';
 import type { ClientFile } from '@/lib/clientDrive';
 import type { ClientBrand } from '@/lib/clientAccounts';
+import type { Team, WorkEntry } from '@/lib/clientWork';
 
 async function call<T>(url: string, method = 'GET', body?: unknown): Promise<T> {
   const res = await fetch(url, { method, headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined });
@@ -162,3 +163,29 @@ export function useShareClientsWithTeam() {
 
 export interface ClientMoney { party: string; financialYear: string; receivedThisYear: number; paymentsThisYear: number; receivedAllTime: number; lastPaymentOn: string | null }
 export const useClientMoney = (clientId: string, enabled: boolean) => useQuery({ queryKey: ['clients', clientId, 'money'], enabled, queryFn: () => call<ClientMoney>(`/api/clients/${clientId}/money`), staleTime: 120_000 });
+
+// ── Work done for the client ──────────────────────────────────────────────────
+
+export interface WorkRow extends WorkEntry { taskId: string | null; status: 'PENDING' | 'APPROVED' | 'REJECTED'; reviewNote: string | null; reviewedByName: string | null; createdById: string; doneById: string }
+export interface UnloggedTask { id: string; humanId: string; title: string; date: string; minutes: number | null; doneById: string | null; doneByName: string | null; team: Team }
+export interface WorkLog { entries: WorkRow[]; unlogged: UnloggedTask[]; canApprove: boolean; me: { id: string; team: Team } }
+
+export const useWorkLog = (clientId: string) => useQuery({ queryKey: ['clients', clientId, 'work-log'], queryFn: () => call<WorkLog>(`/api/clients/${clientId}/work-log`), staleTime: 30_000 });
+
+export function useSaveWork(clientId: string, entryId?: string) {
+  const refresh = useRefresh(clientId);
+  return useMutation({
+    mutationFn: (v: Record<string, unknown>) => call<unknown>(entryId ? `/api/clients/${clientId}/work-log/${entryId}` : `/api/clients/${clientId}/work-log`, entryId ? 'PATCH' : 'POST', v),
+    onSuccess: () => { refresh('work-log'); toast.success('Saved.'); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export function useReviewWork(clientId: string) {
+  const refresh = useRefresh(clientId);
+  return useMutation({
+    mutationFn: (v: { entryId: string; action: 'approve' | 'reject' | 'remove'; note?: string }) => call<unknown>(`/api/clients/${clientId}/work-log/${v.entryId}`, 'PATCH', { action: v.action, note: v.note }),
+    onSuccess: () => refresh('work-log'),
+    onError: (e: Error) => toast.error(e.message),
+  });
+}

@@ -18,6 +18,7 @@ import { ClientTimeline } from '@/components/clients/ClientTimeline';
 import { ClientHealthBar } from '@/components/clients/ClientHealthBar';
 import { ClientContacts } from '@/components/clients/ClientContacts';
 import { ClientBrandKit } from '@/components/clients/ClientBrandKit';
+import { ClientWork } from '@/components/clients/ClientWork';
 import { ClientDeliverables } from '@/components/clients/ClientDeliverables';
 import { ClientFiles } from '@/components/clients/ClientFiles';
 import { ClientMoney } from '@/components/clients/ClientMoney';
@@ -32,10 +33,10 @@ const HEALTH_CONFIG: Record<string, { label: string; className: string }> = {
   blocked:  { label: 'Blocked',  className: 'bg-status-absent/10 text-status-absent border-status-absent/20' },
 };
 
-type Tab = 'overview' | 'timeline' | 'brand' | 'work' | 'approvals' | 'files';
+type Tab = 'overview' | 'timeline' | 'brand' | 'work' | 'value' | 'approvals' | 'files';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'overview', label: 'Overview' }, { id: 'timeline', label: 'Timeline' }, { id: 'brand', label: 'Brand kit' },
-  { id: 'work', label: 'Monthly work' }, { id: 'approvals', label: 'Approvals' }, { id: 'files', label: 'Files' },
+  { id: 'work', label: 'Monthly work' }, { id: 'value', label: 'Work for the brand' }, { id: 'approvals', label: 'Approvals' }, { id: 'files', label: 'Files' },
 ];
 
 // ── Delete confirm ────────────────────────────────────────────────────────────
@@ -186,6 +187,7 @@ export default function ClientDetailPage(props: { params: Promise<{ clientId: st
       {tab === 'timeline' && <ClientTimeline clientId={client.id} />}
       {tab === 'brand' && <ClientBrandKit client={client} canManage={canManage} />}
       {tab === 'work' && <ClientDeliverables clientId={client.id} canManage={canManage} />}
+      {tab === 'value' && <ClientWork clientId={client.id} />}
       {tab === 'approvals' && <ClientApprovals clientId={client.id} clientName={client.name} canManage={canManage} />}
       {tab === 'files' && <ClientFiles client={client} canManage={canManage} isAdmin={isAdmin} />}
 

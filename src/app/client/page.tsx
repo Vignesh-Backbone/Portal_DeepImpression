@@ -72,6 +72,18 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
           </div>
         )}
 
+        <h2 className="mt-8 text-xs font-medium uppercase tracking-wider text-gray-400">Also for you</h2>
+        <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Link href={`/client/data${q}`} className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition hover:border-[#2B246D]/40 hover:shadow">
+            <p className="text-base font-semibold text-gray-900">Sales and ads this month</p>
+            <p className="mt-1 text-sm text-gray-600">Sales, units, ad spend and ad cost, by marketplace, against last month.</p>
+          </Link>
+          <Link href={`/client/work${q}`} className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition hover:border-[#2B246D]/40 hover:shadow">
+            <p className="text-base font-semibold text-gray-900">What Backbone did for you</p>
+            <p className="mt-1 text-sm text-gray-600">Every piece of work we finished, who did it, and what it was worth.</p>
+          </Link>
+        </div>
+
         <p className="mt-10 text-xs text-gray-400">Questions about these numbers? Reply to your Backbone account manager, or write to info@backboneindia.com.</p>
       </main>
     </>

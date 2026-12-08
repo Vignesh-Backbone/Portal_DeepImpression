@@ -357,6 +357,37 @@ model AdWallet {
 }
 
 // More people at the client besides the main contact kept on the client itself.
+// One piece of work Backbone did for a client, in words the client can read, with what it was worth.
+// The client sees an entry only after the account lead (or an admin) approved it. Nothing is deleted: a removed entry keeps status REMOVED.
+model ClientWork {
+  id             String    @id @default(cuid()) @map("_id")
+  clientId       String
+  taskId         String?   // the Desk task it came from, when there is one
+  date           String    // yyyy-MM-dd the work was done
+  title          String    // what we did
+  team           String    // ACCOUNT | OPERATIONS | CREATIVE | WAREHOUSE
+  job            String    // the kind of job, from the list in clientWork.ts
+  count          Int       @default(1) // how many (listings, cases, images ...)
+  minutes        Int?      // time spent
+  kind           String    // MONEY_SAVED | EXTRA_SALES | ADS_IMPROVED | KEPT_RUNNING
+  amount         Float?    // value to the client, when it can be measured
+  currency       String    @default("INR")
+  how            String?   // how the amount was worked out
+  proofUrl       String?
+  doneById       String
+  doneByName     String
+  status         String    @default("PENDING") // PENDING | APPROVED | REJECTED | REMOVED
+  reviewedById   String?
+  reviewedByName String?
+  reviewedAt     DateTime?
+  reviewNote     String?
+  createdById    String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([clientId, date])
+}
+
 model ClientContact {
   id        String   @id @default(cuid()) @map("_id")
   clientId  String
