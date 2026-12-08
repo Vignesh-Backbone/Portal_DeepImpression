@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Search, LayoutGrid, List, Users, UserPlus } from 'lucide-react';
+import Link from 'next/link';
+import { Calculator, Search, LayoutGrid, List, Users, UserPlus } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { EmployeeCard } from '@/components/hr/EmployeeCard';
 import { EmployeeTable } from '@/components/hr/EmployeeTable';
@@ -58,6 +59,13 @@ export default function HRPage() {
         }
       />
 
+      {isAdmin && (
+        <div className="mb-4">
+          <Link href="/hr/salary-calculator" className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-violet-100">
+            <Calculator className="h-4 w-4" /> Salary calculator (CTC split)
+          </Link>
+        </div>
+      )}
       {isAdmin && <DetailsProgress />}
 
       {/* Toolbar */}
