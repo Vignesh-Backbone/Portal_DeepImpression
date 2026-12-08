@@ -321,6 +321,24 @@ model Client {
   slackChannelUrl  String?
 }
 
+// A person at the client who can sign in to the client side of the portal (/client). Kept apart from User on purpose:
+// every staff page and API looks the signed-in person up in User, so a client login can never reach them.
+model ClientUser {
+  id           String    @id @default(cuid()) @map("_id")
+  email        String    @unique
+  name         String
+  passwordHash String?   // empty until the person sets it through the emailed link
+  clientId     String
+  isActive     Boolean   @default(true)
+  invitedAt    DateTime?
+  lastLoginAt  DateTime?
+  createdById  String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([clientId])
+}
+
 // More people at the client besides the main contact kept on the client itself.
 model ClientContact {
   id        String   @id @default(cuid()) @map("_id")

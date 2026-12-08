@@ -1,0 +1,31 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { prisma } from '@/lib/prisma';
+import { requireAuth } from '@/lib/requireAuth';
+import { createAuditLog } from '@/lib/audit';
+import { sendClientInvite } from '@/lib/clientPortal/invite';
+
+const body = z.object({ isActive: z.boolean().optional(), sendInvite: z.literal(true).optional() });
+
+/** Switch a client login off or on, or email its "choose your password" link again. Admins only. */
+export async function PATCH(req: NextRequest, props: { params: Promise<{ id: string; userId: string }> }) {
+  const { id, userId } = await props.params;
+  const { user, error } = await requireAuth();
+  if (error) return error;
+  if (user.role !== 'ADMIN') return NextResponse.json({ error: 'Only an admin can manage client logins.' }, { status: 403 });
+  const parsed = body.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: 'Nothing to change.' }, { status: 400 });
+  const row = await prisma.clientUser.findFirst({ where: { id: userId, clientId: id }, select: { id: true, email: true, isActive: true } });
+  if (!row) return NextResponse.json({ error: 'Client login not found' }, { status: 404 });
+
+  if (typeof parsed.data.isActive === 'boolean') {
+    await prisma.clientUser.update({ where: { id: row.id }, data: { isActive: parsed.data.isActive } });
+    await createAuditLog(user.id, parsed.data.isActive ? 'CLIENT_LOGIN_ENABLED' : 'CLIENT_LOGIN_DISABLED', id, 'Client', { email: { before: null, after: row.email } });
+  }
+  if (parsed.data.sendInvite) {
+    if (parsed.data.isActive === false || (!row.isActive && parsed.data.isActive !== true)) return NextResponse.json({ error: 'Switch this login on before sending an invite.' }, { status: 400 });
+    try { await sendClientInvite(row.id, req); } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 502 }); }
+    await createAuditLog(user.id, 'CLIENT_LOGIN_INVITED', id, 'Client', { email: { before: null, after: row.email } });
+  }
+  return NextResponse.json({ data: { ok: true } });
+}

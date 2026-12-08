@@ -1,0 +1,44 @@
+/**
+ * Who is looking at the client side of the portal (/client).
+ *
+ *   A client login: sees its own client, nothing else. It is not a staff account (see ClientUser in the schema).
+ *   An admin: may open any client's page with ?as=<client id>, to check what that client sees before inviting them.
+ *
+ * Everyone else is refused.
+ */
+import { auth } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
+import { requireAuth } from '@/lib/requireAuth';
+import { clientNames } from '@/lib/commandCentreScope';
+
+export interface ClientViewer {
+  /** The person: a client login, or the admin previewing. */
+  name: string;
+  email: string;
+  preview: boolean;
+  client: { id: string; name: string; logoUrl: string | null; names: string[] };
+}
+
+export type ClientView = { viewer: ClientViewer; error: null } | { viewer: null; error: 'signed-out' | 'forbidden' | 'no-client' };
+
+export async function clientViewer(asClientId?: string | null): Promise<ClientView> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const session = (await auth()) as any;
+  const c = session?.client as { id?: string; clientId?: string; name?: string; email?: string } | undefined;
+  let clientId: string | null = null, name = '', email = '', preview = false;
+  if (c?.id && c.clientId) {
+    // the session callback has already checked the login is still active
+    clientId = c.clientId; name = c.name ?? ''; email = c.email ?? '';
+  } else {
+    const a = await requireAuth();
+    if (a.error) return { viewer: null, error: 'signed-out' };
+    if (a.user.role !== 'ADMIN' || a.user.viewingAs) return { viewer: null, error: 'forbidden' };
+    if (!asClientId) return { viewer: null, error: 'no-client' };
+    clientId = asClientId; name = a.user.name; preview = true;
+  }
+  const client = await prisma.client.findUnique({ where: { id: clientId }, select: { id: true, name: true, logoUrl: true, brands: true, status: true } });
+  if (!client || (!preview && client.status !== 'ACTIVE')) return { viewer: null, error: 'no-client' };
+  return { viewer: { name, email, preview, client: { id: client.id, name: client.name, logoUrl: client.logoUrl, names: clientNames(client) } }, error: null };
+}
+
+export { dashboardsFor } from '@/lib/clientPortal/dashboards';

@@ -13,6 +13,7 @@ import { ClientLogoUpload } from '@/components/clients/ClientLogoUpload';
 import { EditClientModal } from '@/components/clients/EditClientModal';
 import { ClientAdPerformance } from '@/components/clients/ClientAdPerformance';
 import { ClientLogins } from '@/components/clients/ClientLogins';
+import { ClientPortalUsers } from '@/components/clients/ClientPortalUsers';
 import { ClientTimeline } from '@/components/clients/ClientTimeline';
 import { ClientHealthBar } from '@/components/clients/ClientHealthBar';
 import { ClientContacts } from '@/components/clients/ClientContacts';
@@ -224,6 +225,8 @@ export default function ClientDetailPage(props: { params: Promise<{ clientId: st
       )}
 
       {/* Logins for this brand (everyone: names only; secrets need approval) */}
+      {isAdmin && <ClientPortalUsers clientId={client.id} clientName={client.name} />}
+
       <ClientLogins clientId={client.id} clientName={client.name} />
 
       {/* Meta ad performance (admins only) */}

@@ -54,7 +54,7 @@ export const { auth } = NextAuth({
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     async jwt({ token, user }: { token: any; user: any }) {
-      if (user) {
+      if (user && user.kind !== 'client') {
         token.id                 = user.id;
         token.role               = user.role        as Role;
         token.department         = user.department  as string | null;
@@ -68,6 +68,8 @@ export const { auth } = NextAuth({
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     async session({ session, token }: { session: any; token: any }) {
+      // A client login is never `session.user` (see src/lib/auth.ts): staff pages and APIs see nobody signed in.
+      if (token.kind === 'client') return { expires: session.expires, client: { id: token.id, clientId: token.clientId, name: token.name ?? '', email: token.email ?? '' } };
       if (session.user) {
         session.user.id                 = token.id;
         session.user.role               = token.role        as Role;

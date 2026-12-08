@@ -98,8 +98,8 @@ async function boatRows(days: number): Promise<DeltaRow[]> {
 }
 
 /** Full dashboards that an engine saves on Google Drive as one finished page each. The portal serves them as they are. */
-export const DASHBOARDS: Record<string, { file: string; label: string; brand: string; needs?: string }> = {
-  boat: { file: BOAT_PAGE_FILE, label: 'boAt · Noon + Amazon', brand: 'boat', needs: 'let DATA = {' },   // `needs` tells a real page from the placeholder
+export const DASHBOARDS: Record<string, { file: string; label: string; brand: string; needs?: string; clientLabel?: string; about?: string }> = {
+  boat: { file: BOAT_PAGE_FILE, label: 'boAt · Noon + Amazon', brand: 'boat', needs: 'let DATA = {', clientLabel: 'Noon UAE, Noon KSA and Amazon UAE', about: 'Sales, advertising, stock, returns and action items. Updated every morning, Monday to Saturday.' },   // `needs` tells a real page from the placeholder
   'dh-ads': { file: 'DH_Manjilas_Dashboard.html', label: 'Double Horse · Ads & Sales', brand: 'double-horse' },
   'dh-noon': { file: 'DH_Noon_Dashboard.html', label: 'Double Horse · Noon', brand: 'double-horse' },
   'dh-qc': { file: 'DH_QC_Intelligence_Dashboard.html', label: 'Double Horse · QC Intelligence', brand: 'double-horse' },

@@ -42,8 +42,22 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         // Unknown email, deactivated account, no password and wrong password all look exactly the same
         // from outside (same answer, same time), so nobody can use the form to find out who has an account.
+        // Not a staff account: it may be a client login. Those live in their own table and sign in to /client only.
+        if (!user) {
+          const cu = await prisma.clientUser.findUnique({ where: { email: email.toLowerCase() } });
+          const cuOk = await bcryptjs.compare(password, cu?.passwordHash ?? DUMMY_HASH);
+          if (!cu || !cu.isActive || !cu.passwordHash || !cuOk) {
+            await recordFailure(email, ip);
+            return null;
+          }
+          await recordSuccess(email);
+          await prisma.clientUser.update({ where: { id: cu.id }, data: { lastLoginAt: new Date() } }).catch(() => {});
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          return { id: cu.id, email: cu.email, name: cu.name, kind: 'client', clientId: cu.clientId } as any;
+        }
+
         const ok = await bcryptjs.compare(password, hash ?? DUMMY_HASH);
-        if (!user || !user.isActive || !hash || !ok) {
+        if (!user.isActive || !hash || !ok) {
           await recordFailure(email, ip);
           return null;
         }
@@ -85,6 +99,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     // ── JWT — attach custom fields to token ───────────────────────────────
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     async jwt({ token, user, trigger, session }: { token: any; user: any; trigger?: string; session?: any }) {
+      if (user?.kind === 'client') {
+        // A client login carries nothing a staff page reads: no role, no department.
+        return { sub: token.sub, name: user.name, email: user.email, id: user.id, kind: 'client', clientId: user.clientId, iat: token.iat, exp: token.exp, jti: token.jti };
+      }
       if (user) {
         token.id                 = user.id;
         token.role               = user.role        as Role;
@@ -104,6 +122,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     // ── Session — expose custom fields to client ──────────────────────────
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     async session({ session, token }: { session: any; token: any }) {
+      if (token.kind === 'client') {
+        // A client login never becomes `session.user`: everything built for staff checks `session.user.id`, finds
+        // nothing and treats the visitor as signed out. Only the /client pages and /api/client read `session.client`.
+        let ok = false;
+        try {
+          const cu = await prisma.clientUser.findUnique({ where: { id: token.id as string }, select: { isActive: true, clientId: true } });
+          ok = !!cu?.isActive && cu.clientId === token.clientId;
+        } catch (e) {
+          console.error('session: could not read the client login', e);
+        }
+        return ok ? { expires: session.expires, client: { id: token.id, clientId: token.clientId, name: token.name ?? '', email: token.email ?? '' } } : { expires: session.expires };
+      }
       if (session.user) {
         // The cookie can be days old. Look the person up so a removed, deactivated or demoted account
         // stops working at once, for every page, action and API route that calls auth().

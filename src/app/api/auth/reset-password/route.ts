@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
   const done = await completeReset(parsed.data.token, parsed.data.password);
   if (!done.ok) return NextResponse.json({ error: 'This link has expired or was already used. Ask for a new one.' }, { status: 400 });
 
-  await createAuditLog(done.userId, 'PASSWORD_RESET_BY_LINK', done.userId, 'Employee');
+  if (!done.client) await createAuditLog(done.userId, 'PASSWORD_RESET_BY_LINK', done.userId, 'Employee');
   const base = (process.env.NEXTAUTH_URL ?? new URL(req.url).origin).replace(/\/$/, '');
   after(async () => {
     await sendEmail({ from: FROM_HEADER, to: done.email, subject: passwordChangedEmailSubject(), html: passwordChangedEmailHtml({ name: done.name, loginUrl: `${base}/login` }) })

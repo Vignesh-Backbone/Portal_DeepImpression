@@ -26,6 +26,19 @@ export default auth((req: NextRequest & { auth: unknown }) => {
     // the app shell (install + alerts) and the client approval pages are public on purpose
     || pathname === '/sw.js' || pathname === '/offline.html' || pathname === '/manifest.webmanifest' || pathname.startsWith('/icons/')
     || pathname.startsWith('/approve/');
+  // A client login may open the client side and nothing else. (Staff APIs would refuse it anyway: they look the
+  // person up in the staff table. This just sends the browser to the right place.)
+  const isClient = !!(req.auth as { client?: { id?: string } } | null)?.client?.id;
+  if (isClient) {
+    const own = pathname === '/client' || pathname.startsWith('/client/') || pathname.startsWith('/api/client/') || pathname.startsWith('/api/auth/');
+    const open = publicPage && pathname !== '/login';
+    if (!own && !open) {
+      return pathname.startsWith('/api/')
+        ? NextResponse.json({ error: 'This is not part of the client portal.' }, { status: 403 })
+        : NextResponse.redirect(new URL('/client', req.url));
+    }
+    return;
+  }
   const signedIn = !!(req.auth as { user?: { id?: string } } | null)?.user?.id;
   if (!pathname.startsWith('/api/') && !publicPage && !signedIn) {
     const to = new URL('/login', req.url);

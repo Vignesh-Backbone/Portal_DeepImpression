@@ -28,8 +28,12 @@ export const INVITED = 'INVITE';
  */
 export async function requestReset(rawEmail: string, ip: string | null, now = new Date()): Promise<ResetRequest | null> {
   const email = rawEmail.trim().toLowerCase();
-  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, name: true, email: true, isActive: true, passwordHash: true, hashedPassword: true, passwordSetBy: true } });
-  if (!user || !user.isActive || !((user.passwordHash ?? user.hashedPassword) || user.passwordSetBy === INVITED)) return null;
+  const staff = await prisma.user.findUnique({ where: { email }, select: { id: true, name: true, email: true, isActive: true, passwordHash: true, hashedPassword: true, passwordSetBy: true } });
+  // A client login (its own table) can ask for a link too: an active one always may, since it only ever exists by invitation.
+  const client = staff ? null : await prisma.clientUser.findUnique({ where: { email }, select: { id: true, name: true, email: true, isActive: true } });
+  if (staff && (!staff.isActive || !((staff.passwordHash ?? staff.hashedPassword) || staff.passwordSetBy === INVITED))) return null;
+  if (!staff && !client?.isActive) return null;
+  const user = (staff ?? client)!;
 
   const since = new Date(now.getTime() - 3600_000);
   const [byUser, byIp] = await Promise.all([
@@ -60,7 +64,7 @@ export async function checkToken(token: string, now = new Date()): Promise<Reset
  * Sets the new password and uses the link up. The link is claimed first (only one request can claim it), so two
  * clicks at once cannot both succeed. Also clears any sign-in lockout and cancels the person's other links.
  */
-export async function completeReset(token: string, newPassword: string, now = new Date()): Promise<{ ok: true; userId: string; name: string; email: string } | { ok: false }> {
+export async function completeReset(token: string, newPassword: string, now = new Date()): Promise<{ ok: true; userId: string; name: string; email: string; client?: boolean } | { ok: false }> {
   const check = await checkToken(token, now);
   if (!check.ok) return { ok: false };
 
@@ -71,6 +75,14 @@ export async function completeReset(token: string, newPassword: string, now = ne
   if (claimed.count !== 1) return { ok: false };
 
   const hash = await hashPassword(newPassword);
+  const clientLogin = await prisma.clientUser.findUnique({ where: { id: check.userId }, select: { id: true, isActive: true } });
+  if (clientLogin) {
+    if (!clientLogin.isActive) return { ok: false };
+    const cu = await prisma.clientUser.update({ where: { id: clientLogin.id }, data: { passwordHash: hash }, select: { id: true, name: true, email: true } });
+    await prisma.passwordResetToken.updateMany({ where: { userId: cu.id, usedAt: { isSet: false } }, data: { usedAt: now } });
+    await recordSuccess(cu.email);
+    return { ok: true, userId: cu.id, name: cu.name, email: cu.email, client: true };
+  }
   const user = await prisma.user.update({
     where: { id: check.userId },
     data: { passwordHash: hash, hashedPassword: hash, mustChangePasswordOnLogin: false, passwordChangedAt: now, passwordSetBy: 'SELF', tempPassword: null },
@@ -79,4 +91,15 @@ export async function completeReset(token: string, newPassword: string, now = ne
   await prisma.passwordResetToken.updateMany({ where: { userId: user.id, usedAt: { isSet: false } }, data: { usedAt: now } });
   await recordSuccess(user.email);
   return { ok: true, userId: user.id, name: user.name, email: user.email };
+}
+
+/** How long the first "set your password" link sent to a new client login stays good. */
+export const CLIENT_INVITE_TTL_MS = 72 * 3600_000;
+
+/** A one-time link for a client login to choose its first password. Any earlier unused link stops working. */
+export async function clientInviteToken(clientUserId: string, now = new Date()): Promise<string> {
+  await prisma.passwordResetToken.updateMany({ where: { userId: clientUserId, usedAt: { isSet: false } }, data: { usedAt: now } });
+  const token = newToken();
+  await prisma.passwordResetToken.create({ data: { id: hashToken(token), userId: clientUserId, ip: null, expiresAt: new Date(now.getTime() + CLIENT_INVITE_TTL_MS) } });
+  return token;
 }
