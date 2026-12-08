@@ -1,7 +1,7 @@
 /**
  * Who sees which brands in the Command Centre.
  *
- *   Leadership (admins) and the Operations team: every brand.
+ *   Leadership (admins), the Operations team and the people named in SEES_ALL_PEOPLE: every brand.
  *   Everyone else (the KAMs): only the brands of the clients they are the account lead of.
  *
  * A Command Centre brand is the name of its files on Drive ("bsy-noni", "tpv-philips", "boat-uae"). It belongs to a
@@ -16,9 +16,11 @@ import { clientNames, type Scope } from '@/lib/commandCentreScope';
 export { canSee, type Scope } from '@/lib/commandCentreScope';
 
 const SEES_ALL = /^(operations|ops)$/i;
+/** People who see every brand without being an admin or in Operations. Arun Das (asked for by Vineeth, 8 Dec 2026). */
+const SEES_ALL_PEOPLE = new Set(['cbsdang7pee2e9bgyb6iohs97']);
 
 export async function scopeOf(user: Pick<AuthenticatedUser, 'id' | 'role' | 'department'>): Promise<Scope> {
-  if (user.role === 'ADMIN' || SEES_ALL.test((user.department ?? '').trim())) return { all: true };
+  if (user.role === 'ADMIN' || SEES_ALL_PEOPLE.has(user.id) || SEES_ALL.test((user.department ?? '').trim())) return { all: true };
   const clients = await prisma.client.findMany({ where: { accountLeadId: user.id }, select: { name: true, brands: true } });
   return { all: false, names: [...new Set(clients.flatMap(clientNames))] };
 }
@@ -30,4 +32,14 @@ export async function requireCommandCentre(): Promise<{ user: AuthenticatedUser;
   const scope = await scopeOf(a.user);
   if (!scope.all && !scope.names.length) return { user: null, scope: null, error: NextResponse.json({ error: 'No brands are assigned to you in the Command Centre yet. Ask an admin to make you the account lead of your brands.' }, { status: 403 }) };
   return { user: a.user, scope, error: null };
+}
+
+/**
+ * Does this person land on "My Brands" when they sign in? The KAMs (account lead of at least one client) and the
+ * people named in SEES_ALL_PEOPLE do. Admins and the Operations team keep the general dashboard and open it from the menu.
+ */
+export async function landsOnBrands(user: { id: string; role: string }): Promise<boolean> {
+  if (user.role === 'ADMIN') return false;
+  if (SEES_ALL_PEOPLE.has(user.id)) return true;
+  return (await prisma.client.count({ where: { accountLeadId: user.id } })) > 0;
 }

@@ -2,7 +2,7 @@
 
 import { useSession } from 'next-auth/react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Gauge, Warehouse, type LucideIcon, Activity } from 'lucide-react';
+import { X, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Gauge, Warehouse, Target, type LucideIcon, Activity } from 'lucide-react';
 import {
   LayoutDashboard,
   CalendarDays,
@@ -68,6 +68,7 @@ const NAV_GROUPS: NavGroup[] = [
     { label: 'Team Activity', href: '/attendance/team/activity', icon: Activity, module: 'activity' },
   ] },
   { key: 'ADMIN', label: 'Admin', adminOnly: true, items: [
+    { label: 'My Brands', href: '/my-brands', icon: Target },
     { label: 'Command Centre', href: '/command-centre', icon: Gauge },
     { label: 'Warehouse', href: '/wms', icon: Warehouse },
     { label: 'Meta Ads',  href: '/meta-ads',         icon: BarChart3 },
@@ -202,7 +203,7 @@ export function Sidebar() {
       ? { ...g, items: [...g.items, { label: 'Reports', href: '/reports', icon: FileBarChart2 }] }
       : g))
     .map((g) => (g.key === 'MAIN' && !isAdmin && hasCommandCentre
-      ? { ...g, items: [...g.items, { label: 'Command Centre', href: '/command-centre', icon: Gauge }] }
+      ? { ...g, items: [{ label: 'My Brands', href: '/my-brands', icon: Target }, ...g.items, { label: 'Command Centre', href: '/command-centre', icon: Gauge }] }
       : g))
     .map((g) => (g.key === 'MAIN' && !isAdmin && hasWms
       ? { ...g, items: [...g.items, { label: 'Warehouse', href: '/wms', icon: Warehouse }] }

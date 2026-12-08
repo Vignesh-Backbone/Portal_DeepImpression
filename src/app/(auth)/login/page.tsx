@@ -53,7 +53,7 @@ function LoginForm() {
       // so third-party MCP/OAuth connections return to the right place after login.
       const target = session?.user?.mustChangePassword
         ? '/change-password'
-        : (callbackUrl && callbackUrl !== '/' && callbackUrl.startsWith('/') && !callbackUrl.startsWith('//') ? callbackUrl : '/dashboard');
+        : (callbackUrl && callbackUrl !== '/' && callbackUrl.startsWith('/') && !callbackUrl.startsWith('//') ? callbackUrl : '/');   // '/' sends each person to their own home page
       if (target !== '/change-password') toast.success('Signed in successfully!');
       // A full page load, not router.push + router.refresh: those two raced (the refresh re-rendered /login and
       // cancelled the push), so people had to sign in twice. A fresh load also sends the new session cookie everywhere.

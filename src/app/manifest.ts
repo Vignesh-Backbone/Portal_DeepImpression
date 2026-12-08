@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: 'Backbone',
     description: 'Attendance, leave, tasks and more for the Backbone team.',
     id: '/',
-    start_url: '/dashboard',
+    start_url: '/',
     scope: '/',
     display: 'standalone',
     background_color: '#0b0817',

@@ -16,7 +16,7 @@ export interface PlatformView {
   unitsChange: number | null; revenueChange: number | null; acos: number | null; prevAcos: number | null; days: DayLine[];
 }
 export interface SkuView { platform: string; sku: string; product: string; revenue: number; units: number; adSpend: number; adSales: number; prevUnits: number; stock: number | null }
-export interface Alert { level: 'critical' | 'watch'; kind: 'sales' | 'acos' | 'stale'; brand: string; brandName: string; platform: string; title: string; detail: string }
+export interface Alert { level: 'critical' | 'watch'; kind: 'sales' | 'acos' | 'stale' | 'wallet'; brand: string; brandName: string; platform: string; title: string; detail: string }
 export interface BrandView {
   slug: string; name: string; currency: string; runDate: string; lastDate: string; firstDate: string;
   cur: Totals; prev: Totals; revenueChange: number | null; unitsChange: number | null; acos: number | null; tacos: number | null;
@@ -49,16 +49,26 @@ export function mergeLines(deltas: DeltaRow[]): Line[] {
   const byKey = new Map<string, Line>();
   for (const d of [...deltas].sort((a, b) => a.runDate.localeCompare(b.runDate) || (a.stamp ?? '').localeCompare(b.stamp ?? ''))) {
     const src = d.kind === 'sales' ? tabRows(d.tabs, 'DB_SkuDaily') : d.kind === 'kam' ? tabRows(d.tabs, 'KAM_Upload') : [];
+    // A KAM upload can carry one row for the sales of a product and another for its ad spend on the same day:
+    // inside one file those are added up. Across files the later file still replaces the earlier one.
+    const inFile = new Map<string, Line>();
     for (const r of src) {
       const date = String(r.date ?? '').slice(0, 10), platform = String(r.portal ?? '').trim(), sku = clean(r.sku);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !platform || !sku) continue;
-      byKey.set(`${date}|${platform}|${sku}`, {
+      const line: Line = {
         date, platform, sku, product: clean(r.product) || sku,
         revenue: num(r.revenue), units: num(r.units), orders: num(r.orders), adSpend: num(r.ad_spend), adSales: num(r.ad_sales),
         profit: r.net_profit === '' || r.net_profit == null ? null : num(r.net_profit),
         stock: r.stock_units == null || r.stock_units === '' ? null : num(r.stock_units),
-      });
+      };
+      const k = `${date}|${platform}|${sku}`, had = d.kind === 'kam' ? inFile.get(k) : undefined;
+      if (had) {
+        had.revenue += line.revenue; had.units += line.units; had.orders += line.orders; had.adSpend += line.adSpend; had.adSales += line.adSales;
+        if (line.profit != null) had.profit = (had.profit ?? 0) + line.profit;
+        if (line.stock != null) had.stock = line.stock;
+      } else inFile.set(k, line);
     }
+    for (const [k, line] of inFile) byKey.set(k, line);
   }
   return [...byKey.values()];
 }

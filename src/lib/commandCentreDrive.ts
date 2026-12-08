@@ -11,7 +11,8 @@
  */
 import { createSign } from 'crypto';
 import { DriveError, parseServiceAccount } from '@/lib/google/drive';
-import { WEEK, buildAll, daysBetween, earliestNeeded, shiftDay, type CommandCentreData, type DeltaRow, type Period } from '@/lib/commandCentre';
+import { WEEK, buildAll, daysBetween, earliestNeeded, shiftDay, tabRows, type CommandCentreData, type DeltaRow, type Period } from '@/lib/commandCentre';
+import { planRows, type PlanSheet } from '@/lib/kamHome';
 import { BOAT_DATA_FILE, BOAT_PAGE_FILE, boatDeltas, type BoatPayload } from '@/lib/commandCentreBoat';
 import { istDayKey } from '@/lib/recurringSchedule';
 
@@ -150,4 +151,57 @@ export async function loadCommandCentre(today: string, fresh = false, period: Pe
   const weeks = Math.min(60, Math.max(WEEKS, Math.ceil(daysBetween(earliestNeeded(period, today), today) / 7) + 1));
   const raw = await loadRows(today, weeks, fresh);
   return { ...buildAll(only ? raw.rows.filter((r) => only(r.brand)) : raw.rows, today, period), files: raw.files, unreadable: raw.unreadable };
+}
+
+// ── for "My Brands": the monthly plan sheets and the Amazon stock figures ────────────────────────────────────────────
+
+const PLAN_NAME = /^Plan_(.+)_(\d{4}-\d{2})$/;
+let planCache: { at: number; month: string; sheets: PlanSheet[] } | null = null;
+
+/**
+ * Every brand's plan sheet for one month ("Plan_Fulva_2026-12"), read as the KAM filled it. The sheets sit in the
+ * brand folders on Drive, which the robot account can already read. A sheet that cannot be read is left out.
+ */
+export async function loadPlans(month: string, fresh = false): Promise<PlanSheet[]> {
+  if (!fresh && planCache && planCache.month === month && Date.now() - planCache.at < CACHE_MS) return planCache.sheets;
+  const q = `name contains 'Plan_' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false`;
+  const r = (await (await get(`${API}/files?q=${encodeURIComponent(q)}&orderBy=modifiedTime desc&pageSize=1000&fields=files(id,name,modifiedTime)&supportsAllDrives=true&includeItemsFromAllDrives=true`)).json()) as { files?: { id: string; name: string }[] };
+  const newest = new Map<string, { id: string; name: string; brand: string }>();   // newest first, so the first copy of a name wins
+  for (const f of r.files ?? []) { const m = PLAN_NAME.exec(f.name.trim()); if (m && m[2] === month && !newest.has(m[1].toLowerCase())) newest.set(m[1].toLowerCase(), { id: f.id, name: f.name, brand: m[1] }); }
+  const sheets = (await inBatches([...newest.values()], 8, async (f): Promise<PlanSheet | null> => {
+    try { return { ...f, rows: planRows(await (await get(`${API}/files/${f.id}/export?mimeType=text/csv`)).text()) }; } catch { return null; }
+  })).filter((s): s is PlanSheet => !!s);
+  planCache = { at: Date.now(), month, sheets };
+  return sheets;
+}
+
+const STOCK_NAME = /^(.+)_detail_(\d{4}-\d{2}-\d{2})_asin\.json$/;
+let stockCache: { at: number; byBrand: Map<string, Map<string, number>> } | null = null;
+
+/**
+ * Amazon stock in hand per brand, from the newest "<brand>_detail_<date>_asin.json" of the last few days (tab
+ * ASIN_Daily, column available_stock). Keyed by seller SKU and by ASIN, since the sales files use either.
+ */
+export async function loadAmazonStock(fresh = false): Promise<Map<string, Map<string, number>>> {
+  if (!fresh && stockCache && Date.now() - stockCache.at < CACHE_MS) return stockCache.byBrand;
+  const since = new Date(Date.now() - 6 * 864e5).toISOString();
+  const q = `name contains '_detail_' and mimeType = 'application/json' and trashed = false and modifiedTime > '${since}'`;
+  const r = (await (await get(`${API}/files?q=${encodeURIComponent(q)}&orderBy=modifiedTime desc&pageSize=1000&fields=files(id,name,modifiedTime)&supportsAllDrives=true&includeItemsFromAllDrives=true`)).json()) as { files?: { id: string; name: string }[] };
+  const newest = new Map<string, { id: string; brand: string; runDate: string }>();
+  for (const f of r.files ?? []) { const m = STOCK_NAME.exec(f.name); if (m && (!newest.has(m[1]) || newest.get(m[1])!.runDate < m[2])) newest.set(m[1], { id: f.id, brand: m[1], runDate: m[2] }); }
+  const byBrand = new Map<string, Map<string, number>>();
+  await inBatches([...newest.values()], 8, async (f) => {
+    try {
+      const json = JSON.parse(await download(f.id)) as { tabs?: unknown };
+      const rows = tabRows(json.tabs, 'ASIN_Daily').sort((a, b) => String(a.date).localeCompare(String(b.date))), stock = new Map<string, number>();   // in date order: the latest figure wins
+      for (const row of rows) {
+        const n = row.available_stock == null || row.available_stock === '' ? NaN : Number(row.available_stock);
+        if (!Number.isFinite(n)) continue;
+        for (const key of [row.sku, row.asin]) { const k = String(key ?? '').replace(/^"+|"+$/g, '').trim(); if (k) stock.set(k, n); }
+      }
+      if (stock.size) byBrand.set(f.brand, stock);
+    } catch { /* a file that cannot be read simply gives no stock figures */ }
+  });
+  stockCache = { at: Date.now(), byBrand };
+  return byBrand;
 }

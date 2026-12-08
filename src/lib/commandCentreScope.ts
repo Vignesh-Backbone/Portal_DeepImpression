@@ -10,10 +10,13 @@ export function clientNames(c: { name: string; brands?: unknown }): string[] {
   return [...new Set(all)];
 }
 
+/** Brand files that go by another name than the client's: Arabgraph is the parent company of Exint and Kyont. */
+const ALSO: Record<string, string[]> = { arabgraph: ['exint', 'kyont'] };
+
 /** True when the brand's file name starts with one of the names, or has it as a whole word. */
 export function slugMatches(slug: string, names: string[]): boolean {
   const whole = norm(slug), words = slug.split('-').map(norm);
-  return names.some((n) => whole.startsWith(n) || words.includes(n));
+  return names.some((n) => whole.startsWith(n) || words.includes(n) || (ALSO[whole] ?? []).includes(n));
 }
 
 export const canSee = (scope: Scope, slug: string) => scope.all || slugMatches(slug, scope.names);

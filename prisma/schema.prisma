@@ -339,6 +339,23 @@ model ClientUser {
   @@index([clientId])
 }
 
+// The ads balance of one brand on one platform, typed in by the KAM on "My Brands". One row per brand and platform
+// (kept unique in code). `brand` is the Command Centre name of the brand ("fulva", "boat-uae").
+model AdWallet {
+  id            String   @id @default(cuid()) @map("_id")
+  brand         String
+  platform      String
+  balance       Float?
+  lowAt         Float?   // the KAM's own minimum: under this the balance counts as low
+  noWallet      Boolean  @default(false) // billed to a card or by invoice, nothing to top up
+  updatedById   String
+  updatedByName String
+  updatedAt     DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  @@index([brand])
+}
+
 // More people at the client besides the main contact kept on the client itself.
 model ClientContact {
   id        String   @id @default(cuid()) @map("_id")

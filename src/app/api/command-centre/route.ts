@@ -4,6 +4,8 @@ import { DriveError } from '@/lib/google/drive';
 import { parsePeriod } from '@/lib/commandCentre';
 import { DASHBOARDS, commandCentreAccount, loadCommandCentre } from '@/lib/commandCentreDrive';
 import { istDayKey } from '@/lib/recurringSchedule';
+import { RETIRED_BRANDS, walletAlerts, walletsOf } from '@/lib/kamHome';
+import { walletRows } from '@/lib/kamHomeData';
 
 export const maxDuration = 60;
 
@@ -18,6 +20,10 @@ export async function GET(req: NextRequest) {
   try {
     const q = req.nextUrl.searchParams, period = parsePeriod(q.get('period'), q.get('from'), q.get('to'));
     const data = await loadCommandCentre(istDayKey(), q.get('fresh') === '1', period, scope.all ? undefined : (slug) => canSee(scope, slug));
+    // a low ads balance (typed in on My Brands) joins the alerts, so the daily run makes a task of it for the KAM
+    const rows = await walletRows().catch(() => []);
+    const low = rows.length ? data.brands.filter((b) => !RETIRED_BRANDS.includes(b.slug)).flatMap((b) => walletAlerts(walletsOf(b, rows, istDayKey()))) : [];
+    if (low.length) data.alerts = [...data.alerts, ...low].sort((a, b) => (a.level === b.level ? a.brandName.localeCompare(b.brandName) : a.level === 'critical' ? -1 : 1));
     const dashboards = Object.entries(DASHBOARDS).filter(([, d]) => canSee(scope, d.brand)).map(([key, d]) => ({ key, label: d.label }));
     // only people who see everything are told which Google account reads the files and which files failed
     return NextResponse.json({ data: { ...data, period, today: istDayKey(), allBrands: scope.all, account: scope.all ? commandCentreAccount() : null, unreadable: scope.all ? data.unreadable : [], dashboards } });
