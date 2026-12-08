@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { mayHandOver } from '@/lib/taskHandover';
 import { prisma } from '@/lib/prisma';
 import { updateTaskSchema, updateBugSchema } from '@/lib/validations/task';
 import { requireAuth } from '@/lib/requireAuth';
@@ -141,7 +142,15 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
       const was  = before as unknown as Record<string, unknown>;
       const changed = STRUCTURAL_FIELDS.filter((k) => sent[k] !== undefined && JSON.stringify(sent[k]) !== JSON.stringify(was[k] ?? null));
       if (changed.length > 0) {
-        return NextResponse.json({ error: 'Only the task creator or an admin can change who it is assigned to, its client, project, privacy or approval settings.', code: 'NOT_ALLOWED' }, { status: 403 });
+        // People on the "reassign" list may pass a task that is assigned to them on to someone else.
+        let handover = false;
+        if (existing.assigneeId === user.id && changed.length === 1 && changed[0] === 'assigneeId') {
+          const me = await prisma.user.findUnique({ where: { id: user.id }, select: { moduleAccess: true } });
+          handover = mayHandOver({ moduleAccess: me?.moduleAccess, assigneeId: existing.assigneeId, userId: user.id, changed });
+        }
+        if (!handover) {
+          return NextResponse.json({ error: 'Only the task creator or an admin can change who it is assigned to, its client, project, privacy or approval settings.', code: 'NOT_ALLOWED' }, { status: 403 });
+        }
       }
     }
 
