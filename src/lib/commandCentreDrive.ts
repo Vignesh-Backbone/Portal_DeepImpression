@@ -197,9 +197,11 @@ export async function loadAmazonStock(fresh = false): Promise<Map<string, Map<st
       for (const row of rows) {
         const n = row.available_stock == null || row.available_stock === '' ? NaN : Number(row.available_stock);
         if (!Number.isFinite(n)) continue;
+        // only stock that sits in Amazon's warehouses: a seller-fulfilled product always reads 0 here
+        if (row.fulfillment != null && row.fulfillment !== '' && !/fba|afn/i.test(String(row.fulfillment))) continue;
         for (const key of [row.sku, row.asin]) { const k = String(key ?? '').replace(/^"+|"+$/g, '').trim(); if (k) stock.set(k, n); }
       }
-      if (stock.size) byBrand.set(f.brand, stock);
+      if ([...stock.values()].some((v) => v > 0)) byBrand.set(f.brand, stock);   // all zeros means the file carries no real stock figure
     } catch { /* a file that cannot be read simply gives no stock figures */ }
   });
   stockCache = { at: Date.now(), byBrand };

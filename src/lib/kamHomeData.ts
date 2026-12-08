@@ -12,10 +12,10 @@ export async function walletRows(): Promise<WalletRow[]> {
   return rows.map((r) => ({ brand: r.brand, platform: r.platform, balance: r.balance, lowAt: r.lowAt, noWallet: r.noWallet, updatedDay: istDayKey(r.updatedAt), updatedByName: r.updatedByName }));
 }
 
-/** Amazon stock from the detail files fills in wherever the daily files gave no stock figure. */
+/** Amazon seller stock from the detail files fills in wherever the daily files gave no stock figure (not Amazon Vendor lines). */
 function withStock(b: BrandView, stock: Map<string, number> | undefined): BrandView {
   if (!stock) return b;
-  return { ...b, skus: b.skus.map((s) => (s.stock == null && /amazon/i.test(s.platform) && stock.has(s.sku) ? { ...s, stock: stock.get(s.sku)! } : s)) };
+  return { ...b, skus: b.skus.map((s) => (s.stock == null && /amazon/i.test(s.platform) && !/vendor/i.test(s.platform) && stock.has(s.sku) ? { ...s, stock: stock.get(s.sku)! } : s)) };
 }
 
 export async function loadKamHome(scope: Scope, fresh = false) {
