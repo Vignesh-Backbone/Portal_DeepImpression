@@ -1675,6 +1675,29 @@ model Agreement {
   @@index([updatedAt])
 }
 
+// HR letters (HR → Letters, admins only): offer letter, letter of appointment, NDA, relieving letter.
+// Drawn fresh from `data` each time, on the wording in src/lib/hrLetters/text.ts.
+model HrLetter {
+  id            String    @id @default(cuid()) @map("_id")
+  kind          String    // OFFER | LOA | NDA | RELIEVING
+  personName    String
+  personEmail   String?
+  userId        String?   // the employee it belongs to; they can see it once it is ISSUED or SENT
+  status        String    @default("DRAFT") // DRAFT | ISSUED | SENT
+  data          Json      // LetterData (src/lib/hrLetters/types.ts)
+  sentAt        DateTime?
+  sentTo        String?
+  sentByName    String?
+  createdById   String
+  createdByName String
+  updatedByName String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([updatedAt])
+  @@index([userId])
+}
+
 // P&L & Cashflow (Finance → "P&L & Cashflow", admins only). The plan is read once from the cashflow workbook and edited here;
 // actuals come from weekly Tally Day Book uploads, bank balances from bank statement uploads (src/lib/finance/pnl).
 model PnlLine {
