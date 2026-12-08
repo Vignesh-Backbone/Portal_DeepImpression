@@ -16,6 +16,11 @@ export function cleanModules(list: unknown): FinanceModule[] {
   return FINANCE_MODULES.filter((m) => list.includes(m));
 }
 
+/** Modules this file does not manage (such as "activity"), which a finance access change must leave in place. */
+export function otherModules(list: unknown): string[] {
+  return Array.isArray(list) ? list.filter((m): m is string => typeof m === 'string' && !(FINANCE_MODULES as string[]).includes(m)) : [];
+}
+
 /** Finance (the company's books) is for admins only. Sales Funnel can also be given to a person by email. */
 export const GRANTABLE: FinanceModule[] = ['sales'];
 

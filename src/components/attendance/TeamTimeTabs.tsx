@@ -2,21 +2,33 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarDays, CalendarRange, Video } from 'lucide-react';
+import { useSession } from 'next-auth/react';
+import { Activity, CalendarDays, CalendarRange, Video } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { mayOpenActivity } from '@/lib/activity/heat';
+import { useAuth } from '@/hooks/useAuth';
 
 const TABS = [
   { href: '/attendance/team',          label: 'Daily',    icon: CalendarDays  },
   { href: '/attendance/team/timeline', label: 'Timeline', icon: CalendarRange },
   { href: '/attendance/team/meetings', label: 'Meetings', icon: Video },
 ] as const;
+const ACTIVITY = { href: '/attendance/team/activity', label: 'Activity', icon: Activity } as const;
 
-/** Switches the admin between the one-day view, the full-month timeline and the team's meetings. */
+/**
+ * Switches between the one-day view, the full-month timeline and the team's meetings (admins), plus the
+ * Activity heat map, which only the people given the "activity" module see.
+ */
 export function TeamTimeTabs() {
   const pathname = usePathname();
+  const { isAdmin } = useAuth();
+  const { data: session } = useSession();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const tabs = [...(isAdmin ? TABS : []), ...(mayOpenActivity((session?.user as any)?.moduleAccess) ? [ACTIVITY] : [])];
+  if (tabs.length < 2) return null;
   return (
     <div className="inline-flex items-center gap-1 bg-gray-100 dark:bg-surface-dark-3 rounded-lg p-1">
-      {TABS.map(({ href, label, icon: Icon }) => {
+      {tabs.map(({ href, label, icon: Icon }) => {
         const active = pathname === href;
         return (
           <Link

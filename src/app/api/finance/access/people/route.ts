@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { requireAdmin } from '@/lib/requireAdmin';
 import { createAuditLog } from '@/lib/audit';
 import { createNotification } from '@/lib/notifications';
-import { cleanModules, MODULE_LABEL } from '@/lib/finance/scope';
+import { cleanModules, MODULE_LABEL, otherModules } from '@/lib/finance/scope';
 
 /** Admin: everyone who has been given Sales Funnel and/or Finance (admins always have both). */
 export async function GET() {
@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
 
   const before = cleanModules(target.moduleAccess);
   const next = cleanModules([...before, ...parsed.data.modules]);
-  await prisma.user.update({ where: { id: target.id }, data: { moduleAccess: next } });
+  await prisma.user.update({ where: { id: target.id }, data: { moduleAccess: [...otherModules(target.moduleAccess), ...next] } });
   await createAuditLog(user.id, 'FINANCE_ACCESS_GRANTED', target.id, 'Employee', { Access: { before: before.join(', ') || 'none', after: next.join(', ') } });
 
   const added = next.filter((m) => !before.includes(m));
@@ -63,7 +63,7 @@ export async function DELETE(req: NextRequest) {
   if (!target) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const before = cleanModules(target.moduleAccess);
   const next = parsed.data.module ? before.filter((m) => m !== parsed.data.module) : [];
-  await prisma.user.update({ where: { id: target.id }, data: { moduleAccess: next } });
+  await prisma.user.update({ where: { id: target.id }, data: { moduleAccess: [...otherModules(target.moduleAccess), ...next] } });
   await createAuditLog(user.id, 'FINANCE_ACCESS_REMOVED', target.id, 'Employee', { Access: { before: before.join(', ') || 'none', after: next.join(', ') || 'none' } });
   return NextResponse.json({ data: { ok: true, modules: next } });
 }
