@@ -19,11 +19,17 @@ export const newToken = () => randomBytes(32).toString('base64url');
 
 export interface ResetRequest { token: string; user: { id: string; name: string; email: string } }
 
-/** Makes a link for this email if it belongs to an active account that has a password, and the limits allow it. */
+/** A new account an admin has invited: it has no password yet, and its owner sets the first one through the emailed link. */
+export const INVITED = 'INVITE';
+
+/**
+ * Makes a link for this email if it belongs to an active account that has a password or has been invited, and the
+ * limits allow it. An account with no password that was not invited (login switched off) gets no link.
+ */
 export async function requestReset(rawEmail: string, ip: string | null, now = new Date()): Promise<ResetRequest | null> {
   const email = rawEmail.trim().toLowerCase();
-  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, name: true, email: true, isActive: true, passwordHash: true, hashedPassword: true } });
-  if (!user || !user.isActive || !(user.passwordHash ?? user.hashedPassword)) return null;
+  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, name: true, email: true, isActive: true, passwordHash: true, hashedPassword: true, passwordSetBy: true } });
+  if (!user || !user.isActive || !((user.passwordHash ?? user.hashedPassword) || user.passwordSetBy === INVITED)) return null;
 
   const since = new Date(now.getTime() - 3600_000);
   const [byUser, byIp] = await Promise.all([

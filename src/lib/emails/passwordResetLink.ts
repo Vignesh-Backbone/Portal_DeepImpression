@@ -22,15 +22,15 @@ export function resetLinkEmailHtml(opts: { name: string; link: string; minutes: 
       <p style="font-size: 16px; font-weight: 600; color: #0f172a; margin: 0 0 8px;">Reset your password</p>
       <p style="font-size: 14px; color: #475569; margin: 0 0 16px;">Hi ${esc(opts.name)},</p>
       <p style="font-size: 14px; color: #475569; margin: 0 0 24px;">
-        Someone asked to reset the password for your Backbone account. Click the button to choose a new one.
+        Someone asked to set or reset the password for your Backbone account. Click the button to choose one.
         The link works once and expires in ${opts.minutes} minutes.
       </p>
-      <a href="${opts.link}" style="display: inline-block; background: #2B246D; color: #fff; text-decoration: none; padding: 10px 24px; border-radius: 8px; font-size: 14px; font-weight: 500;">Choose a new password</a>
+      <a href="${opts.link}" style="display: inline-block; background: #2B246D; color: #fff; text-decoration: none; padding: 10px 24px; border-radius: 8px; font-size: 14px; font-weight: 500;">Choose a password</a>
       <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 12px; margin-top: 24px;">
         <p style="margin: 0; font-size: 13px; color: #991b1b;">If you did not ask for this, ignore this email. Your password stays the same.</p>
       </div>`);
 }
-export const resetLinkEmailSubject = () => 'Reset your Backbone password';
+export const resetLinkEmailSubject = () => 'Set your Backbone password';
 
 /** Sent after a password was changed through the link, so the owner knows. */
 export function passwordChangedEmailHtml(opts: { name: string; loginUrl: string }): string {
