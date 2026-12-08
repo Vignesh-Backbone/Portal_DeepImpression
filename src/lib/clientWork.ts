@@ -14,8 +14,8 @@ export type Kind = keyof typeof KINDS;
 
 /** The jobs each team does for a brand. The last of each list is the catch-all. */
 export const JOBS: Record<Team, string[]> = {
-  ACCOUNT: ['Ad campaigns built or reworked', 'Deals and promotions run', 'Pricing changes', 'Reviews and plans with the brand', 'Reports and analysis', 'Other account work'],
-  OPERATIONS: ['Listings created or fixed', 'Shipments planned and booked', 'Seller support cases', 'Claims and reimbursements', 'Payment and fee reconciliation', 'Catalogue and compliance', 'Other operations work'],
+  ACCOUNT: ['Ad campaigns built or reworked', 'Listings created or fixed', 'Deals and promotions run', 'Pricing changes', 'Reviews and plans with the brand', 'Reports and analysis', 'Other account work'],
+  OPERATIONS: ['Shipments planned and booked', 'Seller support cases', 'Claims and reimbursements', 'Payment and fee reconciliation', 'Compliance', 'Other operations work'],
   CREATIVE: ['Product images', 'A+ pages and brand store', 'Videos', 'Ad creatives', 'Other creative work'],
   WAREHOUSE: ['Stock received', 'Orders dispatched', 'Returns handled', 'Stock counts', 'Other warehouse work'],
 };
