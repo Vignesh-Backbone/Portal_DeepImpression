@@ -1767,3 +1767,89 @@ model FinUpload {
 
   @@index([createdAt])
 }
+
+// ── WMS (warehousing as a service) ──────────────────────────────────────────
+// Stock is never stored as a number: it is the sum of WmsMove rows, so every unit can be traced to a GRN, a dispatch or
+// an adjustment. See src/lib/wms/.
+
+/// One product a warehousing client keeps with us.
+model WmsSku {
+  id        String   @id @default(cuid()) @map("_id")
+  clientId  String
+  sku       String   // the client's own code
+  name      String
+  barcode   String?
+  hsn       String?
+  unit      String   @default("pcs")
+  lowStock  Int?     // warn when good stock falls to this or below
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([clientId, sku])
+}
+
+/// Stock a client is sending in. EXPECTED until the warehouse counts it (the GRN), then RECEIVED. REJECTED never touches stock.
+model WmsInward {
+  id            String    @id @default(cuid()) @map("_id")
+  number        String    @unique // IN-2612-0001; becomes the GRN number
+  clientId      String
+  status        String    @default("EXPECTED") // EXPECTED | RECEIVED | REJECTED
+  invoiceNo     String?
+  invoiceDate   String?   // yyyy-MM-dd
+  invoiceValue  Float?
+  supplier      String?   // who it comes from (the client, their factory, a return)
+  transport     String?   // vehicle / LR / AWB
+  expectedOn    String?
+  notes         String?
+  lines         Json      // [{ skuId, sku, name, invoiced, received, damaged }]
+  grnAt         DateTime?
+  grnByName     String?
+  grnNotes      String?
+  createdById   String
+  createdByName String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([clientId, createdAt])
+}
+
+/// Stock leaving the warehouse.
+model WmsOutward {
+  id            String   @id @default(cuid()) @map("_id")
+  number        String   @unique // OUT-2612-0001
+  clientId      String
+  kind          String   // DISPATCH | RETURN_TO_CLIENT | TRANSFER
+  channel       String?  // D2C website, Amazon FBA, Flipkart, B2B ...
+  reference     String?  // order / invoice / appointment id
+  transport     String?  // courier and AWB, or vehicle
+  date          String   // yyyy-MM-dd
+  notes         String?
+  lines         Json     // [{ skuId, sku, name, qty, from: 'GOOD' | 'DAMAGED' }]
+  createdById   String
+  createdByName String
+  createdAt     DateTime @default(now())
+
+  @@index([clientId, createdAt])
+}
+
+/// The stock ledger. good/damaged are changes (+ in, - out).
+model WmsMove {
+  id        String   @id @default(cuid()) @map("_id")
+  clientId  String
+  skuId     String
+  date      String   // yyyy-MM-dd
+  type      String   // OPENING | GRN | DISPATCH | RETURN_TO_CLIENT | TRANSFER | DAMAGE | ADJUST
+  good      Int      @default(0)
+  damaged   Int      @default(0)
+  refType   String?  // INWARD | OUTWARD
+  refId     String?
+  refNumber String?
+  note      String?
+  byId      String
+  byName    String
+  createdAt DateTime @default(now())
+
+  @@index([clientId, skuId])
+  @@index([clientId, createdAt])
+}

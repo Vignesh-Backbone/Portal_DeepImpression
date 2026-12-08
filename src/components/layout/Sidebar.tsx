@@ -2,7 +2,7 @@
 
 import { useSession } from 'next-auth/react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Gauge, type LucideIcon } from 'lucide-react';
+import { X, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Gauge, Warehouse, type LucideIcon } from 'lucide-react';
 import {
   LayoutDashboard,
   CalendarDays,
@@ -67,6 +67,7 @@ const NAV_GROUPS: NavGroup[] = [
   ] },
   { key: 'ADMIN', label: 'Admin', adminOnly: true, items: [
     { label: 'Command Centre', href: '/command-centre', icon: Gauge },
+    { label: 'Warehouse', href: '/wms', icon: Warehouse },
     { label: 'Meta Ads',  href: '/meta-ads',         icon: BarChart3 },
     { label: 'Approvals', href: '/approvals',        icon: ClipboardCheck },
     { label: 'Birthdays', href: '/birthdays',        icon: Cake },
@@ -165,6 +166,7 @@ export function Sidebar() {
   const { sidebarOpen, mobileMenuOpen, setMobileMenuOpen } = useUIStore();
   const [hasEmployeeReports, setHasEmployeeReports] = useState(false);
   const [hasCommandCentre, setHasCommandCentre] = useState(false);
+  const [hasWms, setHasWms] = useState(false);
 
   useEffect(() => {
     if (isAdmin || !session?.user) return;
@@ -173,6 +175,11 @@ export function Sidebar() {
     fetch('/api/command-centre/access')
       .then((r) => r.json())
       .then((j) => { if (!cancelled && j.data?.allowed) setHasCommandCentre(true); })
+      .catch(() => { /* silent */ });
+    // the Operations and Warehousing teams get the Warehouse section
+    fetch('/api/wms/access')
+      .then((r) => r.json())
+      .then((j) => { if (!cancelled && j.data?.allowed) setHasWms(true); })
       .catch(() => { /* silent */ });
     fetch('/api/reports/mine')
       .then((r) => r.json())
@@ -194,6 +201,9 @@ export function Sidebar() {
       : g))
     .map((g) => (g.key === 'MAIN' && !isAdmin && hasCommandCentre
       ? { ...g, items: [...g.items, { label: 'Command Centre', href: '/command-centre', icon: Gauge }] }
+      : g))
+    .map((g) => (g.key === 'MAIN' && !isAdmin && hasWms
+      ? { ...g, items: [...g.items, { label: 'Warehouse', href: '/wms', icon: Warehouse }] }
       : g));
   // Settings sits at the bottom for everyone
   const settings: NavGroup = { key: 'SETTINGS', label: 'Settings', items: [{ label: 'Settings', href: '/settings', icon: Settings }] };
