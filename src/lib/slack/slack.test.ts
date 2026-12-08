@@ -63,14 +63,14 @@ describe('what goes where', () => {
 describe('messages', () => {
   it('escapes Slack control characters in anything a person typed', () => {
     expect(esc('<!channel> a & b')).toBe('&lt;!channel&gt; a &amp; b');
-    const m = notificationMessage('TASK_ASSIGNED', 'Fix <!here> now', 'see <http://x|y>', '/tasks?task=1', 'https://backbone-dungeon.vercel.app');
+    const m = notificationMessage('TASK_ASSIGNED', 'Fix <!here> now', 'see <http://x|y>', '/tasks?task=1', 'https://app.backboneindia.com');
     expect(JSON.stringify(m.blocks)).not.toContain('<!here>');
   });
   it('links back to the portal with an absolute URL', () => {
-    expect(absoluteUrl('/tasks?task=1', 'https://backbone-dungeon.vercel.app/')).toBe('https://backbone-dungeon.vercel.app/tasks?task=1');
+    expect(absoluteUrl('/tasks?task=1', 'https://app.backboneindia.com/')).toBe('https://app.backboneindia.com/tasks?task=1');
     expect(absoluteUrl(null, 'https://x')).toBeNull();
-    const m = notificationMessage('TASK_ASSIGNED', 'T', 'B', '/tasks', 'https://backbone-dungeon.vercel.app');
-    expect(JSON.stringify(m.blocks)).toContain('https://backbone-dungeon.vercel.app/tasks');
+    const m = notificationMessage('TASK_ASSIGNED', 'T', 'B', '/tasks', 'https://app.backboneindia.com');
+    expect(JSON.stringify(m.blocks)).toContain('https://app.backboneindia.com/tasks');
     // with no site address configured there is nothing to link to, so no button
     const saved = process.env.NEXTAUTH_URL; delete process.env.NEXTAUTH_URL;
     expect(JSON.stringify(notificationMessage('TASK_ASSIGNED', 'T', 'B', '/tasks', undefined).blocks)).not.toContain('actions');

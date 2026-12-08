@@ -1,7 +1,7 @@
 const BASE_URL = process.env.DESK_API_URL;
 const TOKEN     = process.env.DESK_API_TOKEN;
 
-if (!BASE_URL) throw new Error('DESK_API_URL is not set (e.g. https://backbone-dungeon.vercel.app)');
+if (!BASE_URL) throw new Error('DESK_API_URL is not set (e.g. https://app.backboneindia.com)');
 if (!TOKEN)    throw new Error('DESK_API_TOKEN is not set — generate one in the portal under Settings > Connect LLM');
 
 export class DeskApiError extends Error {

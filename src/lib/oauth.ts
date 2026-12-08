@@ -11,7 +11,7 @@ export const AUTH_CODE_TTL_SECONDS     = 60 * 5;             // 5 minutes
 // ── Origin ────────────────────────────────────────────────────────────────────
 
 export function getOrigin(): string {
-  return process.env.NEXTAUTH_URL ?? process.env.AUTH_URL ?? 'https://backbone-dungeon.vercel.app';
+  return process.env.NEXTAUTH_URL ?? process.env.AUTH_URL ?? 'https://app.backboneindia.com';
 }
 
 // ── PKCE ──────────────────────────────────────────────────────────────────────

@@ -38,7 +38,7 @@ export function ConnectLLMTab() {
   const [freshToken,  setFreshToken]        = useState<string | null>(null);
   const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
 
-  const apiOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://backbone-dungeon.vercel.app';
+  const apiOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://app.backboneindia.com';
   const mcpUrl = `${apiOrigin}/api/mcp`;
 
   function handleCreate() {

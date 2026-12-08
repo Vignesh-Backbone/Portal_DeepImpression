@@ -20,7 +20,7 @@ export async function POST() {
       subject: 'Backbone portal: test email ✅',
       html: `<div style="font-family:system-ui,sans-serif;font-size:15px;color:#111">
         <h2 style="margin:0 0 8px;color:#2B246D">It works!</h2>
-        <p>Hi ${me.name?.split(' ')[0] ?? 'there'}, this is a test from backbone-dungeon.vercel.app.</p>
+        <p>Hi ${me.name?.split(' ')[0] ?? 'there'}, this is a test from app.backboneindia.com.</p>
         <p>Password resets, leave approvals, payslips and other portal emails will be sent from <b>${setup.from}</b>.</p>
       </div>`,
     });

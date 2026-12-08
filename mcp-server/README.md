@@ -1,7 +1,7 @@
 # Backbone — MCP Server
 
 Lets an MCP-compatible LLM client (Claude Desktop, Cursor, etc.) read and manage tasks, clients, and
-projects on the [Backbone](https://backbone-dungeon.vercel.app) portal — with the same
+projects on the [Backbone](https://app.backboneindia.com) portal — with the same
 permissions as your own account.
 
 It's a thin wrapper: every tool call goes through the portal's normal REST API, so every business rule
@@ -28,7 +28,7 @@ exactly as it is in the browser. Nothing talks to the database directly.
          "command": "node",
          "args": ["/absolute/path/to/Internal_Portal/mcp-server/dist/index.js"],
          "env": {
-           "DESK_API_URL": "https://backbone-dungeon.vercel.app",
+           "DESK_API_URL": "https://app.backboneindia.com",
            "DESK_API_TOKEN": "dip_..."
          }
        }

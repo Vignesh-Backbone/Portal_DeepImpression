@@ -6,7 +6,7 @@ import { mirrorNotificationSoon } from '@/lib/slack/mirror';
 import { sendEmail } from '@/lib/mailer';
 import { notificationEmailHtml, wantsEmail } from '@/lib/notifyPrefs';
 
-const portalBase = () => (process.env.NEXTAUTH_URL ?? 'https://backbone-dungeon.vercel.app').replace(/\/$/, '');
+const portalBase = () => (process.env.NEXTAUTH_URL ?? 'https://app.backboneindia.com').replace(/\/$/, '');
 
 /** Never let a slow mail server hold the request up for long. */
 const withTimeout = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<undefined>((r) => setTimeout(() => r(undefined), ms))]);

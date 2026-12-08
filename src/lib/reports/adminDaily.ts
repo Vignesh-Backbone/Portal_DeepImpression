@@ -126,7 +126,7 @@ function list(items: string[], max = 4) {
 }
 
 function renderHtml(slot: Slot, dateLabel: string, rows: PersonRow[], c: { in: number; missing: number; leave: number; finished: number; dueToday: number; overdue: number }) {
-  const base = (process.env.NEXTAUTH_URL ?? 'https://backbone-dungeon.vercel.app').replace(/\/$/, '');
+  const base = (process.env.NEXTAUTH_URL ?? 'https://app.backboneindia.com').replace(/\/$/, '');
   const stateColor: Record<PersonRow['state'], string> = { in: '#059669', out: '#2563eb', leave: '#db2777', missing: '#dc2626', anywhere: '#71717a' };
   const td = 'padding:8px 10px;border-bottom:1px solid #f4f4f5;vertical-align:top;font-size:13px';
   const th = 'padding:8px 10px;text-align:left;font-size:11px;color:#71717a;text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid #e4e4e7';

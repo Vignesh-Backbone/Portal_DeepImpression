@@ -63,7 +63,7 @@ describe('app settings', () => {
   });
 
   it('builds the redirect URI from the site address', () => {
-    expect(redirectUriFor('https://backbone-dungeon.vercel.app')).toBe('https://backbone-dungeon.vercel.app/api/meta/oauth/callback');
+    expect(redirectUriFor('https://app.backboneindia.com')).toBe('https://app.backboneindia.com/api/meta/oauth/callback');
     expect(redirectUriFor('http://localhost:3000/')).toBe('http://localhost:3000/api/meta/oauth/callback');
   });
 

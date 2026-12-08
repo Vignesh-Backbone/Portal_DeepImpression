@@ -9,7 +9,7 @@ export const isStaging = (): boolean =>
 /** The site's own address: the staging branch URL on staging, otherwise the live portal (or NEXTAUTH_URL locally). */
 export function siteUrl(): string {
   if (process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_BRANCH_URL) return `https://${process.env.VERCEL_BRANCH_URL}`;
-  return (process.env.NEXTAUTH_URL ?? 'https://backbone-dungeon.vercel.app').replace(/\/$/, '');
+  return (process.env.NEXTAUTH_URL ?? 'https://app.backboneindia.com').replace(/\/$/, '');
 }
 
 /**
