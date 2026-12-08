@@ -55,3 +55,12 @@ describe('command centre', () => {
     expect(pickWeekly(f).map((x) => x.runDate)).toEqual(['2026-12-07', '2026-11-30', '2026-11-22']);
   });
 });
+
+describe('groupAlerts', () => {
+  it('puts everything flagged for one brand and platform on one card', async () => {
+    const { groupAlerts } = await import('./commandCentre');
+    const a = (brand: string, platform: string, kind: 'sales' | 'acos' | 'stale', level: 'critical' | 'watch') => ({ level, kind, brand, brandName: brand, platform, title: kind, detail: '' });
+    const g = groupAlerts([a('fulva', 'Amazon.in', 'sales', 'watch'), a('meghas', 'Amazon.in', 'sales', 'watch'), a('fulva', 'Amazon.in', 'acos', 'critical'), a('fulva', 'Flipkart', 'acos', 'watch')]);
+    expect(g.map((x) => [x.brand, x.platform, x.level, x.items.length])).toEqual([['fulva', 'Amazon.in', 'critical', 2], ['meghas', 'Amazon.in', 'watch', 1], ['fulva', 'Flipkart', 'watch', 1]]);
+  });
+});

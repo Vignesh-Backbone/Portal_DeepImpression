@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useUIStore } from '@/store/useUIStore';
 import { cn } from '@/lib/utils';
 import type { Alert, BrandView, CommandCentreData, DayLine, Period, Totals } from '@/lib/commandCentre';
+import { groupAlerts } from '@/lib/commandCentre';
 
 const SYMBOL: Record<string, string> = { INR: '₹', AED: 'AED ', SAR: 'SAR ', USD: '$' };
 const money = (v: number | null | undefined, cur = 'INR') => (v == null ? '—' : `${v < 0 ? '−' : ''}${SYMBOL[cur] ?? ''}${Math.abs(Math.round(v)).toLocaleString('en-IN')}`);
@@ -54,15 +55,20 @@ function AlertList({ alerts, onOpen }: { alerts: Alert[]; onOpen: (slug: string)
   if (!alerts.length) return <div className={cn(card, 'text-sm text-gray-500 dark:text-violet-300/55')}>Nothing flagged.</div>;
   return (
     <div className="flex flex-col gap-2">
-      {alerts.map((a, i) => (
-        <div key={i} className={cn(card, 'border-l-4', a.level === 'critical' ? 'border-l-red-500' : 'border-l-amber-400')}>
+      {groupAlerts(alerts).map((g) => (
+        <div key={`${g.brand}|${g.platform}`} className={cn(card, 'border-l-4', g.level === 'critical' ? 'border-l-red-500' : 'border-l-amber-400')}>
           <div className="flex flex-wrap items-center gap-2">
-            <Chip t={a.level === 'critical' ? 'bad' : 'warn'}>{a.level === 'critical' ? 'Critical' : 'Watch'}</Chip>
-            <button className="text-sm font-semibold text-violet-700 hover:underline dark:text-violet-300" onClick={() => onOpen(a.brand)}>{a.brandName}</button>
-            {a.platform ? <Chip t="plain">{a.platform}</Chip> : null}
+            <Chip t={g.level === 'critical' ? 'bad' : 'warn'}>{g.level === 'critical' ? 'Critical' : 'Watch'}</Chip>
+            <button className="text-sm font-semibold text-violet-700 hover:underline dark:text-violet-300" onClick={() => onOpen(g.brand)}>{g.brandName}</button>
+            {g.platform ? <Chip t="plain">{g.platform}</Chip> : null}
+            {g.items.length > 1 ? <span className="text-xs text-gray-500 dark:text-violet-300/55">{g.items.length} things flagged</span> : null}
           </div>
-          <div className="mt-1 text-sm font-medium text-gray-900 dark:text-white">{a.title}</div>
-          <div className="text-sm text-gray-600 dark:text-violet-200/70">{a.detail}</div>
+          {g.items.map((a) => (
+            <div key={a.kind} className="mt-2">
+              <div className="text-sm font-medium text-gray-900 dark:text-white">{a.title}</div>
+              <div className="text-sm text-gray-600 dark:text-violet-200/70">{a.detail}</div>
+            </div>
+          ))}
         </div>
       ))}
     </div>

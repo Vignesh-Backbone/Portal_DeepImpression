@@ -133,7 +133,7 @@ export function buildBrand(slug: string, deltas: DeltaRow[], today: string, peri
   const firstDate = lines.reduce((m, l) => (l.date < m ? l.date : m), '9999-12-31');
   const runDate = deltas.reduce((m, d) => (d.runDate > m ? d.runDate : m), '');
   const alerts: Alert[] = [];
-  const money = (v: number) => Math.round(v).toLocaleString('en-IN');
+  const money = (v: number) => Math.round(v).toLocaleString('en-IN'), cur3 = currencyOf(names);
 
   const platforms = names.map((platform): PlatformView => {
     const L = lines.filter((l) => l.platform === platform), last = L.reduce((m, l) => (l.date > m ? l.date : m), '');
@@ -144,12 +144,12 @@ export function buildBrand(slug: string, deltas: DeltaRow[], today: string, peri
     if (unitsChange != null && prev7.units >= MIN_UNITS && unitsChange <= -DROP) {
       alerts.push({ level: unitsChange <= -DROP_CRITICAL ? 'critical' : 'watch', kind: 'sales', brand: slug, brandName: name, platform,
         title: `Daily run rate down ${Math.round(-unitsChange * 100)}%`,
-        detail: `${(last7.units / 7).toFixed(1)} units a day in the 7 days to ${last} against ${(prev7.units / 7).toFixed(1)} the week before. Sales ${money(last7.revenue)} against ${money(prev7.revenue)}.` });
+        detail: `${(last7.units / 7).toFixed(1)} units a day in the 7 days to ${last} against ${(prev7.units / 7).toFixed(1)} the week before. Total sales ${cur3} ${money(last7.revenue)} against ${money(prev7.revenue)}.` });
     }
     if (acos != null && acos > TARGET_ACOS) {
       alerts.push({ level: acos > TARGET_ACOS * 1.5 ? 'critical' : 'watch', kind: 'acos', brand: slug, brandName: name, platform,
         title: acos >= 9.99 ? 'Ad spend with no ad sales' : `ACoS ${(acos * 100).toFixed(0)}% against a ${TARGET_ACOS * 100}% target`,
-        detail: `Last 7 days: ad spend ${money(last7.adSpend)}, ad sales ${money(last7.adSales)}.${prevAcos != null && prevAcos < 9.99 ? ` Week before: ${(prevAcos * 100).toFixed(0)}%.` : ''}` });
+        detail: `7 days to ${last}: ad spend ${cur3} ${money(last7.adSpend)}, sales from ads ${money(last7.adSales)}.${prevAcos != null && prevAcos < 9.99 ? ` Week before: ${(prevAcos * 100).toFixed(0)}%.` : ''}` });
     }
     const chartFrom = span.days >= 30 ? span.from : shiftDay(span.to, -29);
     // no change is shown when the files do not reach back over the whole stretch being compared with
@@ -202,3 +202,17 @@ export function buildAll(deltas: DeltaRow[], today: string, period: Period = WEE
   return { brands, alerts, lastRun };
 }
 export type CommandCentreData = ReturnType<typeof buildAll>;
+
+/** Everything flagged for one brand on one platform, shown as a single card. */
+export interface AlertGroup { level: Alert['level']; brand: string; brandName: string; platform: string; items: Alert[] }
+
+/** One group per brand and platform, in the order given; a group is critical when any of its alerts is. */
+export function groupAlerts(alerts: Alert[]): AlertGroup[] {
+  const by = new Map<string, AlertGroup>();
+  for (const a of alerts) {
+    const k = `${a.brand}|${a.platform}`, g = by.get(k);
+    if (g) { g.items.push(a); if (a.level === 'critical') g.level = 'critical'; }
+    else by.set(k, { level: a.level, brand: a.brand, brandName: a.brandName, platform: a.platform, items: [a] });
+  }
+  return [...by.values()].sort((a, b) => (a.level === b.level ? 0 : a.level === 'critical' ? -1 : 1));
+}
