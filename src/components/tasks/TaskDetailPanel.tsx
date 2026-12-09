@@ -356,7 +356,10 @@ export function TaskDetailPanel({ taskId, onClose }: TaskDetailPanelProps) {
                     <p className="text-xs font-medium text-gray-400 dark:text-violet-300/45 uppercase tracking-wider mb-1">Assignee</p>
                     <select
                       value={task.assigneeId ?? ''}
-                      onChange={(e) => handleUpdate({ assigneeId: e.target.value || undefined } as Partial<Task>)}
+                      onChange={(e) => {
+                        const id = e.target.value || null, name = employees.find((x) => x.id === id)?.name;
+                        updateTask.mutate({ id: task.id, assigneeId: id } as Parameters<typeof updateTask.mutate>[0], { onSuccess: () => toast.success(name ? `Assigned to ${name}` : 'Now unassigned') });
+                      }}
                       className="w-full text-xs bg-gray-50 dark:bg-surface-dark-3 border border-gray-200 dark:border-violet-900/40 rounded-md px-2 py-1.5 text-gray-700 dark:text-violet-200/70 focus:ring-2 focus:ring-brand focus:outline-none"
                     >
                       <option value="">Unassigned</option>

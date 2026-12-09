@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { mayHandOver } from '@/lib/taskHandover';
 import { prisma } from '@/lib/prisma';
 import { updateTaskSchema, updateBugSchema } from '@/lib/validations/task';
@@ -417,14 +417,18 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
     // Notify new assignee
     const newAssigneeId = parsed.data.assigneeId;
     if (newAssigneeId && newAssigneeId !== before.assigneeId && newAssigneeId !== user.id) {
-      const actor = await prisma.user.findUnique({ where: { id: user.id }, select: { name: true } });
-      await createNotification(
-        newAssigneeId,
-        'TASK_ASSIGNED',
-        `You were assigned "${data.title}"`,
-        `${actor?.name ?? 'Someone'} assigned you a task.`,
-        `/tasks?task=${data.id}`,
-      );
+      // Sent after the reply goes out: the bell, phone alert, Slack and email together take several seconds,
+      // and the person changing the assignee should not have to wait for them.
+      after(async () => {
+        const actor = await prisma.user.findUnique({ where: { id: user.id }, select: { name: true } });
+        await createNotification(
+          newAssigneeId,
+          'TASK_ASSIGNED',
+          `You were assigned "${data.title}"`,
+          `${actor?.name ?? 'Someone'} assigned you a task.`,
+          `/tasks?task=${data.id}`,
+        );
+      });
     }
 
     // Recompute blocked flag for dependents and notify newly-unblocked assignees.

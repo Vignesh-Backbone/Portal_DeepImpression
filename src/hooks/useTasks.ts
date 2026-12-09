@@ -119,8 +119,17 @@ export function useUpdateTask() {
       const json = await res.json() as { data: Task };
       return json.data;
     },
+    // Show the change at once (the open task panel reads this entry); put it back if the save fails.
+    onMutate: async ({ id, ...input }) => {
+      const key = ['tasks', 'detail', id];
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<Task>(key);
+      if (previous) queryClient.setQueryData(key, { ...previous, ...input });
+      return { key, previous };
+    },
     onSuccess: (updated, input) => {
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       queryClient.setQueryData(['tasks', 'detail', updated.id], updated);
       // Finishing a task: a little confetti, and Pixel / the streak update
       if (input.status === 'DONE' || input.status === 'CLOSED') {
@@ -128,7 +137,10 @@ export function useUpdateTask() {
         queryClient.invalidateQueries({ queryKey: ['fun'] });
       }
     },
-    onError: (err: Error) => toast.error(err.message),
+    onError: (err: Error, _input, ctx) => {
+      if (ctx?.previous) queryClient.setQueryData(ctx.key, ctx.previous);
+      toast.error(err.message);
+    },
   });
 }
 
