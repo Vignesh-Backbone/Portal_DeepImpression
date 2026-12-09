@@ -1,3 +1,4 @@
+import { STAFF } from '@/lib/staff';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getHolidayMap } from '@/lib/holidaysDb';
@@ -42,7 +43,7 @@ export async function GET(req: NextRequest) {
     const holidays = await getHolidayMap(rangeFrom, rangeTo);
     const [employees, attendance, leaves, notices, wfhRequests] = await Promise.all([
       prisma.user.findMany({
-        where:   { isActive: true },
+        where:   { isActive: true, ...STAFF },
         select:  { id: true, name: true, designation: true, avatarUrl: true, role: true, attendanceMode: true, joiningDate: true },
         orderBy: { name: 'asc' },
       }),

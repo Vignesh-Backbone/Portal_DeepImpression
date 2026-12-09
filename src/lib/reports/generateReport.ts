@@ -1,3 +1,4 @@
+import { STAFF } from '@/lib/staff';
 import { PrismaClient, TaskStatus } from '@prisma/client';
 import {
   startOfMonth,
@@ -57,7 +58,7 @@ export async function generateProjectReport(
 
   // Fetch all users to have potential project members available
   const allUsers = await prisma.user.findMany({
-    where: { isActive: true, deletedAt: { isSet: false } },
+    where: { isActive: true, ...STAFF, deletedAt: { isSet: false } },
     select: {
       id: true,
       name: true,

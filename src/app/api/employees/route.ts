@@ -11,7 +11,7 @@ import { generateStrongPassword, hashPassword, checkPasswordStrength } from '@/l
 const EMPLOYEE_SELECT = {
   id: true, name: true, email: true, role: true,
   department: true, designation: true, phone: true,
-  avatarUrl: true, managerId: true, isActive: true,
+  avatarUrl: true, managerId: true, isActive: true, nonEmployee: true,
   employmentType: true, employmentStage: true, probationEndsOn: true, createdAt: true, joiningDate: true,
   manager: { select: { id: true, name: true, avatarUrl: true } },
   _count:  { select: { leaves: true, tasks: true } },
@@ -21,7 +21,7 @@ const EMPLOYEE_SELECT = {
 const DIRECTORY_SELECT = {
   id: true, name: true, email: true, role: true,
   department: true, designation: true, phone: true,
-  avatarUrl: true, managerId: true, isActive: true,
+  avatarUrl: true, managerId: true, isActive: true, nonEmployee: true,
   manager: { select: { id: true, name: true, avatarUrl: true } },
 };
 

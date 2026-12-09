@@ -50,6 +50,7 @@ export const updateEmployeeSchema = z.object({
   probationEndsOn: z.string().optional().nullable(),
   joiningDate:    z.string().optional().nullable(),
   attendanceMode: z.enum(['CLOCK_IN', 'ANYWHERE']).optional(),
+  nonEmployee:    z.boolean().optional(),
 });
 
 export const changeRoleSchema = z.object({

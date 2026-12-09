@@ -55,6 +55,7 @@ export function EditEmployeeModal({ employee, isAdmin, isSelf, onClose }: EditEm
       employmentStage: (employee.employmentStage ?? undefined) as 'INTERN' | 'PROBATION' | 'CONFIRMED' | undefined,
       probationEndsOn: employee.probationEndsOn ? new Date(employee.probationEndsOn).toISOString().split('T')[0] : '',
       attendanceMode: employee.attendanceMode ?? 'CLOCK_IN',
+      nonEmployee:    employee.nonEmployee ?? false,
     },
   });
 
@@ -67,6 +68,7 @@ export function EditEmployeeModal({ employee, isAdmin, isSelf, onClose }: EditEm
   });
 
   const isActiveWatch = adminForm.watch('isActive');
+  const nonEmployeeWatch = adminForm.watch('nonEmployee') ?? false;
   const anywhereWatch = adminForm.watch('attendanceMode') === 'ANYWHERE';
 
   function onAdminSubmit(data: UpdateEmployeeInput) {
@@ -222,6 +224,27 @@ export function EditEmployeeModal({ employee, isAdmin, isSelf, onClose }: EditEm
                   )}
                 >
                   <span className={cn('pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform duration-200', anywhereWatch ? 'translate-x-4' : 'translate-x-0')} />
+                </button>
+              </div>
+
+              {/* Not an employee */}
+              <div className="flex items-center justify-between py-3 border-t border-gray-100 dark:border-violet-900/30">
+                <div>
+                  <p className="text-sm font-medium text-gray-900 dark:text-white">Not an employee</p>
+                  <p className="text-xs text-gray-400 dark:text-violet-300/45">For an adviser or similar: keeps the login, but leaves them out of attendance, team time, leave and payroll</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={nonEmployeeWatch}
+                  aria-label="Not an employee"
+                  onClick={() => adminForm.setValue('nonEmployee', !nonEmployeeWatch, { shouldDirty: true })}
+                  className={cn(
+                    'relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200',
+                    nonEmployeeWatch ? 'bg-brand' : 'bg-gray-300 dark:bg-surface-dark-3',
+                  )}
+                >
+                  <span className={cn('pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform duration-200', nonEmployeeWatch ? 'translate-x-4' : 'translate-x-0')} />
                 </button>
               </div>
 

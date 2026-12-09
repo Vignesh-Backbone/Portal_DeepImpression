@@ -1,3 +1,4 @@
+import { STAFF } from '@/lib/staff';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
@@ -12,7 +13,7 @@ export async function GET() {
   const today = getISTMidnight();
 
   try {
-    const totalEmployees = await prisma.user.count({ where: { isActive: true } });
+    const totalEmployees = await prisma.user.count({ where: { isActive: true, ...STAFF } });
 
     const presentToday = await prisma.attendance.count({
       where: { date: today, sessions: { some: {} } },

@@ -25,6 +25,7 @@ model User {
   avatarUrl      String?
   managerId      String?
   isActive       Boolean        @default(true)
+  nonEmployee    Boolean        @default(false) // has a login but is not staff (adviser): left out of attendance, leave and payroll
   deletedAt      DateTime?
   employmentType String?        // FULL_TIME | PART_TIME | CONTRACT
   moduleAccess   String[]       @default([]) // extra modules an admin has opened up for this person: 'sales', 'finance'

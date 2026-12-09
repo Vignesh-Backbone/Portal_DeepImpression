@@ -1,3 +1,4 @@
+import { STAFF } from '@/lib/staff';
 import { NextResponse, NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
@@ -26,7 +27,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const employees = await prisma.user.findMany({
-      where:  { isActive: true },
+      where:  { isActive: true, ...STAFF },
       select: {
         id: true, name: true, designation: true, avatarUrl: true, role: true, attendanceMode: true,
         attendance: {

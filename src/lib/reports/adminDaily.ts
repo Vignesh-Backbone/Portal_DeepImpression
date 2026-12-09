@@ -2,6 +2,7 @@
  * The admins' daily attendance + task report, emailed on working days at 10:30 (morning) and 19:30 (evening) IST.
  * Morning: who is in, who is not, who is on leave, and what is due today. Evening: hours worked and what got done.
  */
+import { STAFF } from '@/lib/staff';
 import { prisma } from '@/lib/prisma';
 import { getHolidayKeySet } from '@/lib/holidaysDb';
 import { calculateCompletedMinutes, formatWorkedTime, getISTDateString, getISTMidnight, type AttendanceSession } from '@/lib/attendance';
@@ -47,7 +48,7 @@ export async function buildAdminReport(slot: Slot, now: Date = new Date()) {
   if (holidays.has(today)) return { skipped: 'holiday' as const };
 
   const people = await prisma.user.findMany({
-    where: { isActive: true },
+    where: { isActive: true, ...STAFF },
     select: { id: true, name: true, designation: true, attendanceMode: true, role: true, email: true },
     orderBy: { name: 'asc' },
   });

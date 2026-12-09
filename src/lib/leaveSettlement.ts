@@ -1,3 +1,4 @@
+import { STAFF } from '@/lib/staff';
 import { prisma } from '@/lib/prisma';
 import { loadLeaveYear, istMonth } from '@/lib/leaveBalance';
 import { canSettle, cashOutAmount, round, settleBalance } from '@/lib/leavePolicy';
@@ -30,7 +31,7 @@ export interface SettlementView {
 /** Everyone's balance at the end of an accounting year, with what has already been decided. */
 export async function loadSettlement(fiscalYear: number, now = new Date()): Promise<SettlementView> {
   const users = await prisma.user.findMany({
-    where:   { isActive: true, deletedAt: { isSet: false } },
+    where:   { isActive: true, ...STAFF, deletedAt: { isSet: false } },
     select:  { id: true, name: true, designation: true, salary: { select: { basic: true } } },
     orderBy: { name: 'asc' },
   });

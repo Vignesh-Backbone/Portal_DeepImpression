@@ -1,3 +1,4 @@
+import { STAFF } from '@/lib/staff';
 import { NextRequest, NextResponse } from 'next/server';
 import { format } from 'date-fns';
 import { auth } from '@/lib/auth';
@@ -34,7 +35,7 @@ export async function POST(req: NextRequest) {
   // Fetch target employees
   const employees = await prisma.user.findMany({
     where: {
-      isActive:  true,
+      isActive:  true, ...STAFF,
       deletedAt: { isSet: false },
       ...(employeeId ? { id: employeeId } : {}),
     },
@@ -44,7 +45,7 @@ export async function POST(req: NextRequest) {
 
   // For employeeId display, get a stable sorted index across ALL active employees
   const allActive = await prisma.user.findMany({
-    where:   { isActive: true, deletedAt: { isSet: false } },
+    where:   { isActive: true, ...STAFF, deletedAt: { isSet: false } },
     orderBy: { createdAt: 'asc' },
     select:  { id: true },
   });

@@ -1,3 +1,4 @@
+import { STAFF } from '@/lib/staff';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAdmin } from '@/lib/requireAdmin';
@@ -9,7 +10,7 @@ export async function GET() {
   if (error) return error;
 
   const [users, rows] = await Promise.all([
-    prisma.user.findMany({ where: { isActive: true }, select: { id: true, name: true } }),
+    prisma.user.findMany({ where: { isActive: true, ...STAFF }, select: { id: true, name: true } }),
     prisma.employeeDetails.findMany(),
   ]);
   const byUser = new Map(rows.map((r) => [r.userId, r]));

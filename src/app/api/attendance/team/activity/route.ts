@@ -1,3 +1,4 @@
+import { STAFF } from '@/lib/staff';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
@@ -28,7 +29,7 @@ export async function GET(req: NextRequest) {
 
   const [people, audits, taskMoves, comments, feedResult] = await Promise.all([
     prisma.user.findMany({
-      where: { isActive: true },
+      where: { isActive: true, ...STAFF },
       select: {
         id: true, name: true, email: true, designation: true, avatarUrl: true, calendarLink: true,
         attendance: { where: { date: getISTMidnight(new Date(`${date}T12:00:00+05:30`)) }, select: { sessions: { select: { clockIn: true, clockOut: true } } }, take: 1 },
