@@ -16,7 +16,7 @@ export interface ClientViewer {
   name: string;
   email: string;
   preview: boolean;
-  client: { id: string; name: string; logoUrl: string | null; names: string[] };
+  client: { id: string; name: string; logoUrl: string | null; names: string[]; /** Its logins see the shared warehouse pool. */ warehouse: boolean };
 }
 
 export type ClientView = { viewer: ClientViewer; error: null } | { viewer: null; error: 'signed-out' | 'forbidden' | 'no-client' };
@@ -36,9 +36,12 @@ export async function clientViewer(asClientId?: string | null): Promise<ClientVi
     if (!asClientId) return { viewer: null, error: 'no-client' };
     clientId = asClientId; name = a.user.name; preview = true;
   }
-  const client = await prisma.client.findUnique({ where: { id: clientId }, select: { id: true, name: true, logoUrl: true, brands: true, status: true } });
+  const [client, settings] = await Promise.all([
+    prisma.client.findUnique({ where: { id: clientId }, select: { id: true, name: true, logoUrl: true, brands: true, status: true } }),
+    prisma.companySettings.findUnique({ where: { id: 'singleton' }, select: { wmsPoolClientId: true, wmsPoolSheetId: true } }),
+  ]);
   if (!client || (!preview && client.status !== 'ACTIVE')) return { viewer: null, error: 'no-client' };
-  return { viewer: { name, email, preview, client: { id: client.id, name: client.name, logoUrl: client.logoUrl, names: clientNames(client) } }, error: null };
+  return { viewer: { name, email, preview, client: { id: client.id, name: client.name, logoUrl: client.logoUrl, names: clientNames(client), warehouse: !!settings?.wmsPoolSheetId && settings.wmsPoolClientId === client.id } }, error: null };
 }
 
 export { dashboardsFor } from '@/lib/clientPortal/dashboards';

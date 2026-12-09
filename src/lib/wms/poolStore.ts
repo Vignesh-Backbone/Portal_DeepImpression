@@ -1,0 +1,130 @@
+/** The actions on the warehouse pool: each reads the sheet fresh, checks the rule, then writes. One at a time. */
+import { allocationProblem, bookingLines, bookingProblem, buildPool, fileRef, nextId, nextNo, type Book, type LineIn, type Pool, type Row } from '@/lib/wms/pool';
+import { PoolError, appendRows, readBook, saveDocument, updateRows } from '@/lib/wms/poolSheet';
+import { istDayKey } from '@/lib/recurringSchedule';
+
+let queue: Promise<unknown> = Promise.resolve();
+/** Two saves at the same moment would both see the same free stock, so they take turns (within one server). */
+const inTurn = <T,>(work: () => Promise<T>): Promise<T> => { const next = queue.then(work, work); queue = next.catch(() => undefined); return next; };
+
+const stamp = () => new Date().toISOString();
+const today = () => istDayKey(new Date());
+const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+async function fresh(): Promise<{ book: Book; pool: Pool }> {
+  const book = await readBook(true);
+  if (!book) throw new PoolError('The warehouse database has not been set up yet.');
+  return { book, pool: buildPool(book) };
+}
+
+export interface Upload { name: string; type: string; body: Buffer }
+const OK_TYPES = /^(application\/pdf|image\/(jpeg|png|webp)|text\/csv|application\/vnd\.(openxmlformats-officedocument\.spreadsheetml\.sheet|ms-excel))$/;
+export function uploadProblem(f: Upload | null, what: string, required: boolean): string | null {
+  if (!f) return required ? `Attach the ${what}.` : null;
+  if (f.body.length > 10 * 1024 * 1024) return `The ${what} is larger than 10 MB.`;
+  if (!OK_TYPES.test(f.type)) return `The ${what} must be a PDF, an image, or an Excel or CSV file.`;
+  return null;
+}
+
+export interface BookingInput { platform: string; entity: string; po: string; invoiceNo: string; invoiceDate: string; ewayBill: string; appointmentId: string; appointmentDate: string; appointmentTime: string; shipTo: string; notes: string; lines: LineIn[] }
+/** Books a shipment plan: the stock is blocked from this moment. `allowed` limits a client POC to their platforms. */
+export const bookShipment = (by: string, input: BookingInput, files: { plan: Upload | null; invoice: Upload | null; eway: Upload | null }, allowed: string[] | null) => inTurn(async () => {
+  const { book, pool } = await fresh();
+  if (allowed && allowed.length && !allowed.includes(input.platform)) throw new PoolError('You can book shipments only for your own platform.');
+  if (input.entity && !pool.entities.includes(input.entity)) throw new PoolError('Choose the billing company.');
+  if (!input.entity) throw new PoolError('Choose the billing company (Jins, Nibit or Brandex).');
+  if (!input.invoiceNo.trim()) throw new PoolError('Enter the invoice number.');
+  for (const [d, what] of [[input.invoiceDate, 'invoice date'], [input.appointmentDate, 'appointment date']] as const) if (d && !isDay(d)) throw new PoolError(`The ${what} is not a date.`);
+  const problem = bookingProblem(pool, input.platform, input.lines) ?? uploadProblem(files.plan, 'shipment plan', true) ?? uploadProblem(files.invoice, 'invoice', true) ?? uploadProblem(files.eway, 'e-way bill', true);
+  if (problem) throw new PoolError(problem);
+  const no = nextNo('SHP', book.Shipments.map((s) => String(s.shipment_no)));
+  const saved: Record<string, string> = {};
+  for (const [k, f] of Object.entries(files)) if (f) saved[k] = fileRef(await saveDocument(f.name, f.type, f.body, no), f.name);
+  const lines = bookingLines(input.lines);
+  await appendRows('Shipment_Lines', lines.map((l): Row => ({ shipment_no: no, item_code: l.code, qty_planned: l.qty, qty_dispatched: '', qty_received: '', note: '' })));
+  await appendRows('Shipments', [{
+    shipment_no: no, status: 'PLANNED', platform: input.platform, entity: input.entity, po_number: input.po.trim(), invoice_no: input.invoiceNo.trim(), invoice_date: input.invoiceDate, eway_bill: input.ewayBill.trim(),
+    appointment_id: input.appointmentId.trim(), appointment_date: input.appointmentDate, appointment_time: input.appointmentTime.trim(), ship_from: 'BBONE Bangalore', ship_to: input.shipTo.trim(),
+    planned_on: today(), plan_file: saved.plan ?? '', invoice_file: saved.invoice ?? '', eway_file: saved.eway ?? '', notes: input.notes.trim().slice(0, 500), created_by: by, created_at: stamp(),
+  }]);
+  return no;
+});
+
+/** Sets stock aside for a platform (+) or releases it (-). */
+export const allocate = (by: string, code: string, platform: string, qty: number, note: string) => inTurn(async () => {
+  const { book, pool } = await fresh();
+  const problem = allocationProblem(pool, code, platform, qty);
+  if (problem) throw new PoolError(problem);
+  await appendRows('Allocations', [{ alloc_id: nextId('A', book.Allocations.map((a) => String(a.alloc_id))), date: today(), item_code: code, platform, qty, note: note.trim().slice(0, 200), by, at: stamp() }]);
+});
+
+const setShipment = (no: string, from: string, patch: Row) => updateRows('Shipments', (r) => (String(r.shipment_no) === no && String(r.status) === from ? { ...r, ...patch } : null));
+
+/** The shipment leaves the warehouse: stock comes off the ledger and off the platform's allocation. */
+export const dispatch = (by: string, no: string, a: { date: string; transporter: string; vehicle: string }) => inTurn(async () => {
+  const { book, pool } = await fresh();
+  const s = pool.shipments.find((x) => x.no === no);
+  if (!s || s.status !== 'PLANNED') throw new PoolError('Only a planned shipment can be dispatched.');
+  if (!isDay(a.date) || a.date > today()) throw new PoolError('Enter the date it left the warehouse (not in the future).');
+  const stock = new Map(pool.items.map((i) => [i.code, i]));
+  for (const l of s.lines) { const have = stock.get(l.code)?.onHand ?? 0; if (l.planned > have) throw new PoolError(`Not enough stock on hand of ${l.name || l.code}: ${have} in the warehouse, ${l.planned} in this plan. Receive the inward stock first, or cancel and re-plan.`); }
+  if (!(await setShipment(no, 'PLANNED', { status: 'DISPATCHED', dispatched_on: a.date, transporter: a.transporter.trim(), vehicle_no: a.vehicle.trim(), updated_by: by, updated_at: stamp() }))) throw new PoolError('That shipment has just been changed by someone else. Reload and try again.');
+  await updateRows('Shipment_Lines', (r) => (String(r.shipment_no) === no ? { ...r, qty_dispatched: r.qty_planned } : null));
+  const moves = book.Ledger.map((m) => String(m.move_id)), allocs = book.Allocations.map((m) => String(m.alloc_id));
+  await appendRows('Ledger', s.lines.map((l, i): Row => ({ move_id: nextId('M', moves, i), date: a.date, item_code: l.code, type: 'DISPATCH', sellable: -l.planned, unsellable: 0, platform: s.platform, ref_type: 'SHIPMENT', ref_no: no, note: [s.platform, s.po && `PO ${s.po}`].filter(Boolean).join(' · '), by, at: stamp() })));
+  await appendRows('Allocations', s.lines.map((l, i): Row => ({ alloc_id: nextId('A', allocs, i), date: a.date, item_code: l.code, platform: s.platform, qty: -l.planned, note: `Used by ${no}`, by, at: stamp() })));
+});
+
+/** The delivery GRN: what the platform's warehouse counted in. */
+export const deliver = (by: string, no: string, a: { date: string; grnNo: string; received: Record<string, number>; notes: string }, grn: Upload | null) => inTurn(async () => {
+  const { pool } = await fresh();
+  const s = pool.shipments.find((x) => x.no === no);
+  if (!s || s.status !== 'DISPATCHED') throw new PoolError('The delivery GRN can be entered only after the shipment has been dispatched.');
+  if (!isDay(a.date) || a.date > today() || a.date < s.dispatchedOn) throw new PoolError('Enter the delivery date (on or after the dispatch date, not in the future).');
+  if (!a.grnNo.trim()) throw new PoolError('Enter the GRN number.');
+  const problem = uploadProblem(grn, 'GRN copy', false);
+  if (problem) throw new PoolError(problem);
+  for (const l of s.lines) { const q = a.received[l.code]; if (!Number.isInteger(q) || q < 0 || q > l.dispatched) throw new PoolError(`${l.name || l.code}: the received quantity must be between 0 and ${l.dispatched}.`); }
+  const file = grn ? fileRef(await saveDocument(grn.name, grn.type, grn.body, no), grn.name) : '';
+  const short = s.lines.filter((l) => a.received[l.code] < l.dispatched).map((l) => `${l.code} short by ${l.dispatched - a.received[l.code]}`);
+  if (!(await setShipment(no, 'DISPATCHED', { status: 'DELIVERED', delivered_on: a.date, grn_no: a.grnNo.trim(), grn_file: file, notes: [s.notes, a.notes.trim(), short.length ? `GRN: ${short.join(', ')}` : ''].filter(Boolean).join(' | ').slice(0, 900), updated_by: by, updated_at: stamp() }))) throw new PoolError('That shipment has just been changed by someone else. Reload and try again.');
+  await updateRows('Shipment_Lines', (r) => (String(r.shipment_no) === no ? { ...r, qty_received: a.received[String(r.item_code)] ?? '' } : null));
+});
+
+/** Cancels a plan that has not left yet: its stock is free again. */
+export const cancelPlan = (by: string, no: string, allowed: string[] | null) => inTurn(async () => {
+  const { pool } = await fresh();
+  const s = pool.shipments.find((x) => x.no === no);
+  if (!s || s.status !== 'PLANNED' || (allowed && allowed.length && !allowed.includes(s.platform))) throw new PoolError('Only a planned shipment can be cancelled.');
+  await setShipment(no, 'PLANNED', { status: 'CANCELLED', updated_by: by, updated_at: stamp() });
+});
+
+export interface ReceiveInput { inwardNo: string; supplier: string; invoiceNo: string; invoiceDate: string; date: string; grnNo: string; notes: string; lines: { code: string; invoiced: number; received: number; unsellable: number }[] }
+/** Stock counted into the warehouse: an expected inward, or a new one. Adds to the ledger. */
+export const receiveInward = (by: string, a: ReceiveInput) => inTurn(async () => {
+  const { book, pool } = await fresh();
+  if (!isDay(a.date) || a.date > today()) throw new PoolError('Enter the date the stock was received (not in the future).');
+  const known = new Set(pool.items.map((i) => i.code));
+  const lines = a.lines.filter((l) => l.code && (l.received > 0 || l.unsellable > 0 || l.invoiced > 0));
+  if (!lines.length) throw new PoolError('Add at least one product with a quantity.');
+  for (const l of lines) {
+    if (!known.has(l.code)) throw new PoolError(`${l.code} is not in the item list.`);
+    if (![l.invoiced, l.received, l.unsellable].every((q) => Number.isInteger(q) && q >= 0) || l.unsellable > l.received) throw new PoolError(`${l.code}: enter whole numbers; unsellable cannot be more than received.`);
+  }
+  let no = a.inwardNo;
+  if (no) {
+    const existing = pool.inwards.find((i) => i.no === no);
+    if (!existing || existing.status !== 'EXPECTED') throw new PoolError('That inward has already been received.');
+    await updateRows('Inwards', (r) => (String(r.inward_no) === no ? { ...r, status: 'RECEIVED', received_on: a.date, grn_no: a.grnNo.trim() || no, notes: [r.notes, a.notes.trim()].filter(Boolean).join(' | '), by, at: stamp() } : null));
+    const got = new Map(lines.map((l) => [l.code, l]));
+    await updateRows('Inward_Lines', (r) => (String(r.inward_no) === no && got.has(String(r.item_code)) ? { ...r, qty_received: got.get(String(r.item_code))!.received, qty_unsellable: got.get(String(r.item_code))!.unsellable } : null));
+    const had = new Set(existing.lines.map((l) => l.code));
+    await appendRows('Inward_Lines', lines.filter((l) => !had.has(l.code)).map((l): Row => ({ inward_no: no, item_code: l.code, qty_invoiced: l.invoiced, boxes: '', qty_received: l.received, qty_unsellable: l.unsellable })));
+  } else {
+    no = nextNo('IN', book.Inwards.map((s) => String(s.inward_no)));
+    await appendRows('Inward_Lines', lines.map((l): Row => ({ inward_no: no, item_code: l.code, qty_invoiced: l.invoiced, boxes: '', qty_received: l.received, qty_unsellable: l.unsellable })));
+    await appendRows('Inwards', [{ inward_no: no, status: 'RECEIVED', supplier: a.supplier.trim(), invoice_no: a.invoiceNo.trim(), invoice_date: a.invoiceDate, received_on: a.date, grn_no: a.grnNo.trim() || no, notes: a.notes.trim().slice(0, 500), by, at: stamp() }]);
+  }
+  const moves = book.Ledger.map((m) => String(m.move_id));
+  await appendRows('Ledger', lines.filter((l) => l.received > 0).map((l, i): Row => ({ move_id: nextId('M', moves, i), date: a.date, item_code: l.code, type: 'GRN', sellable: l.received - l.unsellable, unsellable: l.unsellable, platform: '', ref_type: 'INWARD', ref_no: no, note: a.grnNo.trim() ? `GRN ${a.grnNo.trim()}` : '', by, at: stamp() })));
+  return no;
+});

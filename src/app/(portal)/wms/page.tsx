@@ -279,6 +279,10 @@ export default function WarehousePage() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
+      <a href="/wms/pool" className={cn(card, 'flex flex-wrap items-center justify-between gap-2 p-4 hover:border-brand')}>
+        <span><span className={cn('block text-sm font-semibold', strong)}>Jins · Nibit · Brandex</span><span className={cn('text-sm', muted)}>Shared stock split by platform, shipment plans and delivery GRNs.</span></span>
+        <span className="text-sm font-medium text-brand dark:text-violet-200">Open →</span>
+      </a>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className={cn('text-xl font-semibold', strong)}>Warehouse</h1>

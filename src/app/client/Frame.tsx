@@ -11,7 +11,7 @@ export const Message = ({ title, text }: { title: string; text: string }) => (
 );
 
 /** The header every inner client page shares: both logos, the two pages, and sign out. */
-export function Frame({ viewer, at, children }: { viewer: ClientViewer; at: 'data' | 'work'; children: React.ReactNode }) {
+export function Frame({ viewer, at, children }: { viewer: ClientViewer; at: 'data' | 'work' | 'warehouse'; children: React.ReactNode }) {
   const { client } = viewer, q = viewer.preview ? `?as=${encodeURIComponent(client.id)}` : '';
   const logo = client.logoUrl && (client.logoUrl.startsWith('/') || client.logoUrl.startsWith('https://')) ? client.logoUrl : null;
   const tab = (on: boolean) => `rounded-lg px-3 py-1.5 text-sm font-medium ${on ? 'bg-[#2B246D] text-white' : 'text-gray-600 hover:bg-gray-100'}`;
@@ -27,6 +27,7 @@ export function Frame({ viewer, at, children }: { viewer: ClientViewer; at: 'dat
             {logo ? <img src={logo} alt={client.name} className="h-8 w-auto max-w-[120px] object-contain" /> : <span className="text-sm font-semibold text-gray-800">{client.name}</span>}
           </Link>
           <nav className="flex items-center gap-1" aria-label="Pages">
+            {client.warehouse && <Link href={`/client/warehouse${q}`} className={tab(at === 'warehouse')}>Warehouse</Link>}
             <Link href={`/client/data${q}`} className={tab(at === 'data')}>Sales and ads</Link>
             <Link href={`/client/work${q}`} className={tab(at === 'work')}>Your wins</Link>
             {!viewer.preview && <span className="ml-2"><SignOutButton /></span>}

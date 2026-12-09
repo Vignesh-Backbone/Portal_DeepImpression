@@ -1,0 +1,91 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
+import { createAuditLog } from '@/lib/audit';
+import { requireWms, bad } from '@/lib/wms/access';
+import { buildPool, platformsOf } from '@/lib/wms/pool';
+import { createFromWorkbook, poolSettings, readBook, sheetUrl } from '@/lib/wms/poolSheet';
+import { allocate, bookShipment, cancelPlan, deliver, dispatch, receiveInward } from '@/lib/wms/poolStore';
+import { fail, readForm, text, whole } from '@/lib/wms/poolAccess';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+const GROUP = 'Jins Group (Jins · Nibit · Brandex)';
+
+/** The shared warehouse pool: stock by platform, shipment plans, inwards, and who on the client side sees what. */
+export async function GET() {
+  const { user, error } = await requireWms();
+  if (error) return error;
+  try {
+    const settings = await poolSettings();
+    const book = await readBook();
+    if (!book) return NextResponse.json({ data: { setup: false, admin: user.role === 'ADMIN' } });
+    const pocs = settings.clientId ? await prisma.clientUser.findMany({ where: { clientId: settings.clientId }, select: { id: true, name: true, email: true, isActive: true, platforms: true }, orderBy: { name: 'asc' } }) : [];
+    return NextResponse.json({ data: { setup: true, admin: user.role === 'ADMIN', sheetUrl: user.role === 'ADMIN' ? sheetUrl(settings.sheetId!) : null, clientId: settings.clientId, pool: buildPool(book), pocs } });
+  } catch (e) { return fail(e); }
+}
+
+export async function POST(req: NextRequest) {
+  const { user, error } = await requireWms();
+  if (error) return error;
+  const { data, file } = await readForm(req);
+  const admin = user.role === 'ADMIN';
+  try {
+    switch (data.action) {
+      case 'setup': {
+        if (!admin) return bad('Only an admin can set up the warehouse database.', 403);
+        if ((await poolSettings()).sheetId) return bad('The warehouse database is already set up.');
+        const f = await file('workbook');
+        if (!f || !/\.xlsx$/i.test(f.name) || f.body.length > 8 * 1024 * 1024) return bad('Attach the starting workbook (.xlsx, under 8 MB).');
+        const id = await createFromWorkbook(f.body, 'Backbone WMS – Database (Jins · Nibit · Brandex)');
+        let { clientId } = await poolSettings();
+        if (!clientId) {
+          const client = (await prisma.client.findFirst({ where: { name: GROUP }, select: { id: true } })) ?? (await prisma.client.create({ data: { name: GROUP, notes: 'Warehouse client: one shared stock pool for Jins, Nibit and Brandex, split by platform.' }, select: { id: true } }));
+          clientId = client.id;
+          await prisma.companySettings.update({ where: { id: 'singleton' }, data: { wmsPoolClientId: clientId } });
+        }
+        await createAuditLog(user.id, 'WMS_POOL_SETUP', clientId, 'Client', { sheet: { before: null, after: id } });
+        return NextResponse.json({ data: { ok: true } });
+      }
+      case 'allocate':
+        await allocate(user.name, text(data.code), text(data.platform), whole(data.qty), text(data.note));
+        break;
+      case 'book': {
+        const lines = Array.isArray(data.lines) ? data.lines.map((l) => ({ code: text((l as { code?: unknown })?.code), qty: whole((l as { qty?: unknown })?.qty) })) : [];
+        const no = await bookShipment(user.name, { platform: text(data.platform), entity: text(data.entity), po: text(data.po), invoiceNo: text(data.invoiceNo), invoiceDate: text(data.invoiceDate), ewayBill: text(data.ewayBill), appointmentId: text(data.appointmentId), appointmentDate: text(data.appointmentDate), appointmentTime: text(data.appointmentTime), shipTo: text(data.shipTo), notes: text(data.notes, 500), lines }, { plan: await file('plan'), invoice: await file('invoice'), eway: await file('eway') }, null);
+        return NextResponse.json({ data: { ok: true, no } });
+      }
+      case 'dispatch':
+        await dispatch(user.name, text(data.no), { date: text(data.date), transporter: text(data.transporter), vehicle: text(data.vehicle) });
+        break;
+      case 'deliver': {
+        const received: Record<string, number> = {};
+        for (const [k, v] of Object.entries((data.received ?? {}) as Record<string, unknown>)) received[k] = whole(v);
+        await deliver(user.name, text(data.no), { date: text(data.date), grnNo: text(data.grnNo), received, notes: text(data.notes, 300) }, await file('grn'));
+        break;
+      }
+      case 'cancel':
+        await cancelPlan(user.name, text(data.no), null);
+        break;
+      case 'receive': {
+        const lines = Array.isArray(data.lines) ? data.lines.map((l) => { const x = l as Record<string, unknown>; return { code: text(x.code), invoiced: whole(x.invoiced) || 0, received: whole(x.received) || 0, unsellable: whole(x.unsellable) || 0 }; }) : [];
+        const no = await receiveInward(user.name, { inwardNo: text(data.inwardNo), supplier: text(data.supplier), invoiceNo: text(data.invoiceNo), invoiceDate: text(data.invoiceDate), date: text(data.date), grnNo: text(data.grnNo), notes: text(data.notes, 500), lines });
+        return NextResponse.json({ data: { ok: true, no } });
+      }
+      case 'poc': {
+        if (!admin) return bad('Only an admin can change what a client login sees.', 403);
+        const { clientId } = await poolSettings();
+        const book = await readBook();
+        const known = book ? platformsOf(book) : [];
+        const platforms = Array.isArray(data.platforms) ? [...new Set(data.platforms.map((p) => text(p)).filter((p) => known.includes(p)))] : [];
+        const row = clientId ? await prisma.clientUser.findFirst({ where: { id: text(data.id), clientId }, select: { id: true, email: true } }) : null;
+        if (!row) return bad('Client login not found.', 404);
+        await prisma.clientUser.update({ where: { id: row.id }, data: { platforms } });
+        await createAuditLog(user.id, 'WMS_POC_PLATFORMS', clientId!, 'Client', { [row.email]: { before: null, after: platforms.join(', ') || 'all' } });
+        break;
+      }
+      default:
+        return bad('Unknown action.');
+    }
+    return NextResponse.json({ data: { ok: true } });
+  } catch (e) { return fail(e); }
+}

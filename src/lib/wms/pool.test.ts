@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { allocationProblem, bookingProblem, buildPool, forPlatforms, nextId, nextNo, parseFile, fileRef, toCells, toRows, type Book } from './pool';
+
+const book = (): Book => ({
+  Items: [{ item_code: 'A1', fsn: '', description: 'Earbuds', brand: 'boAt', uom: 'PCS', reorder_level: 10, active: 'yes' }, { item_code: 'B2', fsn: '', description: 'Cable', brand: 'GDOT', uom: 'PCS', reorder_level: '', active: 'yes' }],
+  Ledger: [
+    { move_id: 'M00001', date: '2026-12-01', item_code: 'A1', type: 'OPENING', sellable: 500, unsellable: 3 },
+    { move_id: 'M00002', date: '2026-12-03', item_code: 'A1', type: 'DISPATCH', sellable: -100, unsellable: 0 },
+    { move_id: 'M00003', date: '2026-12-01', item_code: 'B2', type: 'OPENING', sellable: 40, unsellable: 0 },
+  ],
+  Allocations: [{ alloc_id: 'A00001', item_code: 'A1', platform: 'Amazon', qty: 300 }, { alloc_id: 'A00002', item_code: 'A1', platform: 'Blinkit', qty: 50 }],
+  Shipments: [{ shipment_no: 'SHP-2612-0001', status: 'PLANNED', platform: 'Amazon' }, { shipment_no: 'SHP-2612-0002', status: 'CANCELLED', platform: 'Amazon' }, { shipment_no: 'SHP-2612-0003', status: 'DISPATCHED', platform: 'Blinkit' }],
+  Shipment_Lines: [{ shipment_no: 'SHP-2612-0001', item_code: 'A1', qty_planned: 120 }, { shipment_no: 'SHP-2612-0002', item_code: 'A1', qty_planned: 999 }, { shipment_no: 'SHP-2612-0003', item_code: 'A1', qty_planned: 100, qty_dispatched: 100, qty_received: '' }],
+  Inwards: [{ inward_no: 'IN-2612-0001', status: 'EXPECTED' }],
+  Inward_Lines: [{ inward_no: 'IN-2612-0001', item_code: 'B2', qty_invoiced: 60 }],
+  Platforms: [{ platform: 'Amazon', active: 'yes' }, { platform: 'Blinkit', active: 'yes' }, { platform: 'Flipkart', active: 'yes' }, { platform: 'Old', active: 'no' }],
+  Entities: [{ entity: 'Jins' }, { entity: 'Nibit' }, { entity: 'Brandex' }],
+});
+
+describe('warehouse pool', () => {
+  it('works stock out from the rows', () => {
+    const pool = buildPool(book()), a = pool.items[0];
+    expect(pool.platforms).toEqual(['Amazon', 'Blinkit', 'Flipkart']);
+    expect(a).toMatchObject({ onHand: 400, unsellable: 3, allocated: 350, unallocated: 50, blocked: 120 });
+    expect(a.platforms.Amazon).toEqual({ allocated: 300, blocked: 120, free: 180 }); // cancelled and dispatched plans block nothing
+    expect(pool.items[1]).toMatchObject({ onHand: 40, expected: 60, allocated: 0, unallocated: 40 });
+    expect(pool.shipments[0].no).toBe('SHP-2612-0003'); // newest first
+    expect(pool.shipments[0].lines[0].received).toBeNull();
+  });
+  it('lets a booking take only what its platform has free', () => {
+    const pool = buildPool(book());
+    expect(bookingProblem(pool, 'Amazon', [{ code: 'A1', qty: 180 }])).toBeNull();
+    expect(bookingProblem(pool, 'Amazon', [{ code: 'A1', qty: 100 }, { code: 'A1', qty: 81 }])).toMatch(/only 180 is free for Amazon/);
+    expect(bookingProblem(pool, 'Flipkart', [{ code: 'A1', qty: 1 }])).toMatch(/only 0 is free/);
+    expect(bookingProblem(pool, 'Amazon', [{ code: 'ZZ', qty: 1 }])).toMatch(/not in the item list/);
+    expect(bookingProblem(pool, 'Amazon', [{ code: 'A1', qty: 0 }])).toMatch(/at least one/);
+    expect(bookingProblem(pool, 'Old', [{ code: 'A1', qty: 1 }])).toMatch(/platform/);
+  });
+  it('allocates only unallocated stock and releases only free stock', () => {
+    const pool = buildPool(book());
+    expect(allocationProblem(pool, 'A1', 'Flipkart', 50)).toBeNull();
+    expect(allocationProblem(pool, 'A1', 'Flipkart', 51)).toMatch(/Only 50/);
+    expect(allocationProblem(pool, 'A1', 'Amazon', -180)).toBeNull();
+    expect(allocationProblem(pool, 'A1', 'Amazon', -181)).toMatch(/Only 180 can be released/);
+    expect(allocationProblem(pool, 'A1', 'Amazon', 1.5)).toMatch(/whole number/);
+  });
+  it('shows a client POC only their platforms', () => {
+    const mine = forPlatforms(buildPool(book()), ['Blinkit']);
+    expect(mine.platforms).toEqual(['Blinkit']);
+    expect(mine.items).toHaveLength(1);
+    expect(mine.items[0]).toMatchObject({ code: 'A1', allocated: 50, onHand: 0, unallocated: 0 });
+    expect(Object.keys(mine.items[0].platforms)).toEqual(['Blinkit']);
+    expect(mine.shipments.map((s) => s.no)).toEqual(['SHP-2612-0003']);
+    expect(mine.inwards).toEqual([]);
+    expect(forPlatforms(buildPool(book()), []).platforms).toHaveLength(3); // no limit set = all
+  });
+  it('numbers documents and reads sheet rows', () => {
+    expect(nextNo('SHP', ['SHP-2612-0001', 'SHP-2612-0016', 'SHP-2611-0099'], new Date('2026-12-09T05:00:00Z'))).toBe('SHP-2612-0017');
+    expect(nextNo('IN', [], new Date('2026-12-31T20:00:00Z'))).toBe('IN-2701-0001'); // already January in India
+    expect(nextId('M', ['M00134', 'M00007'], 2)).toBe('M00137');
+    expect(toRows([['item_code', 'qty'], ['A1', 5], ['', ''], [' B2 ']])).toEqual([{ item_code: 'A1', qty: 5 }, { item_code: 'B2', qty: '' }]);
+    expect(toCells('Platforms', { active: 'yes', platform: 'Amazon', extra: 1 })).toEqual(['Amazon', 'yes']);
+    expect(parseFile(fileRef('abc', 'plan|v2.pdf'))).toEqual({ id: 'abc', name: 'plan v2.pdf' });
+    expect(parseFile('')).toBeNull();
+  });
+});

@@ -1,0 +1,285 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import { ArrowLeft, ExternalLink, Loader2, PackageCheck, Plus, Search, Truck, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { STATUS_LABEL, type Inward, type ItemStock, type Pool, type Shipment } from '@/lib/wms/pool';
+import { BookShipment, Docs, postForm } from '@/components/wms/BookShipment';
+import { cn } from '@/lib/utils';
+
+interface Poc { id: string; name: string; email: string; isActive: boolean; platforms: string[] }
+interface State { setup: boolean; admin: boolean; sheetUrl?: string | null; clientId?: string | null; pool?: Pool; pocs?: Poc[] }
+
+const API = '/api/wms/pool';
+const input = 'w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-white';
+const label = 'mb-1 block text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-violet-300/55';
+const card = 'rounded-xl border border-gray-200 bg-white dark:border-violet-900/40 dark:bg-surface-dark-3';
+const ghost = 'inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-white/10 dark:text-violet-100 dark:hover:bg-white/5';
+const primary = 'inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-50';
+const th = 'px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-violet-300/55';
+const td = 'px-3 py-2.5 text-sm text-gray-700 dark:text-violet-100';
+const strong = 'text-gray-900 dark:text-white';
+const muted = 'text-gray-500 dark:text-violet-300/55';
+const n = (v: number) => v.toLocaleString('en-IN');
+const today = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+const day = (d: string) => (/^\d{4}-\d{2}-\d{2}/.test(d) ? new Date(`${d.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }) : d);
+const TONE: Record<string, string> = { PLANNED: 'bg-amber-100 text-amber-900', DISPATCHED: 'bg-sky-100 text-sky-900', DELIVERED: 'bg-emerald-100 text-emerald-900', CANCELLED: 'bg-gray-100 text-gray-600', EXPECTED: 'bg-amber-100 text-amber-900', RECEIVED: 'bg-emerald-100 text-emerald-900' };
+const Pill = ({ s }: { s: string }) => <span className={cn('inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium', TONE[s] ?? 'bg-gray-100 text-gray-700')}>{STATUS_LABEL[s] ?? s}</span>;
+
+function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={title}>
+      <div className={cn(card, 'my-8 w-full p-5', wide ? 'max-w-3xl' : 'max-w-lg')}>
+        <div className="mb-4 flex items-center justify-between"><h2 className={cn('text-base font-semibold', strong)}>{title}</h2><button onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-white/10"><X className="h-4 w-4" /></button></div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export default function WarehousePoolPage() {
+  const [state, setState] = useState<State | null>(null), [error, setError] = useState('');
+  const [tab, setTab] = useState<'stock' | 'shipments' | 'inwards' | 'logins'>('stock');
+  const [q, setQ] = useState(''), [busy, setBusy] = useState(false);
+  const [dialog, setDialog] = useState<null | { kind: 'book' } | { kind: 'allocate'; item: ItemStock } | { kind: 'dispatch' | 'deliver'; s: Shipment } | { kind: 'receive'; inward: Inward | null }>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch(API, { cache: 'no-store' }); const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? 'Could not load the warehouse.');
+      setState(json.data); setError('');
+    } catch (e) { setError((e as Error).message); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const run = async (payload: Record<string, unknown>, ok: string, files?: Record<string, File | null>) => {
+    setBusy(true);
+    try { await postForm(API, payload, files); toast.success(ok); setDialog(null); await load(); return true; }
+    catch (e) { toast.error((e as Error).message); return false; }
+    finally { setBusy(false); }
+  };
+
+  const pool = state?.pool;
+  const items = useMemo(() => { const s = q.trim().toLowerCase(); return (pool?.items ?? []).filter((i) => !s || `${i.code} ${i.name} ${i.brand} ${i.fsn}`.toLowerCase().includes(s)); }, [pool, q]);
+  const totals = useMemo(() => (pool?.items ?? []).reduce((t, i) => ({ onHand: t.onHand + i.onHand, allocated: t.allocated + i.allocated, blocked: t.blocked + i.blocked, unallocated: t.unallocated + Math.max(i.unallocated, 0), short: t.short + (i.unallocated < 0 ? 1 : 0) }), { onHand: 0, allocated: 0, blocked: 0, unallocated: 0, short: 0 }), [pool]);
+
+  if (error) return <div className="p-6"><p className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p></div>;
+  if (!state) return <div className="flex items-center gap-2 p-6 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" />Loading the warehouse…</div>;
+
+  const head = (
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <Link href="/wms" className={cn('mb-1 inline-flex items-center gap-1 text-xs', muted)}><ArrowLeft className="h-3.5 w-3.5" />Warehouse</Link>
+        <h1 className={cn('text-xl font-semibold', strong)}>Jins · Nibit · Brandex</h1>
+        <p className={cn('text-sm', muted)}>One shared stock, split by platform. Booked shipment plans block their stock until they leave.</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {state.sheetUrl && <a href={state.sheetUrl} target="_blank" rel="noopener" className={ghost}><ExternalLink className="h-4 w-4" />Open the Google Sheet</a>}
+        {state.setup && <><button className={ghost} onClick={() => setDialog({ kind: 'receive', inward: null })}><PackageCheck className="h-4 w-4" />Receive stock</button><button className={primary} onClick={() => setDialog({ kind: 'book' })}><Plus className="h-4 w-4" />Book shipment</button></>}
+      </div>
+    </div>
+  );
+
+  if (!state.setup) return (
+    <div className="mx-auto max-w-2xl p-6">{head}
+      <div className={cn(card, 'p-6')}>
+        <h2 className={cn('text-base font-semibold', strong)}>Set up the warehouse database</h2>
+        {state.admin ? <Setup busy={busy} onGo={(file) => run({ action: 'setup' }, 'The warehouse database is ready.', { workbook: file })} /> : <p className={cn('mt-2 text-sm', muted)}>An admin needs to set up the database first.</p>}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="p-4 sm:p-6">{head}
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[['In the warehouse', n(totals.onHand), 'sellable units'], ['Allocated to platforms', n(totals.allocated), `${n(totals.blocked)} blocked in plans`], ['Not allocated', n(totals.unallocated), 'free to give to a platform'], ['Short', n(totals.short), 'products allocated beyond stock']].map(([a, b, c], i) => (
+          <div key={a} className={cn(card, 'p-4')}><p className={cn('text-xs uppercase tracking-wide', muted)}>{a}</p><p className={cn('mt-1 text-2xl font-semibold', i === 3 && totals.short > 0 ? 'text-red-600' : strong)}>{b}</p><p className={cn('text-xs', muted)}>{c}</p></div>
+        ))}
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-1" role="tablist">
+          {([['stock', 'Stock by platform'], ['shipments', `Shipments (${pool!.shipments.filter((s) => s.status === 'PLANNED' || s.status === 'DISPATCHED').length} open)`], ['inwards', 'Inwards'], ...(state.admin ? [['logins', 'Client logins']] : [])] as [typeof tab, string][]).map(([k, name]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('rounded-lg px-3 py-1.5 text-sm font-medium', tab === k ? 'bg-brand text-white' : 'text-gray-600 hover:bg-gray-100 dark:text-violet-200 dark:hover:bg-white/5')}>{name}</button>)}
+        </div>
+        {tab === 'stock' && <div className="relative"><Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-gray-400" /><input aria-label="Search products" placeholder="Search product or ASIN" className={cn(input, 'w-64 pl-9')} value={q} onChange={(e) => setQ(e.target.value)} /></div>}
+      </div>
+
+      {tab === 'stock' && (
+        <div className={cn(card, 'overflow-x-auto')}>
+          <table className="w-full min-w-[900px]">
+            <thead><tr className="border-b border-gray-200 dark:border-violet-900/40"><th className={th}>Product</th><th className={cn(th, 'text-right')}>In warehouse</th>{pool!.platforms.map((p) => <th key={p} className={cn(th, 'text-right')}>{p}</th>)}<th className={cn(th, 'text-right')}>Not allocated</th><th className={th} /></tr></thead>
+            <tbody>
+              {items.map((i) => (
+                <tr key={i.code} className="border-b border-gray-100 last:border-0 dark:border-violet-900/20">
+                  <td className={td}><p className={cn('font-medium', strong)}>{i.name}</p><p className={cn('text-xs', muted)}>{i.code}{i.brand && ` · ${i.brand}`}{i.unsellable > 0 && ` · ${n(i.unsellable)} unsellable`}{i.expected > 0 && ` · ${n(i.expected)} on the way in`}</p></td>
+                  <td className={cn(td, 'text-right font-medium', i.onHand < 0 && 'text-red-600')}>{n(i.onHand)}</td>
+                  {pool!.platforms.map((p) => { const x = i.platforms[p]; return <td key={p} className={cn(td, 'text-right')}>{x && (x.allocated || x.blocked) ? <><span className={cn('font-medium', strong)}>{n(x.allocated)}</span>{x.blocked > 0 && <span className="block text-xs text-amber-700 dark:text-amber-300">{n(x.blocked)} blocked · {n(x.free)} free</span>}</> : <span className={muted}>–</span>}</td>; })}
+                  <td className={cn(td, 'text-right font-medium', i.unallocated < 0 ? 'text-red-600' : strong)}>{n(i.unallocated)}</td>
+                  <td className={cn(td, 'text-right')}><button className={ghost} onClick={() => setDialog({ kind: 'allocate', item: i })}>Allocate</button></td>
+                </tr>
+              ))}
+              {items.length === 0 && <tr><td colSpan={pool!.platforms.length + 4} className={cn(td, 'py-8 text-center', muted)}>No product matches.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {tab === 'shipments' && (
+        <div className="space-y-3">
+          {pool!.shipments.length === 0 && <p className={cn(card, 'p-6 text-sm', muted)}>No shipments yet.</p>}
+          {pool!.shipments.map((s) => (
+            <div key={s.no} className={cn(card, 'p-4')}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className={cn('flex flex-wrap items-center gap-2 text-sm font-semibold', strong)}>{s.no}<Pill s={s.status} /><span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-900">{s.platform}</span>{s.entity && <span className={cn('text-xs font-normal', muted)}>{s.entity}</span>}</p>
+                  <p className={cn('mt-1 text-xs', muted)}>{[s.po && `PO ${s.po}`, s.invoiceNo && `Invoice ${s.invoiceNo}`, s.ewayBill && `E-way ${s.ewayBill}`, s.shipTo && `to ${s.shipTo}`, s.appointmentDate && `appointment ${day(s.appointmentDate)} ${s.appointmentTime}`].filter(Boolean).join(' · ')}</p>
+                  <p className={cn('mt-0.5 text-xs', muted)}>{[s.plannedOn && `planned ${day(s.plannedOn)}`, s.dispatchedOn && `dispatched ${day(s.dispatchedOn)}`, s.deliveredOn && `delivered ${day(s.deliveredOn)}`, s.grnNo && `GRN ${s.grnNo}`, s.createdBy && `by ${s.createdBy}`].filter(Boolean).join(' · ')}</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {s.status === 'PLANNED' && <><button className={ghost} disabled={busy} onClick={() => { if (window.confirm(`Cancel ${s.no}? Its ${n(s.units)} units become free again.`)) run({ action: 'cancel', no: s.no }, 'Plan cancelled. Stock is free again.'); }}>Cancel</button><button className={primary} onClick={() => setDialog({ kind: 'dispatch', s })}><Truck className="h-4 w-4" />Mark dispatched</button></>}
+                  {s.status === 'DISPATCHED' && <button className={primary} onClick={() => setDialog({ kind: 'deliver', s })}><PackageCheck className="h-4 w-4" />Enter delivery GRN</button>}
+                </div>
+              </div>
+              <ul className="mt-3 divide-y divide-gray-100 text-sm dark:divide-violet-900/20">
+                {s.lines.map((l) => <li key={l.code} className="flex flex-wrap justify-between gap-2 py-1.5"><span className={td.replace('px-3 py-2.5 ', '')}>{l.name || l.code} <span className={cn('text-xs', muted)}>{l.code}</span></span><span className={cn('font-medium', strong)}>{n(l.planned)}{l.received != null && <span className={cn('ml-2 text-xs font-normal', l.received < l.dispatched ? 'text-red-600' : 'text-emerald-700')}>received {n(l.received)}</span>}</span></li>)}
+              </ul>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><Docs s={s} base={`${API}/file`} /><span className={cn('text-xs', muted)}>{n(s.units)} units{s.notes && ` · ${s.notes}`}</span></div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'inwards' && (
+        <div className="space-y-3">
+          {pool!.inwards.length === 0 && <p className={cn(card, 'p-6 text-sm', muted)}>Nothing has come in yet. Use “Receive stock” when it does.</p>}
+          {pool!.inwards.map((w) => (
+            <div key={w.no} className={cn(card, 'p-4')}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div><p className={cn('flex items-center gap-2 text-sm font-semibold', strong)}>{w.no}<Pill s={w.status} /></p>
+                  <p className={cn('mt-1 text-xs', muted)}>{[w.supplier, w.invoiceNo && `Invoice ${w.invoiceNo}`, w.expectedOn && `expected ${day(w.expectedOn)}`, w.receivedOn && `received ${day(w.receivedOn)}`, w.grnNo && `GRN ${w.grnNo}`, w.transporter, w.notes].filter(Boolean).join(' · ')}</p></div>
+                {w.status === 'EXPECTED' && <button className={primary} onClick={() => setDialog({ kind: 'receive', inward: w })}><PackageCheck className="h-4 w-4" />Receive</button>}
+              </div>
+              <ul className="mt-3 divide-y divide-gray-100 text-sm dark:divide-violet-900/20">{w.lines.map((l) => <li key={l.code} className="flex justify-between gap-2 py-1.5"><span className="text-gray-700 dark:text-violet-100">{l.name || l.code} <span className={cn('text-xs', muted)}>{l.code}</span></span><span className={cn('font-medium', strong)}>{n(l.invoiced)} invoiced{w.status === 'RECEIVED' && ` · ${n(l.received)} received${l.unsellable ? ` (${n(l.unsellable)} unsellable)` : ''}`}</span></li>)}</ul>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'logins' && (
+        <div className={cn(card, 'p-5')}>
+          <p className={cn('text-sm', muted)}>Each client contact sees and books only for the platforms ticked here. No tick means all platforms. Add or remove logins on the <Link className="font-medium text-brand underline dark:text-violet-200" href={`/clients/${state.clientId}?tab=value`}>client&apos;s profile</Link>; preview <a className="font-medium text-brand underline dark:text-violet-200" href={`/client/warehouse?as=${state.clientId}`} target="_blank" rel="noopener">what they see</a>.</p>
+          {(state.pocs ?? []).length === 0 ? <p className={cn('mt-4 text-sm', strong)}>No client logins yet.</p> : (
+            <ul className="mt-4 divide-y divide-gray-100 dark:divide-violet-900/20">
+              {state.pocs!.map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div><p className={cn('text-sm font-medium', strong)}>{p.name}{!p.isActive && <span className={cn('ml-2 text-xs font-normal', muted)}>switched off</span>}</p><p className={cn('text-xs', muted)}>{p.email}</p></div>
+                  <div className="flex flex-wrap gap-3">{pool!.platforms.map((pl) => <label key={pl} className="inline-flex items-center gap-1.5 text-sm text-gray-700 dark:text-violet-100"><input type="checkbox" disabled={busy} checked={p.platforms.includes(pl)} onChange={(e) => run({ action: 'poc', id: p.id, platforms: e.target.checked ? [...p.platforms, pl] : p.platforms.filter((x) => x !== pl) }, 'Saved.')} />{pl}</label>)}</div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {dialog?.kind === 'book' && <Dialog wide title="Book a shipment" onClose={() => setDialog(null)}><BookShipment items={pool!.items} platforms={pool!.platforms} entities={pool!.entities} endpoint={API} onCancel={() => setDialog(null)} onDone={(no) => { toast.success(`${no} booked. Its stock is blocked.`); setDialog(null); setTab('shipments'); load(); }} /></Dialog>}
+      {dialog?.kind === 'allocate' && <Allocate item={dialog.item} platforms={pool!.platforms} busy={busy} onClose={() => setDialog(null)} onGo={(platform, qty, note) => run({ action: 'allocate', code: dialog.item.code, platform, qty, note }, 'Allocation saved.')} />}
+      {dialog?.kind === 'dispatch' && <Dispatch s={dialog.s} busy={busy} onClose={() => setDialog(null)} onGo={(v) => run({ action: 'dispatch', no: dialog.s.no, ...v }, `${dialog.s.no} dispatched.`)} />}
+      {dialog?.kind === 'deliver' && <Deliver s={dialog.s} busy={busy} onClose={() => setDialog(null)} onGo={(v, file) => run({ action: 'deliver', no: dialog.s.no, ...v }, `Delivery GRN saved for ${dialog.s.no}.`, { grn: file })} />}
+      {dialog?.kind === 'receive' && <Receive inward={dialog.inward} items={pool!.items} busy={busy} onClose={() => setDialog(null)} onGo={(v) => run({ action: 'receive', ...v }, 'Stock received.')} />}
+    </div>
+  );
+
+}
+
+function Setup({ busy, onGo }: { busy: boolean; onGo: (f: File) => void }) {
+  const [file, setFile] = useState<File | null>(null);
+  return (
+    <div className="mt-2 space-y-4 text-sm text-gray-700 dark:text-violet-100">
+      <p>Upload the starting workbook (<b>Backbone_WMS_Database_Jins_Nibit_Brandex.xlsx</b>). The Desk turns it into a Google Sheet in the connected Google Drive, in the folder “Backbone Desk – Warehouse”, and keeps every movement there from then on.</p>
+      <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-sm file:mr-2 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-1.5" />
+      <button className={primary} disabled={!file || busy} onClick={() => file && onGo(file)}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}Create the database</button>
+    </div>
+  );
+}
+
+function Allocate({ item, platforms, busy, onClose, onGo }: { item: ItemStock; platforms: string[]; busy: boolean; onClose: () => void; onGo: (platform: string, qty: number, note: string) => void }) {
+  const [platform, setPlatform] = useState(platforms[0] ?? ''), [mode, setMode] = useState<'add' | 'release'>('add'), [qty, setQty] = useState(''), [note, setNote] = useState('');
+  const now = item.platforms[platform] ?? { allocated: 0, blocked: 0, free: 0 };
+  const max = mode === 'add' ? Math.max(item.unallocated, 0) : Math.max(now.free, 0), v = Math.floor(Number(qty)) || 0;
+  return (
+    <Dialog title={`Allocate · ${item.name}`} onClose={onClose}>
+      <p className={cn('mb-3 text-sm', muted)}>{n(item.onHand)} in the warehouse · {n(item.allocated)} allocated · <b className={strong}>{n(item.unallocated)} not allocated</b></p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block"><span className={label}>Platform</span><select className={input} value={platform} onChange={(e) => setPlatform(e.target.value)}>{platforms.map((p) => <option key={p}>{p}</option>)}</select></label>
+        <label className="block"><span className={label}>Change</span><select className={input} value={mode} onChange={(e) => setMode(e.target.value as 'add')}><option value="add">Allocate more</option><option value="release">Release back</option></select></label>
+        <label className="block"><span className={label}>Units (up to {n(max)})</span><input type="number" min={1} max={max} className={input} value={qty} onChange={(e) => setQty(e.target.value)} /></label>
+        <label className="block"><span className={label}>Note</span><input className={input} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+      </div>
+      <p className={cn('mt-3 text-xs', muted)}>{platform} now: {n(now.allocated)} allocated, {n(now.blocked)} blocked in plans, {n(now.free)} free.</p>
+      <div className="mt-4 flex justify-end gap-2"><button className={ghost} onClick={onClose}>Close</button><button className={primary} disabled={busy || v < 1 || v > max} onClick={() => onGo(platform, mode === 'add' ? v : -v, note)}>Save</button></div>
+    </Dialog>
+  );
+}
+
+function Dispatch({ s, busy, onClose, onGo }: { s: Shipment; busy: boolean; onClose: () => void; onGo: (v: { date: string; transporter: string; vehicle: string }) => void }) {
+  const [v, setV] = useState({ date: today(), transporter: s.transporter, vehicle: s.vehicle });
+  return (
+    <Dialog title={`Dispatch ${s.no}`} onClose={onClose}>
+      <p className={cn('mb-3 text-sm', muted)}>{n(s.units)} units leave the warehouse for {s.platform}. This takes them off the stock.</p>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="block"><span className={label}>Date</span><input type="date" max={today()} className={input} value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} /></label>
+        <label className="block"><span className={label}>Transporter</span><input className={input} value={v.transporter} onChange={(e) => setV({ ...v, transporter: e.target.value })} /></label>
+        <label className="block"><span className={label}>Vehicle no.</span><input className={input} value={v.vehicle} onChange={(e) => setV({ ...v, vehicle: e.target.value })} /></label>
+      </div>
+      <div className="mt-4 flex justify-end gap-2"><button className={ghost} onClick={onClose}>Close</button><button className={primary} disabled={busy} onClick={() => onGo(v)}>Mark dispatched</button></div>
+    </Dialog>
+  );
+}
+
+function Deliver({ s, busy, onClose, onGo }: { s: Shipment; busy: boolean; onClose: () => void; onGo: (v: { date: string; grnNo: string; received: Record<string, number>; notes: string }, file: File | null) => void }) {
+  const [date, setDate] = useState(today()), [grnNo, setGrnNo] = useState(''), [notes, setNotes] = useState(''), [file, setFile] = useState<File | null>(null);
+  const [got, setGot] = useState<Record<string, string>>(Object.fromEntries(s.lines.map((l) => [l.code, String(l.dispatched)])));
+  return (
+    <Dialog wide title={`Delivery GRN · ${s.no}`} onClose={onClose}>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="block"><span className={label}>Delivered on</span><input type="date" min={s.dispatchedOn} max={today()} className={input} value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <label className="block"><span className={label}>GRN number *</span><input className={input} value={grnNo} onChange={(e) => setGrnNo(e.target.value)} /></label>
+        <label className="block"><span className={label}>GRN copy</span><input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv" className="block w-full text-sm file:mr-2 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-1.5" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
+      </div>
+      <table className="mt-4 w-full"><thead><tr><th className={th}>Product</th><th className={cn(th, 'text-right')}>Dispatched</th><th className={cn(th, 'text-right')}>Received</th></tr></thead>
+        <tbody>{s.lines.map((l) => <tr key={l.code}><td className={td}>{l.name || l.code}</td><td className={cn(td, 'text-right')}>{n(l.dispatched)}</td><td className={cn(td, 'text-right')}><input aria-label={`Received ${l.code}`} type="number" min={0} max={l.dispatched} className={cn(input, 'ml-auto w-28 text-right')} value={got[l.code] ?? ''} onChange={(e) => setGot({ ...got, [l.code]: e.target.value })} /></td></tr>)}</tbody></table>
+      <label className="mt-3 block"><span className={label}>Notes (shortage, damage)</span><input className={input} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
+      <div className="mt-4 flex justify-end gap-2"><button className={ghost} onClick={onClose}>Close</button><button className={primary} disabled={busy || !grnNo.trim()} onClick={() => onGo({ date, grnNo, notes, received: Object.fromEntries(Object.entries(got).map(([k, x]) => [k, Math.floor(Number(x)) || 0])) }, file)}>Save GRN</button></div>
+    </Dialog>
+  );
+}
+
+function Receive({ inward, items, busy, onClose, onGo }: { inward: Inward | null; items: ItemStock[]; busy: boolean; onClose: () => void; onGo: (v: Record<string, unknown>) => void }) {
+  const [v, setV] = useState({ supplier: inward?.supplier ?? '', invoiceNo: inward?.invoiceNo ?? '', invoiceDate: inward?.invoiceDate ?? '', date: today(), grnNo: '', notes: '' });
+  const [lines, setLines] = useState<{ code: string; invoiced: string; received: string; unsellable: string }[]>(inward ? inward.lines.map((l) => ({ code: l.code, invoiced: String(l.invoiced), received: String(l.invoiced), unsellable: '0' })) : [{ code: '', invoiced: '', received: '', unsellable: '0' }]);
+  const edit = (i: number, k: string, x: string) => setLines((p) => p.map((l, j) => (j === i ? { ...l, [k]: x } : l)));
+  return (
+    <Dialog wide title={inward ? `Receive ${inward.no}` : 'Receive stock (inward GRN)'} onClose={onClose}>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="block"><span className={label}>Supplier</span><input className={input} disabled={!!inward} value={v.supplier} onChange={(e) => setV({ ...v, supplier: e.target.value })} /></label>
+        <label className="block"><span className={label}>Invoice number</span><input className={input} disabled={!!inward} value={v.invoiceNo} onChange={(e) => setV({ ...v, invoiceNo: e.target.value })} /></label>
+        <label className="block"><span className={label}>Received on</span><input type="date" max={today()} className={input} value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} /></label>
+        <label className="block"><span className={label}>GRN number</span><input className={input} value={v.grnNo} onChange={(e) => setV({ ...v, grnNo: e.target.value })} /></label>
+        <label className="block sm:col-span-2"><span className={label}>Notes</span><input className={input} value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} /></label>
+      </div>
+      <div className="mt-4 space-y-2">
+        <div className={cn('grid grid-cols-[1fr_5.5rem_5.5rem_5.5rem] gap-2 text-xs uppercase tracking-wide', muted)}><span>Product</span><span>Invoiced</span><span>Received</span><span>Unsellable</span></div>
+        {lines.map((l, i) => (
+          <div key={i} className="grid grid-cols-[1fr_5.5rem_5.5rem_5.5rem] gap-2">
+            <select aria-label="Product" className={input} value={l.code} onChange={(e) => edit(i, 'code', e.target.value)}><option value="">Choose a product…</option>{items.map((c) => <option key={c.code} value={c.code}>{c.name} · {c.code}</option>)}</select>
+            {(['invoiced', 'received', 'unsellable'] as const).map((k) => <input key={k} aria-label={k} type="number" min={0} className={input} value={l[k]} onChange={(e) => edit(i, k, e.target.value)} />)}
+          </div>
+        ))}
+        <button type="button" className="inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline dark:text-violet-200" onClick={() => setLines((p) => [...p, { code: '', invoiced: '', received: '', unsellable: '0' }])}><Plus className="h-4 w-4" />Add another product</button>
+      </div>
+      <p className={cn('mt-3 text-xs', muted)}>Received stock is added to the warehouse as “not allocated”. Allocate it to a platform afterwards.</p>
+      <div className="mt-4 flex justify-end gap-2"><button className={ghost} onClick={onClose}>Close</button><button className={primary} disabled={busy} onClick={() => onGo({ ...v, inwardNo: inward?.no ?? '', lines: lines.filter((l) => l.code).map((l) => ({ code: l.code, invoiced: Math.floor(Number(l.invoiced)) || 0, received: Math.floor(Number(l.received)) || 0, unsellable: Math.floor(Number(l.unsellable)) || 0 })) })}>Save</button></div>
+    </Dialog>
+  );
+}

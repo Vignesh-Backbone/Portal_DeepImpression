@@ -330,6 +330,7 @@ model ClientUser {
   passwordHash String?   // empty until the person sets it through the emailed link
   clientId     String
   isActive     Boolean   @default(true)
+  platforms    String[]  @default([]) // warehouse pool: the platforms this person may see and book for; empty = all
   invitedAt    DateTime?
   lastLoginAt  DateTime?
   createdById  String?
@@ -723,6 +724,8 @@ model CompanySettings {
   address        String?  // shown in payslip header
   payslipFooter  String?  // e.g. "Backbone · Enabling you for next level"
   legalName      String?  // trade name on the GST certificate
+  wmsPoolSheetId  String?  // the Google Sheet holding the shared warehouse pool (see src/lib/wms/pool.ts)
+  wmsPoolClientId String?  // the client whose logins see that pool
   gstin          String?
   officeAddress  String?  // where the team works (the Google Business address)
   phone          String?
