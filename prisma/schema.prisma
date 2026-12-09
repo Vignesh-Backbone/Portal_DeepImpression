@@ -1821,6 +1821,25 @@ model BankTxn {
   @@index([uploadId])
 }
 
+// An invoice to a client or a bill from a vendor, seen in mail (info@ is in CC on every invoice). It counts in the P&L only until
+// a Tally Day Book covers its date; after that Tally is the record and this row is only matched against it (src/lib/finance/pnl/docs.ts).
+model FinDoc {
+  id        String   @id @default(cuid()) @map("_id")
+  kind      String   // SALES (our invoice to a client) | PURCHASE (a bill from a vendor)
+  date      String   // the invoice date, yyyy-MM-dd
+  party     String
+  amount    Float    // rupees, including GST
+  docNo     String?
+  ref       String?  // the mail's Message-ID
+  subject   String?
+  sender    String?
+  ignored   Boolean  @default(false) // left out by an admin (read wrongly, a quotation, not ours)
+  createdAt DateTime @default(now())
+
+  @@index([date])
+  @@index([ref])
+}
+
 model FinUpload {
   id             String   @id @default(cuid()) @map("_id")
   kind           String   // PLAN | TALLY | BANK

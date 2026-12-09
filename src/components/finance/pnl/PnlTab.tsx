@@ -10,7 +10,7 @@ import { Cashflow, CashflowCards } from './Cashflow';
 import { PNL_FOLDERS } from './folders';
 import { dayName, lakh, monthName, usePnl, usePnlAction, type PnlData } from './usePnl';
 
-type View = 'cashflow' | 'months' | 'income' | 'expense' | 'receivables' | 'bank' | 'match' | 'uploads';
+type View = 'cashflow' | 'months' | 'income' | 'expense' | 'receivables' | 'bank' | 'match' | 'docs' | 'uploads';
 type UploadKind = 'TALLY' | 'BANK' | 'PLAN';
 
 const CARD = 'rounded-xl border border-gray-200 bg-white dark:border-violet-900/40 dark:bg-surface-dark-3';
@@ -34,7 +34,7 @@ export function PnlTab() {
   const owed = data.receivables.reduce((n, r) => n + Math.max(0, r.outstanding), 0);
   const VIEWS: [View, string][] = [
     ['cashflow', 'Cashflow: invoice, GST, TDS'], ['months', 'Plan vs actual'], ['income', 'Income'], ['expense', 'Expenses'], ['receivables', 'Receivables'], ['bank', 'Bank'],
-    ['match', `Not matched${data.unmapped.length ? ` (${data.unmapped.length})` : ''}`], ['uploads', 'Uploads'],
+    ['match', `Not matched${data.unmapped.length ? ` (${data.unmapped.length})` : ''}`], ['docs', `From mail${data.docs.length ? ` (${data.docs.length})` : ''}`], ['uploads', 'Uploads'],
   ];
 
   return (
@@ -71,7 +71,7 @@ export function PnlTab() {
         <StatCard label="Income so far" value={done.length ? inr(Math.round(incA)) : '—'} note={done.length ? `Plan ${inr(Math.round(incP))} · ${pct(incA, incP)}` : 'Upload a Tally Day Book'} tone={done.length && incA < incP ? 'text-rose-600' : undefined} />
         <StatCard label="Expenses so far" value={done.length ? inr(Math.round(expA)) : '—'} note={done.length ? `Plan ${inr(Math.round(expP))} · ${pct(expA, expP)}` : undefined} tone={done.length && expA > expP ? 'text-rose-600' : undefined} />
         <StatCard label="Profit so far" value={done.length ? inr(Math.round(incA - expA)) : '—'} note={done.length ? `Plan ${inr(Math.round(incP - expP))} · ${done.length} month${done.length > 1 ? 's' : ''}` : undefined} tone={done.length ? (incA - expA < 0 ? 'text-red-600' : 'text-green-600') : undefined} />
-        <StatCard label="To collect" value={data.receivables.length ? inr(Math.round(owed)) : '—'} note="Invoiced in Tally, not yet received" />
+        <StatCard label="To collect" value={data.receivables.length ? inr(Math.round(owed)) : '—'} note={data.docs.some((d) => d.state === 'COUNTED' && d.kind === 'SALES') ? "Invoiced in Tally or by mail, not yet received" : "Invoiced in Tally, not yet received"} />
       </div>
 
       <CashflowCards data={data} />
@@ -96,6 +96,7 @@ export function PnlTab() {
       {view === 'receivables' && <Receivables data={data} />}
       {view === 'bank' && <Bank data={data} />}
       {view === 'match' && <Match data={data} />}
+      {view === 'docs' && <Docs data={data} />}
       {view === 'uploads' && <Uploads data={data} />}
 
       {upload && <UploadModal kind={upload} data={data} onClose={() => setUpload(null)} />}
@@ -116,6 +117,59 @@ function TallyFrom({ data }: { data: PnlData }) {
         {data.months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
       </select>
     </label>
+  );
+}
+
+const DOC_STATE: Record<string, { label: string; tone: string; hint: string }> = {
+  COUNTED: { label: 'Counted', tone: 'bg-violet-100 text-violet-800', hint: 'No Tally upload covers this date yet, so it is in the numbers for now' },
+  IN_TALLY: { label: 'In Tally', tone: 'bg-emerald-100 text-emerald-800', hint: 'Tally has it, so only the Tally voucher is counted' },
+  NOT_IN_TALLY: { label: 'Not in Tally', tone: 'bg-amber-100 text-amber-900', hint: 'Tally covers this date but has no matching voucher. Not counted: check why it was not booked' },
+  WORKBOOK: { label: 'Workbook month', tone: 'bg-gray-100 text-gray-600', hint: 'This month takes its actuals from the cashflow workbook' },
+  IGNORED: { label: 'Left out', tone: 'bg-gray-100 text-gray-500', hint: 'Left out by an admin' },
+};
+
+/** Invoices and bills seen in mail (info@ in CC), and where each stands against Tally and the bank. */
+function Docs({ data }: { data: PnlData }) {
+  const act = usePnlAction();
+  const counted = data.docs.filter((d) => d.state === 'COUNTED');
+  const missing = data.docs.filter((d) => d.state === 'NOT_IN_TALLY');
+  const sum = (k: string) => counted.filter((d) => d.kind === k).reduce((n, d) => n + d.amount, 0);
+  return (
+    <div className="space-y-4">
+      <div className={cn(CARD, 'p-4 text-sm text-gray-600 dark:text-violet-200/80')}>
+        <p>Every invoice sent to a client and every bill received with <span className="font-medium">info@backboneindia.com</span> in CC is recorded here by itself. It counts in the numbers only until a Tally Day Book covers its date. After that Tally is the record, so nothing is counted twice. Bank statements only mark it paid.</p>
+        <p className="mt-1.5 text-xs text-gray-400">Counted now: {counted.length} ({inr(Math.round(sum('SALES')))} invoiced, {inr(Math.round(sum('PURCHASE')))} in bills, both with GST){missing.length ? ` · ${missing.length} not found in Tally` : ''}</p>
+      </div>
+      <div className={cn(CARD, 'overflow-x-auto')}>
+        {data.docs.length === 0 ? <Empty text="Nothing has come in by mail yet. Keep info@backboneindia.com in CC on invoices and bills." /> : (
+          <table className="w-full min-w-[820px] text-sm">
+            <thead className="bg-gray-50 text-xs uppercase tracking-wider text-gray-500 dark:bg-white/[0.03] dark:text-violet-300/55">
+              <tr><th className="px-3 py-2.5 text-left">Date</th><th className="px-3 py-2.5 text-left">Type</th><th className="px-3 py-2.5 text-left">Party</th><th className="px-3 py-2.5 text-left">No.</th><th className={TH}>Amount</th><th className="px-3 py-2.5 text-left">Status</th><th className="px-3 py-2.5 text-left">Paid</th><th /></tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100 dark:divide-violet-900/30">
+              {data.docs.map((d) => {
+                const st = DOC_STATE[d.state] ?? DOC_STATE.COUNTED;
+                return (
+                  <tr key={d.id} className={d.state === 'IGNORED' ? 'opacity-60' : undefined}>
+                    <td className="whitespace-nowrap px-3 py-2">{dayName(d.date)}</td>
+                    <td className="px-3 py-2">{d.kind === 'SALES' ? 'Client invoice' : 'Bill'}</td>
+                    <td className="px-3 py-2"><p className="font-medium text-gray-900 dark:text-white">{d.party}</p>{!d.lineId && d.state === 'COUNTED' && <p className="text-xs text-amber-700">Not matched to a plan line yet: see Not matched</p>}{d.subject && <p className="max-w-xs truncate text-xs text-gray-400" title={d.subject}>{d.subject}</p>}</td>
+                    <td className="px-3 py-2 text-gray-500">{d.docNo ?? '—'}</td>
+                    <td className={TD}>{inr(d.amount)}</td>
+                    <td className="px-3 py-2"><span title={st.hint} className={cn('whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium', st.tone)}>{st.label}{d.tallyDate ? ` · ${dayName(d.tallyDate)}` : ''}</span></td>
+                    <td className="whitespace-nowrap px-3 py-2 text-gray-500">{d.paidOn ? dayName(d.paidOn) : '—'}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">
+                      <button className={cn(BTN_GHOST, 'px-3 py-1.5')} disabled={act.isPending} title={d.state === 'IGNORED' ? 'Count it again' : 'Read wrongly, a quotation, or not ours'}
+                        onClick={() => act.mutate({ url: `/api/finance/pnl/docs/${d.id}`, method: 'PATCH', body: { ignored: d.state !== 'IGNORED' }, ok: d.state === 'IGNORED' ? 'Brought back' : 'Left out' })}>{d.state === 'IGNORED' ? 'Bring back' : 'Leave out'}</button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
   );
 }
 

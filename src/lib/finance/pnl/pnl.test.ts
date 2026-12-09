@@ -5,6 +5,7 @@ import { kindOf, parseDayBook } from './daybook';
 import { parseBankStatement } from './bank';
 import { readPlanWorkbook } from './plan';
 import { computePnl, type LineLike } from './compute';
+import { reviewDocs, sameDoc, type DocLike } from './docs';
 
 const book = (sheets: Record<string, unknown[][]>) => {
   const wb = XLSX.utils.book_new();
@@ -192,5 +193,55 @@ describe('GST and TDS per month', () => {
     expect(r.monthly[0].taxPlan).toEqual({ gstCharged: 18000, tdsByClients: 10000, gstOnBills: 3600, tdsOnVendors: 2000 });
     expect(r.monthly[0].taxActual).toEqual({ gstCharged: 16200, tdsByClients: 9000, gstOnBills: 3600, tdsOnVendors: 2000 });
     expect(r.monthly[1].taxActual).toBeNull(); // no Tally for December yet
+  });
+});
+
+describe('invoices and bills seen in mail', () => {
+  const lineOf = (p: string) => (/boat/i.test(p) ? { id: 'boat', gstRate: 0.18, tdsRate: 0.1 } : /rent/i.test(p) ? { id: 'rent', gstRate: 0, tdsRate: 0 } : null);
+  const doc = (id: string, o: Partial<DocLike>): DocLike => ({ id, kind: 'SALES', date: '2026-12-08', party: 'Boat Lifestyle Pvt Ltd', amount: 59000, docNo: 'BB/26-27/101', ignored: false, ...o });
+  const ranges = [{ from: '2026-11-29', to: '2026-12-05' }];
+  const state = (r: ReturnType<typeof reviewDocs>, id: string) => r.reviews.find((x) => x.id === id)!.state;
+
+  it('counts a captured invoice only while no Tally upload covers its date', () => {
+    const r = reviewDocs({ docs: [doc('a', {}), doc('b', { date: '2026-12-03', docNo: 'BB/26-27/099', amount: 1180 })], vouchers: [], ranges, bank: [], lineOf });
+    expect(state(r, 'a')).toBe('COUNTED');
+    expect(state(r, 'b')).toBe('NOT_IN_TALLY');
+    expect(r.provisional).toEqual([{ date: '2026-12-08', kind: 'SALES', party: 'Boat Lifestyle Pvt Ltd', amount: 59000, vchNo: 'BB/26-27/101' }]);
+  });
+  it('never adds it on top once Tally has the invoice, by number or by party, amount and date', () => {
+    const vouchers = [
+      { date: '2026-12-09', kind: 'SALES', party: 'Boat', amount: 59000, vchNo: 'BB/26-27/101' },
+      { date: '2026-12-02', kind: 'PURCHASE', party: 'Office Rent', amount: 200000, vchNo: '14' },
+    ];
+    const docs = [doc('a', {}), doc('c', { kind: 'PURCHASE', party: 'Office rent', date: '2026-12-01', amount: 200000, docNo: 'INV-77' })];
+    const r = reviewDocs({ docs, vouchers, ranges: [{ from: '2026-11-29', to: '2026-12-12' }], bank: [], lineOf });
+    expect(r.reviews.map((x) => x.state)).toEqual(['IN_TALLY', 'IN_TALLY']);
+    expect(r.provisional).toEqual([]);
+    // the P&L therefore sees the Tally voucher alone
+    const lines: LineLike[] = [{ id: 'boat', kind: 'INCOME', group: 'E-Com', name: 'Boat', gstRate: 0.18, tdsRate: 0.1, aliases: ['Boat Lifestyle Pvt Ltd'], plan: {} }];
+    expect(computePnl({ months: ['2026-12'], lines, vouchers: [...vouchers, ...r.provisional], bank: [] }).lines[0].actual).toEqual({ '2026-12': 50000 });
+  });
+  it('one Tally voucher settles one captured invoice, not two', () => {
+    const vouchers = [{ date: '2026-12-08', kind: 'SALES', party: 'Boat', amount: 59000, vchNo: null }];
+    const docs = [doc('a', { docNo: null }), doc('b', { docNo: null, date: '2026-12-09' })];
+    const r = reviewDocs({ docs, vouchers, ranges: [], bank: [], lineOf });
+    expect(r.reviews.map((x) => x.state)).toEqual(['IN_TALLY', 'COUNTED']);
+  });
+  it('uses the bank only to mark it paid, in full or less TDS', () => {
+    const bank = [{ date: '2026-12-20', withdrawal: 0, deposit: 54000 }, { date: '2026-12-01', withdrawal: 0, deposit: 59000 }];
+    const r = reviewDocs({ docs: [doc('a', {})], vouchers: [], ranges: [], bank, lineOf });
+    expect(r.reviews[0]).toMatchObject({ state: 'COUNTED', paidOn: '2026-12-20' }); // 59,000 less 10% TDS on 50,000; the 1 Dec deposit is before the invoice
+    expect(r.provisional).toHaveLength(1);
+  });
+  it('leaves out ignored ones and months that use the workbook', () => {
+    const r = reviewDocs({ docs: [doc('a', { ignored: true }), doc('b', { date: '2026-10-05', docNo: 'X1' })], vouchers: [], ranges: [], bank: [], tallyFrom: '2026-12', lineOf });
+    expect(r.reviews.map((x) => x.state).sort()).toEqual(['IGNORED', 'WORKBOOK']);
+    expect(r.provisional).toEqual([]);
+  });
+  it('treats the same invoice mailed twice as one', () => {
+    expect(sameDoc(doc('a', {}), doc('b', { amount: 1, date: '2026-12-30' }))).toBe(true);          // same number and party
+    expect(sameDoc(doc('a', { docNo: null }), doc('b', { docNo: 'BB/26-27/101' }))).toBe(true);    // no number on one: same party, date and amount
+    expect(sameDoc(doc('a', {}), doc('b', { docNo: 'BB/26-27/102' }))).toBe(false);
+    expect(sameDoc(doc('a', {}), doc('b', { kind: 'PURCHASE' }))).toBe(false);
   });
 });

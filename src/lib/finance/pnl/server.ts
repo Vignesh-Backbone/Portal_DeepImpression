@@ -5,6 +5,8 @@ import { requireFinance } from '@/lib/financeAccess';
 import { fyLabel, fyMonths, fyOf } from '@/lib/finance/ledgerMath';
 import { istDayKey } from '@/lib/recurringSchedule';
 import { computePnl } from './compute';
+import { reviewDocs } from './docs';
+import { key } from './sheet';
 
 /** Admins only (company-wide money). Never for API tokens. Returns the admin's id and name. */
 export async function requirePnl(): Promise<{ user: { id: string; name: string }; error: null } | { user: null; error: NextResponse }> {
@@ -27,17 +29,27 @@ export async function loadPnl(fyParam?: number) {
   const fy = fyParam && Number.isInteger(fyParam) ? fyParam : fys.includes(fyOf(today)) ? fyOf(today) : (fys[fys.length - 1] ?? fyOf(today));
   const months = fyMonths(fy);
 
-  const [lines, vouchers, bank, uploads, settings] = await Promise.all([
+  const [lines, vouchers, bank, uploads, settings, docs, tallyUploads] = await Promise.all([
     prisma.pnlLine.findMany({ where: { fy }, orderBy: { sortOrder: 'asc' } }),
-    prisma.tallyVoucher.findMany({ select: { date: true, kind: true, party: true, amount: true } }),
+    prisma.tallyVoucher.findMany({ select: { date: true, kind: true, party: true, amount: true, vchNo: true } }),
     prisma.bankTxn.findMany({ select: { account: true, date: true, seq: true, withdrawal: true, deposit: true, balance: true } }),
     prisma.finUpload.findMany({ orderBy: { createdAt: 'desc' }, take: 25 }),
     prisma.companySettings.findUnique({ where: { id: 'singleton' }, select: { pnlIgnoredLedgers: true, pnlTallyFrom: true } }),
+    prisma.finDoc.findMany({ orderBy: { date: 'desc' } }),
+    prisma.finUpload.findMany({ where: { kind: 'TALLY' }, select: { from: true, to: true } }),
   ]);
   const ignored = settings?.pnlIgnoredLedgers ?? [];
   const tallyFrom = settings?.pnlTallyFrom ?? null;
   const shaped = lines.map((l) => ({ id: l.id, kind: l.kind, group: l.section, name: l.name, gstRate: l.gstRate, tdsRate: l.tdsRate, aliases: l.aliases, plan: planOf(l.plan), manual: planOf(l.actual) }));
-  const result = computePnl({ months, lines: shaped, vouchers, bank, ignored, tallyFrom });
+
+  // Invoices and bills seen in mail fill the days no Tally upload covers yet; once Tally covers a day, Tally alone counts.
+  const byLedger = new Map<string, (typeof shaped)[number]>();
+  for (const l of shaped) for (const a of [l.name, ...l.aliases]) { const k = key(a); if (k && !byLedger.has(k)) byLedger.set(k, l); }
+  const ranges = tallyUploads.flatMap((u) => (u.from && u.to ? [{ from: u.from, to: u.to }] : []));
+  const { reviews, provisional } = reviewDocs({ docs, vouchers, ranges, bank, tallyFrom, lineOf: (p) => byLedger.get(key(p)) ?? null });
+  const reviewOf = new Map(reviews.map((r) => [r.id, r]));
+  const result = computePnl({ months, lines: shaped, vouchers: [...vouchers, ...provisional], bank, ignored, tallyFrom });
+  const tallyThrough = vouchers.length ? vouchers.reduce((m, v) => (v.date > m ? v.date : m), '') : null;
 
   return {
     fy, fyLabel: fyLabel(fy), fys, months, today,
@@ -48,7 +60,12 @@ export async function loadPnl(fyParam?: number) {
     ignored,
     balances: result.balances,
     bankTotal: result.bankTotal,
-    tallyThrough: result.tallyThrough,
+    tallyThrough,
+    docs: docs.map((d) => {
+      const r = reviewOf.get(d.id);
+      return { id: d.id, kind: d.kind, date: d.date, party: d.party, amount: d.amount, docNo: d.docNo, subject: d.subject, sender: d.sender,
+        state: r?.state ?? 'COUNTED', tallyDate: r?.tallyDate ?? null, paidOn: r?.paidOn ?? null, lineId: byLedger.get(key(d.party))?.id ?? null, at: d.createdAt.toISOString() };
+    }),
     tallyFrom,
     actualSource: result.actualSource,
     accounts: [...new Set(bank.map((b) => b.account))].sort(),
