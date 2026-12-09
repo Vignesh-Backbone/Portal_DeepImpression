@@ -7,6 +7,7 @@ import { useUIStore } from '@/store/useUIStore';
 import { useTasks, type TaskFilters, type GroupBy } from '@/hooks/useTasks';
 import { KanbanBoard }            from '@/components/tasks/KanbanBoard';
 import { ListView }               from '@/components/tasks/ListView';
+import { TeamGrid }               from '@/components/tasks/TeamGrid';
 import { TaskToolbar, type ViewMode } from '@/components/tasks/TaskToolbar';
 import { TaskDetailPanel }        from '@/components/tasks/TaskDetailPanel';
 import { TaskForm }               from '@/components/tasks/TaskForm';
@@ -124,6 +125,8 @@ function TasksInner() {
           onAddTask={handleAddTask}
           focusStatus={linkCol}
         />
+      ) : view === 'team' ? (
+        <TeamGrid tasks={tasks} onOpen={handleOpenTask} />
       ) : (
         <ListView tasks={tasks} onOpen={handleOpenTask} />
       )}

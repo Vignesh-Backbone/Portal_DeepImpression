@@ -1,6 +1,6 @@
 'use client';
 
-import { LayoutGrid, List, Search, Plus, ChevronDown, X, Bug, CheckSquare, AlertTriangle, Repeat, LayoutTemplate } from 'lucide-react';
+import { LayoutGrid, List, Users, Search, Plus, ChevronDown, X, Bug, CheckSquare, AlertTriangle, Repeat, LayoutTemplate } from 'lucide-react';
 import Link from 'next/link';
 import { cn, getInitials } from '@/lib/utils';
 import { useEmployeeList } from '@/hooks/useTasks';
@@ -20,7 +20,7 @@ export interface TaskFiltersExtended extends TaskFilters {
   severity?: BugSeverity[];
 }
 
-export type ViewMode = 'board' | 'list';
+export type ViewMode = 'board' | 'team' | 'list';
 
 interface TaskToolbarProps {
   view:          ViewMode;
@@ -374,7 +374,7 @@ export function TaskToolbar({ view, onViewChange, filters, onFilters, groupBy, o
 
       {/* ── View toggle ── */}
       <div className="flex items-center bg-gray-100 dark:bg-[#131317] rounded-lg p-0.5">
-        {(['board', 'list'] as ViewMode[]).map((v) => (
+        {(['team', 'board', 'list'] as ViewMode[]).map((v) => (
           <button
             key={v}
             onClick={() => onViewChange(v)}
@@ -385,8 +385,8 @@ export function TaskToolbar({ view, onViewChange, filters, onFilters, groupBy, o
                 : 'text-gray-500 dark:text-violet-300/80 hover:text-gray-700 dark:hover:text-violet-100',
             )}
           >
-            {v === 'board' ? <LayoutGrid className="w-3.5 h-3.5" /> : <List className="w-3.5 h-3.5" />}
-            {v.charAt(0).toUpperCase() + v.slice(1)}
+            {v === 'board' ? <LayoutGrid className="w-3.5 h-3.5" /> : v === 'team' ? <Users className="w-3.5 h-3.5" /> : <List className="w-3.5 h-3.5" />}
+            {v === 'team' ? 'Team' : v.charAt(0).toUpperCase() + v.slice(1)}
           </button>
         ))}
       </div>

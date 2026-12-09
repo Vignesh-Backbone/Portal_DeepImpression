@@ -38,15 +38,13 @@ interface NavGroup { key: string; label: string; items: NavItem[]; adminOnly?: b
 const NAV_GROUPS: NavGroup[] = [
   { key: 'MAIN', label: 'Overview', items: [
     { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+    { label: 'Task Board', href: '/tasks', icon: CheckSquare },
   ] },
   { key: 'TIME', label: 'Time & Attendance', items: [
     { label: 'My Time',  href: '/attendance',        icon: CalendarDays, exact: true },
     { label: 'Time Off', href: '/attendance/leaves', icon: Umbrella },
     { label: 'Holidays', href: '/holidays',          icon: PartyPopper },
     { label: 'Payslips', href: '/payslips',          icon: FileText },
-  ] },
-  { key: 'TASKS', label: 'Tasks', items: [
-    { label: 'Task Board', href: '/tasks', icon: CheckSquare },
   ] },
   { key: 'CLIENTS', label: 'Clients', items: [
     { label: 'Client Directory', href: '/clients', icon: Building2 },
@@ -68,9 +66,6 @@ const NAV_GROUPS: NavGroup[] = [
     { label: 'Team Activity', href: '/attendance/team/activity', icon: Activity, module: 'activity' },
   ] },
   { key: 'ADMIN', label: 'Admin', adminOnly: true, items: [
-    { label: 'My Brands', href: '/my-brands', icon: Target },
-    { label: 'Command Centre', href: '/command-centre', icon: Gauge },
-    { label: 'Warehouse', href: '/wms', icon: Warehouse },
     { label: 'Meta Ads',  href: '/meta-ads',         icon: BarChart3 },
     { label: 'Approvals', href: '/approvals',        icon: ClipboardCheck },
     { label: 'Birthdays', href: '/birthdays',        icon: Cake },
@@ -199,14 +194,14 @@ export function Sidebar() {
     // Items tied to a module (Sales Funnel, Finance) show for admins, and for anyone an admin gave access to
     .map((g) => ({ ...g, items: g.items.filter((i) => (i.module === 'agreements' ? !!agreements?.allowed : i.module === 'activity' ? moduleAccess.includes('activity') : !i.module || isAdmin || (i.module === 'sales' && moduleAccess.includes('sales')))) }))
     .filter((g) => g.items.length > 0)
-    .map((g) => (g.key === 'MAIN' && !isAdmin && hasEmployeeReports
-      ? { ...g, items: [...g.items, { label: 'Reports', href: '/reports', icon: FileBarChart2 }] }
-      : g))
-    .map((g) => (g.key === 'MAIN' && !isAdmin && hasCommandCentre
-      ? { ...g, items: [{ label: 'My Brands', href: '/my-brands', icon: Target }, ...g.items, { label: 'Command Centre', href: '/command-centre', icon: Gauge }] }
-      : g))
-    .map((g) => (g.key === 'MAIN' && !isAdmin && hasWms
-      ? { ...g, items: [...g.items, { label: 'Warehouse', href: '/wms', icon: Warehouse }] }
+    // The work pages sit at the top for everyone who has them: Dashboard, Task Board, Command Centre, My Brands, Warehouse
+    .map((g) => (g.key === 'MAIN'
+      ? { ...g, items: [
+          ...g.items,
+          ...(isAdmin || hasCommandCentre ? [{ label: 'Command Centre', href: '/command-centre', icon: Gauge }, { label: 'My Brands', href: '/my-brands', icon: Target }] : []),
+          ...(isAdmin || hasWms ? [{ label: 'Warehouse', href: '/wms', icon: Warehouse }] : []),
+          ...(!isAdmin && hasEmployeeReports ? [{ label: 'Reports', href: '/reports', icon: FileBarChart2 }] : []),
+        ] }
       : g));
   // Settings sits at the bottom for everyone
   const settings: NavGroup = { key: 'SETTINGS', label: 'Settings', items: [{ label: 'Settings', href: '/settings', icon: Settings }] };
