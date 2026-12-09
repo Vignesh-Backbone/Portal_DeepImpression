@@ -21,6 +21,7 @@ import { MetaSnapshotCard } from '@/components/dashboard/MetaSnapshotCard';
 import { UpcomingHolidays } from '@/components/dashboard/UpcomingHolidays';
 import { Celebrations } from '@/components/dashboard/Celebrations';
 import { DetailsNudge } from '@/components/dashboard/DetailsNudge';
+import { WeeklyUploads } from '@/components/finance/WeeklyUploads';
 import { BirthdaySpotlight } from '@/components/dashboard/fun/BirthdaySpotlight';
 import { PixelCard, StreakCard, ThisOrThatCard, BirthdayCountdownCard } from '@/components/dashboard/fun/FunTiles';
 import { useFunHome } from '@/hooks/useFunHome';
@@ -107,7 +108,7 @@ export default function DashboardPage() {
         </DashboardHero>
       </motion.div>
 
-      <motion.div custom={0} variants={fadeIn} className="flex flex-col gap-4 empty:hidden"><WrappedReadyBanner firstName={firstName} /><DetailsNudge /></motion.div>
+      <motion.div custom={0} variants={fadeIn} className="flex flex-col gap-4 empty:hidden"><WeeklyUploads /><WrappedReadyBanner firstName={firstName} /><DetailsNudge /></motion.div>
 
       {/* KPI tiles */}
       <motion.div custom={1} variants={fadeIn} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

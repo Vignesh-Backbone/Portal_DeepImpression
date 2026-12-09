@@ -28,6 +28,7 @@ model User {
   nonEmployee    Boolean?       // has a login but is not staff (adviser): left out of attendance, leave and payroll
   deletedAt      DateTime?
   employmentType String?        // FULL_TIME | PART_TIME | CONTRACT
+  finUploads     String[]       @default([]) // weekly finance files this person uploads: 'TALLY' (Day Book), 'BANK' (statements)
   moduleAccess   String[]       @default([]) // extra modules an admin has opened up for this person: 'sales', 'finance'
   employmentStage String?       // INTERN | PROBATION | CONFIRMED (decides who earns paid leave; blank = worked out from the designation)
   probationEndsOn DateTime?     // end of the 3-month probation (leave starts from this month)

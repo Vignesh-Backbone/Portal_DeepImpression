@@ -1,6 +1,7 @@
 {
   "crons": [
     { "path": "/api/cron/offer-reminders", "schedule": "30 2 * * *" },
-    { "path": "/api/cron/slack-digest", "schedule": "45 3 * * 1-6" }
+    { "path": "/api/cron/slack-digest", "schedule": "45 3 * * 1-6" },
+    { "path": "/api/cron/finance-uploads", "schedule": "30 4 * * 1" }
   ]
 }

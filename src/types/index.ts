@@ -46,6 +46,7 @@ export interface Employee {
   joiningDate?: Date | null;
   employmentStage?: string | null;
   nonEmployee?: boolean | null;
+  finUploads?: ('TALLY' | 'BANK')[];
   probationEndsOn?: Date | string | null;
   attendanceMode?: 'CLOCK_IN' | 'ANYWHERE' | null;
   manager?:    Pick<Employee, 'id' | 'name' | 'avatarUrl'> | null;

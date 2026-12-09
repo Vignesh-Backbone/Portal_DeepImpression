@@ -245,3 +245,27 @@ describe('invoices and bills seen in mail', () => {
     expect(sameDoc(doc('a', {}), doc('b', { kind: 'PURCHASE' }))).toBe(false);
   });
 });
+
+describe('weekly upload reminders', () => {
+  it('knows a Monday in India time', async () => {
+    const { isMonday } = await import('./uploaders');
+    expect(isMonday('2026-12-14')).toBe(true);
+    expect(isMonday('2026-12-09')).toBe(false);
+  });
+  it('keeps only the known kinds, in a fixed order', async () => {
+    const { kindsOf } = await import('./uploaders');
+    expect(kindsOf(['BANK', 'PLAN', 'TALLY'])).toEqual(['TALLY', 'BANK']);
+    expect(kindsOf(undefined)).toEqual([]);
+  });
+  it('writes the reminder for the person and says how far the Desk already has', async () => {
+    const { reminderFor } = await import('./uploaders');
+    expect(reminderFor([], {})).toBeNull();
+    const t = reminderFor(['TALLY'], { TALLY: '2026-11-30' })!;
+    expect(t.title).toBe('Monday upload: Tally Day Book');
+    expect(t.body).toContain('up to 30 Nov 2026');
+    const b = reminderFor(['BANK'], {})!;
+    expect(b.title).toBe('Monday upload: bank statements');
+    expect(b.body).toContain('nothing uploaded yet');
+    expect(reminderFor(['TALLY', 'BANK'], {})!.title).toBe('Monday upload: Tally Day Book and bank statements');
+  });
+});

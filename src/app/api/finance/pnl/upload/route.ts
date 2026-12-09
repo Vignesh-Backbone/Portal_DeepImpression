@@ -4,7 +4,7 @@ import { createAuditLog } from '@/lib/audit';
 import { readSheets } from '@/lib/finance/pnl/sheet';
 import { parseDayBook, type DayBook } from '@/lib/finance/pnl/daybook';
 import { parseBankStatement, type BankStatement } from '@/lib/finance/pnl/bank';
-import { readUpload, requirePnl } from '@/lib/finance/pnl/server';
+import { readUpload, requirePnl, requireUploader } from '@/lib/finance/pnl/server';
 
 /** First sheet that reads cleanly with the given reader. */
 function firstThatReads<T>(sheets: ReturnType<typeof readSheets>, read: (rows: (typeof sheets)[number]['rows']) => T): T {
@@ -17,15 +17,17 @@ function firstThatReads<T>(sheets: ReturnType<typeof readSheets>, read: (rows: (
  * Weekly upload. kind=TALLY: a Tally Day Book; replaces every voucher in the dates it covers.
  * kind=BANK (+ account): a bank statement; replaces that account's lines in the dates it covers.
  * So uploading an overlapping or corrected file never double counts.
+ * Open to admins, and to the people ticked for that kind of weekly upload on their profile.
  */
 export async function POST(req: Request) {
-  const { user, error } = await requirePnl();
+  const { user, error } = await requireUploader();
   if (error) return error;
   const up = await readUpload(req);
   if ('error' in up) return up.error;
   const kind = String(up.form.get('kind') ?? '');
   const account = String(up.form.get('account') ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
   if (kind !== 'TALLY' && kind !== 'BANK') return NextResponse.json({ error: 'Say whether this is a Tally Day Book or a bank statement.' }, { status: 400 });
+  if (!user.kinds.includes(kind)) return NextResponse.json({ error: `You are not set up to upload ${kind === 'TALLY' ? 'the Tally Day Book' : 'bank statements'}. Ask an admin.` }, { status: 403 });
   if (kind === 'BANK' && !account) return NextResponse.json({ error: 'Name the bank account this statement is for, e.g. "HDFC Current".' }, { status: 400 });
 
   let sheets: ReturnType<typeof readSheets>;

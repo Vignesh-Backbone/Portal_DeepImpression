@@ -12,6 +12,7 @@ import { ProfileCardSkeleton } from '@/components/profile/ProfileCardSkeleton';
 import { ProfileTabs } from '@/components/profile/ProfileTabs';
 import { MobileProfileHeader } from '@/components/profile/MobileProfileHeader';
 import { BadgesCard } from '@/components/fun/BadgesCard';
+import { WeeklyUploads } from '@/components/finance/WeeklyUploads';
 import { WrappedCard } from '@/components/fun/Wrapped';
 
 export default function ProfilePage() {
@@ -112,7 +113,7 @@ export default function ProfilePage() {
           animate={{ opacity: 1 }}
           transition={{ duration: 0.2, delay: 0.05 }}
         >
-          <div className="mb-6 flex flex-col gap-4"><JoinerChecklist userId={user.id} compact /><WrappedCard firstName={user.name.split(' ')[0]} /><BadgesCard /></div>
+          <div className="mb-6 flex flex-col gap-4"><WeeklyUploads /><JoinerChecklist userId={user.id} compact /><WrappedCard firstName={user.name.split(' ')[0]} /><BadgesCard /></div>
           <ProfileTabs
             user={user}
             activeTab={activeTab}

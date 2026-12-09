@@ -1,7 +1,10 @@
 /** Database side of P&L & Cashflow: the admin-only guard, and loading everything the page shows. */
+import { headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireFinance } from '@/lib/financeAccess';
+import { requireAuth } from '@/lib/requireAuth';
+import { kindsOf, type UploadKind } from './uploaders';
 import { fyLabel, fyMonths, fyOf } from '@/lib/finance/ledgerMath';
 import { istDayKey } from '@/lib/recurringSchedule';
 import { computePnl } from './compute';
@@ -15,6 +18,22 @@ export async function requirePnl(): Promise<{ user: { id: string; name: string }
   if (!g.user.isAdmin) return { user: null, error: NextResponse.json({ error: 'P&L & Cashflow is for admins only.' }, { status: 403 }) };
   const u = await prisma.user.findUnique({ where: { id: g.user.id }, select: { name: true } });
   return { user: { id: g.user.id, name: u?.name ?? 'Admin' }, error: null };
+}
+
+/**
+ * Who may send a weekly file: an admin (either kind), or a person ticked for that kind on their profile
+ * (User.finUploads). The second group can upload and nothing else; the P&L stays admins-only.
+ */
+export async function requireUploader(): Promise<{ user: { id: string; name: string; kinds: UploadKind[] }; error: null } | { user: null; error: NextResponse }> {
+  const deny = (error: string, status = 403) => ({ user: null, error: NextResponse.json({ error }, { status }) });
+  if ((await headers()).get('authorization')) return deny('Not available with an API token.');
+  const a = await requireAuth();
+  if (a.error) return { user: null, error: a.error };
+  const row = await prisma.user.findUnique({ where: { id: a.user.id }, select: { name: true, isActive: true, finUploads: true } });
+  if (!row?.isActive) return deny('You do not have access to this section.');
+  const kinds: UploadKind[] = a.user.role === 'ADMIN' ? ['TALLY', 'BANK'] : kindsOf(row.finUploads);
+  if (!kinds.length) return deny('You are not set up to upload finance files. Ask an admin.');
+  return { user: { id: a.user.id, name: row.name ?? 'Team', kinds }, error: null };
 }
 
 export const planOf = (v: unknown): Record<string, number> => {

@@ -56,6 +56,7 @@ export function EditEmployeeModal({ employee, isAdmin, isSelf, onClose }: EditEm
       probationEndsOn: employee.probationEndsOn ? new Date(employee.probationEndsOn).toISOString().split('T')[0] : '',
       attendanceMode: employee.attendanceMode ?? 'CLOCK_IN',
       nonEmployee:    employee.nonEmployee ?? false,
+      finUploads:     employee.finUploads ?? [],
     },
   });
 
@@ -69,6 +70,9 @@ export function EditEmployeeModal({ employee, isAdmin, isSelf, onClose }: EditEm
 
   const isActiveWatch = adminForm.watch('isActive');
   const nonEmployeeWatch = adminForm.watch('nonEmployee') ?? false;
+  const finUploadsWatch = adminForm.watch('finUploads') ?? [];
+  const toggleFinUpload = (k: 'TALLY' | 'BANK') =>
+    adminForm.setValue('finUploads', finUploadsWatch.includes(k) ? finUploadsWatch.filter((x) => x !== k) : [...finUploadsWatch, k], { shouldDirty: true });
   const anywhereWatch = adminForm.watch('attendanceMode') === 'ANYWHERE';
 
   function onAdminSubmit(data: UpdateEmployeeInput) {
@@ -246,6 +250,20 @@ export function EditEmployeeModal({ employee, isAdmin, isSelf, onClose }: EditEm
                 >
                   <span className={cn('pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform duration-200', nonEmployeeWatch ? 'translate-x-4' : 'translate-x-0')} />
                 </button>
+              </div>
+
+              {/* Weekly finance uploads */}
+              <div className="py-3 border-t border-gray-100 dark:border-violet-900/30">
+                <p className="text-sm font-medium text-gray-900 dark:text-white">Weekly finance uploads</p>
+                <p className="text-xs text-gray-400 dark:text-violet-300/45">Gives this person an upload box on their Desk and a reminder every Monday. They do not see the P&amp;L.</p>
+                <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+                  {([['TALLY', 'Tally Day Book'], ['BANK', 'Bank statements']] as const).map(([k, label]) => (
+                    <label key={k} className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-violet-200/80">
+                      <input type="checkbox" className="h-4 w-4 rounded border-gray-300 text-brand focus:ring-brand" checked={finUploadsWatch.includes(k)} onChange={() => toggleFinUpload(k)} />
+                      {label}
+                    </label>
+                  ))}
+                </div>
               </div>
 
               {/* Active toggle */}

@@ -51,6 +51,7 @@ export const updateEmployeeSchema = z.object({
   joiningDate:    z.string().optional().nullable(),
   attendanceMode: z.enum(['CLOCK_IN', 'ANYWHERE']).optional(),
   nonEmployee:    z.boolean().optional(),
+  finUploads:     z.array(z.enum(['TALLY', 'BANK'])).max(2).optional(),
 });
 
 export const changeRoleSchema = z.object({
