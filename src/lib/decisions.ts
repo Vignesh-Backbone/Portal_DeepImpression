@@ -29,7 +29,7 @@ export function brandDecisions(brands: { slug: string; name: string; kam?: strin
     if (!own && s.tone !== 'bad') continue;
     if (own && s.tone === 'warn' && (s.area === 'sales' || s.area === 'ads')) continue;
     out.push({
-      tone: s.tone, label: AREA_LABEL[s.area], title: `${s.brandName} · ${s.platform}: ${s.title}`, detail: s.detail, action: s.action,
+      tone: s.tone, label: AREA_LABEL[s.area], title: `${[s.brandName, s.platform].filter(Boolean).join(' · ')}: ${s.title}`, detail: s.detail, action: s.action,
       brand: !own && b.kam ? `${s.brandName} (${b.kam})` : s.brandName, href: '/my-brands',
     });
   }
@@ -90,4 +90,12 @@ export function uploadDecisions(kinds: ('TALLY' | 'BANK')[], through: Partial<Re
   }));
 }
 
-export const rankDecisions = (list: Decision[], max = 8) => [...list].sort((a, b) => (a.tone === b.tone ? 0 : a.tone === 'bad' ? -1 : 1)).slice(0, max);
+/**
+ * The person's own calls come first (money and approvals for an admin, the weekly file), red before amber;
+ * brand alerts follow, red before amber, and are capped so they never push the person's own calls off the list.
+ */
+export function rankDecisions(own: Decision[], brand: Decision[], max = 8, brandMax = 5): Decision[] {
+  const red = (l: Decision[]) => [...l].sort((a, b) => (a.tone === b.tone ? 0 : a.tone === 'bad' ? -1 : 1));
+  const mine = red(own).slice(0, max);
+  return [...mine, ...red(brand).slice(0, Math.max(0, Math.min(own.length ? brandMax : max, max - mine.length)))];
+}

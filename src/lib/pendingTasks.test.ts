@@ -58,7 +58,9 @@ describe('needs your decision', () => {
     expect(approvalDecision(0, 0)).toEqual([]);
     expect(approvalDecision(2, 1)[0].title).toBe('3 approvals waiting for you');
     expect(uploadDecisions(['TALLY', 'BANK'], { TALLY: '2026-12-06', BANK: '2026-11-20' }, today).map((x) => x.title)).toEqual(['Bank statements are due']);
-    const r = rankDecisions([{ tone: 'warn', label: 'a', title: 'a', detail: '', href: '/' }, { tone: 'bad', label: 'b', title: 'b', detail: '', href: '/' }]);
-    expect(r[0].tone).toBe('bad');
+    const D = (tone: 'bad' | 'warn', label: string) => ({ tone, label, title: label, detail: '', href: '/' });
+    const r = rankDecisions([D('warn', 'cash'), D('bad', 'cash2')], Array.from({ length: 9 }, (_, i) => D('bad', `brand${i}`)));
+    expect(r.map((x) => x.label)).toEqual(['cash2', 'cash', 'brand0', 'brand1', 'brand2', 'brand3', 'brand4']);
+    expect(rankDecisions([], Array.from({ length: 9 }, (_, i) => D('bad', `b${i}`)))).toHaveLength(8);
   });
 });

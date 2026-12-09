@@ -63,7 +63,7 @@ export async function GET() {
 
   const parts = await Promise.allSettled([money(), brands(), uploads()]);
   const names = ['money', 'brands', 'uploads'];
-  const all: Decision[] = [];
-  parts.forEach((p, i) => { if (p.status === 'fulfilled') all.push(...p.value); else { missing.push(names[i]); console.error(`decisions/${names[i]}:`, (p.reason as Error)?.message); } });
-  return NextResponse.json({ data: { items: rankDecisions(all), total: all.length, missing } });
+  const got = parts.map((p, i) => { if (p.status === 'fulfilled') return p.value; missing.push(names[i]); console.error(`decisions/${names[i]}:`, (p.reason as Error)?.message); return [] as Decision[]; });
+  const own = [...got[0], ...got[2]], brand = got[1];
+  return NextResponse.json({ data: { items: rankDecisions(own, brand), total: own.length + brand.length, missing } });
 }
