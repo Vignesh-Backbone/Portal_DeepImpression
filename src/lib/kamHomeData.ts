@@ -2,14 +2,20 @@
 import { prisma } from '@/lib/prisma';
 import { canSee, type Scope } from '@/lib/commandCentreAccess';
 import { clientNames, slugMatches } from '@/lib/commandCentreScope';
-import { loadAmazonStock, loadCommandCentre, loadPlans, DASHBOARDS } from '@/lib/commandCentreDrive';
+import { loadAmazonStock, loadCommandCentre, loadPlans, loadWalletSheets, DASHBOARDS } from '@/lib/commandCentreDrive';
 import type { BrandView } from '@/lib/commandCentre';
 import { istDayKey } from '@/lib/recurringSchedule';
-import { RETIRED_BRANDS, alertSignals, anomaliesOf, planFor, planSheetFor, planSignals, sortSignals, stockOf, stockSignals, walletSignals, walletsOf, type PlanSheet, type WalletRow } from '@/lib/kamHome';
+import { RETIRED_BRANDS, alertSignals, anomaliesOf, planFor, planSheetFor, planSignals, sortSignals, stockOf, stockSignals, walletSignals, walletsOf, mergeWallets, sheetWallets, type PlanSheet, type WalletRow, type WalletSheet } from '@/lib/kamHome';
 
-export async function walletRows(): Promise<WalletRow[]> {
+async function typedWallets(): Promise<WalletRow[]> {
   const rows = await prisma.adWallet.findMany();
   return rows.map((r) => ({ brand: r.brand, platform: r.platform, balance: r.balance, lowAt: r.lowAt, noWallet: r.noWallet, updatedDay: istDayKey(r.updatedAt), updatedByName: r.updatedByName }));
+}
+
+/** The ads balances on record: the ones typed in the portal and the ones in the brands' "Ads Wallet Balance" sheets, newest winning. */
+export async function walletRows(brands: BrandView[], fresh = false): Promise<WalletRow[]> {
+  const [typed, sheets] = await Promise.all([typedWallets(), loadWalletSheets(fresh).catch((): WalletSheet[] => [])]);
+  return mergeWallets(typed, sheetWallets(sheets, brands.map((b) => ({ slug: b.slug, platforms: b.platforms.map((p) => p.platform) })), (slug, name) => slugMatches(slug, [name])));
 }
 
 /** Amazon seller stock from the detail files fills in wherever the daily files gave no stock figure (not Amazon Vendor lines). */
@@ -21,13 +27,13 @@ function withStock(b: BrandView, stock: Map<string, number> | undefined): BrandV
 export async function loadKamHome(scope: Scope, fresh = false) {
   const today = istDayKey(), month = today.slice(0, 7);
   const only = (slug: string) => canSee(scope, slug) && !RETIRED_BRANDS.includes(slug);
-  const [cc, plans, stock, wallets, clients] = await Promise.all([
+  const [cc, plans, stock, clients] = await Promise.all([
     loadCommandCentre(today, fresh, { kind: 'mtd' }, only),
     loadPlans(month, fresh).catch((): PlanSheet[] => []),
     loadAmazonStock(fresh).catch(() => new Map<string, Map<string, number>>()),
-    walletRows(),
     prisma.client.findMany({ select: { name: true, brands: true, accountLead: { select: { name: true } } } }),
   ]);
+  const wallets = await walletRows(cc.brands, fresh);
   const kamOf = (slug: string) => clients.find((c) => slugMatches(slug, clientNames(c)))?.accountLead?.name ?? null;
   const brands = cc.brands.map((raw) => {
     const b = withStock(raw, stock.get(raw.slug)), plan = planFor(b, planSheetFor(b.slug, plans), today), st = stockOf(b), w = walletsOf(b, wallets, today);
