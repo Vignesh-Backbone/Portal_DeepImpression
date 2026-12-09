@@ -1,21 +1,26 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowUpRight, BarChart3 } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, BarChart3, LineChart, Trophy } from 'lucide-react';
+import { prisma } from '@/lib/prisma';
 import { clientViewer, dashboardsFor } from '@/lib/clientPortal/access';
 import { DASHBOARDS } from '@/lib/commandCentreDrive';
+import { loadKamHome } from '@/lib/kamHomeData';
+import { KINDS, dayName, money, summarise, type Kind } from '@/lib/clientWork';
 import { SignOutButton } from './SignOutButton';
+import { Message } from './Frame';
 
 export const dynamic = 'force-dynamic';
 
-const Message = ({ title, text }: { title: string; text: string }) => (
-  <main className="mx-auto max-w-lg px-4 py-24 text-center">
-    <h1 className="text-xl font-semibold text-[#2B246D]">{title}</h1>
-    <p className="mt-2 text-sm text-gray-600">{text}</p>
-  </main>
-);
+const hello = () => { const h = (new Date().getUTCHours() + 5.5) % 24; return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+const CHIP: Record<string, string> = { MONEY_SAVED: 'bg-emerald-50 text-emerald-700', EXTRA_SALES: 'bg-indigo-50 text-[#2B246D]', ADS_IMPROVED: 'bg-amber-50 text-amber-800', KEPT_RUNNING: 'bg-sky-50 text-sky-800' };
 
-/** A client's home: their brand, and the dashboards Backbone keeps for them. */
+function Spark({ values }: { values: number[] }) {
+  const max = Math.max(...values, 1), w = 100 / Math.max(values.length, 1);
+  return <svg viewBox="0 0 100 28" preserveAspectRatio="none" className="h-12 w-full" role="img" aria-label="Sales in the last 14 days">{values.map((v, i) => <rect key={i} x={i * w + 0.8} y={28 - (v / max) * 26} width={w - 1.6} height={Math.max((v / max) * 26, 0.6)} rx={0.6} fill="#2B246D" opacity={i === values.length - 1 ? 1 : 0.35 + 0.5 * (i / values.length)} />)}</svg>;
+}
+
+/** A client's home: where the brand stands this month, what Backbone won for it, and the way into each page. */
 export default async function ClientHome(props: { searchParams: Promise<{ as?: string }> }) {
   const { as } = await props.searchParams;
   const { viewer, error } = await clientViewer(as);
@@ -27,14 +32,29 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
   const dashboards = dashboardsFor(client.names);
   const q = viewer.preview ? `?as=${encodeURIComponent(client.id)}` : '';
   const logo = client.logoUrl && (client.logoUrl.startsWith('/') || client.logoUrl.startsWith('https://')) ? client.logoUrl : null;
+  const [home, wins, lead] = await Promise.all([
+    client.names.length ? loadKamHome({ all: false, names: client.names }).catch(() => null) : null,
+    prisma.clientWork.findMany({ where: { clientId: client.id, status: 'APPROVED' }, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], take: 2000,
+      select: { id: true, date: true, title: true, team: true, job: true, count: true, minutes: true, kind: true, amount: true, currency: true, how: true, proofUrl: true, doneByName: true } }),
+    prisma.client.findUnique({ where: { id: client.id }, select: { accountLead: { select: { name: true } } } }),
+  ]);
+  const brands = home?.brands ?? [], s = summarise(wins);
+  // one currency only: adding rupees to dirhams would be a wrong number
+  const cur = brands[0]?.currency, same = brands.filter((b) => b.currency === cur);
+  const sales = same.reduce((n, b) => n + b.revenue, 0), spark = same.length ? same[0].spark.map((_, i) => same.reduce((n, b) => n + (b.spark[i] ?? 0), 0)) : [];
+  const change = same.length === 1 ? same[0].revenueChange : null;
+  const first = viewer.preview ? client.name : viewer.name.split(' ')[0] || client.name;
+  const stats = [
+    ...(same.length ? [{ label: 'Sales this month', value: money(sales, cur!), sub: change != null && Number.isFinite(change) ? `${change >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(change * 100))}% on the same days last month` : same.length < brands.length ? `${same.map((b) => b.name).join(', ')}` : 'so far' }] : []),
+    ...(s.saved > 0 ? [{ label: 'Saved for you', value: money(s.saved, s.currency), sub: 'claims, fees and wasted ad spend' }] : []),
+    ...(s.sales > 0 ? [{ label: 'Extra sales won', value: money(s.sales, s.currency), sub: 'from work we finished' }] : []),
+    ...(s.jobs > 0 ? [{ label: 'Jobs finished for you', value: String(s.jobs), sub: `by ${s.people} ${s.people === 1 ? 'person' : 'people'} on your team` }] : []),
+  ].slice(0, 3);
+  const latest = wins.slice(0, 3);
 
   return (
     <>
-      {viewer.preview && (
-        <div className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">
-          Preview: this is what {client.name} sees after signing in. <Link href={`/clients/${client.id}`} className="underline">Back to the client&apos;s profile</Link>
-        </div>
-      )}
+      {viewer.preview && <div className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">Preview: this is what {client.name} sees after signing in. <Link href={`/clients/${client.id}`} className="underline">Back to the client&apos;s profile</Link></div>}
       <header className="border-b border-gray-200 bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
@@ -43,48 +63,60 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {logo ? <img src={logo} alt={client.name} className="h-8 w-auto max-w-[120px] object-contain" /> : <span className="text-sm font-semibold text-gray-800">{client.name}</span>}
           </div>
-          <div className="flex items-center gap-3">
-            {!viewer.preview && <span className="hidden text-sm text-gray-500 sm:inline">{viewer.name}</span>}
-            {!viewer.preview && <SignOutButton />}
-          </div>
+          <div className="flex items-center gap-3">{!viewer.preview && <span className="hidden text-sm text-gray-500 sm:inline">{viewer.name}</span>}{!viewer.preview && <SignOutButton />}</div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-        <h1 className="text-2xl font-semibold text-[#2B246D]">{client.name}</h1>
-        <p className="mt-1 text-sm text-gray-600">Your dashboards, prepared by Backbone.</p>
+      <section className="bg-gradient-to-br from-[#1E1850] via-[#2B246D] to-[#4B3FB5] text-white">
+        <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-12">
+          <p className="text-sm text-indigo-200">{hello()}, {first}</p>
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">{client.name} <span className="text-indigo-300">×</span> Backbone</h1>
+          <p className="mt-2 max-w-xl text-sm text-indigo-100/90">{stats.length ? 'Here is where your brand stands today, and what we have won for you so far.' : 'Your numbers and your wins will show up here as your Backbone team gets going.'}</p>
+          {stats.length > 0 && (
+            <div className="mt-7 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {stats.map((t) => <div key={t.label} className="rounded-2xl bg-white/10 p-4 ring-1 ring-white/15 backdrop-blur"><p className="text-[11px] uppercase tracking-wider text-indigo-200">{t.label}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{t.value}</p><p className="mt-0.5 text-xs text-indigo-100/80">{t.sub}</p></div>)}
+            </div>
+          )}
+        </div>
+      </section>
 
-        <h2 className="mt-8 text-xs font-medium uppercase tracking-wider text-gray-400">Dashboards</h2>
-        {dashboards.length === 0 ? (
-          <p className="mt-3 rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-600">Your dashboard is being set up. Your Backbone account manager will let you know when it is ready.</p>
-        ) : (
-          <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {dashboards.map((d) => (
-              <a key={d.key} href={`/api/client/dashboard/${d.key}${q}`} target="_blank" rel="noopener" className="group rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition hover:border-[#2B246D]/40 hover:shadow">
-                <div className="flex items-start justify-between gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#2B246D]/10 text-[#2B246D]"><BarChart3 className="h-5 w-5" /></span>
-                  <ArrowUpRight className="h-4 w-4 text-gray-400 group-hover:text-[#2B246D]" />
-                </div>
-                <p className="mt-4 text-base font-semibold text-gray-900">{d.label}</p>
-                <p className="mt-1 text-sm text-gray-600">{DASHBOARDS[d.key]?.about ?? 'Opens in a new tab.'}</p>
-              </a>
-            ))}
-          </div>
-        )}
-
-        <h2 className="mt-8 text-xs font-medium uppercase tracking-wider text-gray-400">Also for you</h2>
-        <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Link href={`/client/data${q}`} className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition hover:border-[#2B246D]/40 hover:shadow">
-            <p className="text-base font-semibold text-gray-900">Sales and ads this month</p>
-            <p className="mt-1 text-sm text-gray-600">Sales, units, ad spend and ad cost, by marketplace, against last month.</p>
+      <main className="mx-auto max-w-5xl px-4 pb-12 sm:px-6">
+        <div className="-mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Link href={`/client/work${q}`} className="group rounded-2xl border border-gray-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[#2B246D]/40 hover:shadow-md">
+            <div className="flex items-center justify-between"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-100 text-amber-700"><Trophy className="h-5 w-5" /></span><ArrowRight className="h-4 w-4 text-gray-400 transition group-hover:translate-x-1 group-hover:text-[#2B246D]" /></div>
+            <p className="mt-4 text-lg font-semibold text-gray-900">Your wins with Backbone</p>
+            <p className="mt-1 text-sm text-gray-600">{s.jobs > 0 ? `${s.jobs} ${s.jobs === 1 ? 'win' : 'wins'} so far${s.saved + s.sales > 0 ? `, worth ${money(s.saved + s.sales, s.currency)} to you` : ''}. See each one, who did it and the proof.` : 'Money saved, sales gained and problems solved for you, each with proof. Your first wins will appear here soon.'}</p>
           </Link>
-          <Link href={`/client/work${q}`} className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm transition hover:border-[#2B246D]/40 hover:shadow">
-            <p className="text-base font-semibold text-gray-900">What Backbone did for you</p>
-            <p className="mt-1 text-sm text-gray-600">Every piece of work we finished, who did it, and what it was worth.</p>
+          <Link href={`/client/data${q}`} className="group rounded-2xl border border-gray-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[#2B246D]/40 hover:shadow-md">
+            <div className="flex items-center justify-between"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#2B246D]/10 text-[#2B246D]"><LineChart className="h-5 w-5" /></span><ArrowRight className="h-4 w-4 text-gray-400 transition group-hover:translate-x-1 group-hover:text-[#2B246D]" /></div>
+            <p className="mt-4 text-lg font-semibold text-gray-900">Sales and ads</p>
+            {spark.length > 1 ? <><p className="mt-1 text-sm text-gray-600">Your last {spark.length} days of sales. Open for marketplaces, ad spend and ad cost.</p><div className="mt-3"><Spark values={spark} /></div></> : <p className="mt-1 text-sm text-gray-600">Sales, units, ad spend and ad cost by marketplace, against last month.</p>}
           </Link>
         </div>
 
-        <p className="mt-10 text-xs text-gray-400">Questions about these numbers? Reply to your Backbone account manager, or write to info@backboneindia.com.</p>
+        {latest.length > 0 && <>
+          <div className="mt-10 flex items-baseline justify-between"><h2 className="text-sm font-semibold text-gray-900">Latest wins</h2><Link href={`/client/work${q}`} className="text-sm text-[#2B246D] hover:underline">See all</Link></div>
+          <ul className="mt-3 divide-y divide-gray-100 rounded-2xl border border-gray-200 bg-white px-5">
+            {latest.map((e) => <li key={e.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3.5"><span className="w-14 shrink-0 text-xs text-gray-500">{dayName(e.date)}</span><span className="min-w-[200px] flex-1 text-sm text-gray-900">{e.title}</span><span className={`rounded-full px-2 py-0.5 text-xs font-medium ${CHIP[e.kind] ?? 'bg-gray-100 text-gray-700'}`}>{KINDS[e.kind as Kind] ?? e.kind}</span>{e.amount ? <span className="text-sm font-semibold tabular-nums text-emerald-700">{money(e.amount, e.currency)}</span> : null}</li>)}
+          </ul>
+        </>}
+
+        {dashboards.length > 0 && <>
+          <h2 className="mt-10 text-sm font-semibold text-gray-900">Full reports</h2>
+          <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {dashboards.map((d) => (
+              <a key={d.key} href={`/api/client/dashboard/${d.key}${q}`} target="_blank" rel="noopener" className="group flex items-start gap-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition hover:border-[#2B246D]/40 hover:shadow-md">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2B246D]/10 text-[#2B246D]"><BarChart3 className="h-5 w-5" /></span>
+                <span className="min-w-0 flex-1"><span className="block text-base font-semibold text-gray-900">{d.label}</span><span className="mt-0.5 block text-sm text-gray-600">{DASHBOARDS[d.key]?.about ?? 'Opens in a new tab.'}</span></span>
+                <ArrowUpRight className="h-4 w-4 text-gray-400 group-hover:text-[#2B246D]" />
+              </a>
+            ))}
+          </div>
+        </>}
+
+        <div className="mt-10 rounded-2xl bg-white p-5 text-sm text-gray-600 ring-1 ring-gray-200">
+          {lead?.accountLead?.name ? <>Your account manager is <span className="font-semibold text-gray-900">{lead.accountLead.name}</span>. </> : null}Questions about anything here? Reply to your account manager, or write to <a href="mailto:info@backboneindia.com" className="text-[#2B246D] underline">info@backboneindia.com</a>.
+        </div>
       </main>
     </>
   );

@@ -28,7 +28,7 @@ export function Frame({ viewer, at, children }: { viewer: ClientViewer; at: 'dat
           </Link>
           <nav className="flex items-center gap-1" aria-label="Pages">
             <Link href={`/client/data${q}`} className={tab(at === 'data')}>Sales and ads</Link>
-            <Link href={`/client/work${q}`} className={tab(at === 'work')}>What Backbone did</Link>
+            <Link href={`/client/work${q}`} className={tab(at === 'work')}>Your wins</Link>
             {!viewer.preview && <span className="ml-2"><SignOutButton /></span>}
           </nav>
         </div>
