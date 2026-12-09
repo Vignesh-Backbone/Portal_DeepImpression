@@ -31,6 +31,10 @@ interface TaskToolbarProps {
   onGroupByChange: (g: GroupBy) => void;
   onNewItem:     () => void;
   onNewProject?: () => void;
+  /** Show only tasks that came from meeting minutes (the MOM tracker). */
+  momOnly?:      boolean;
+  onMomOnly?:    (v: boolean) => void;
+  momCount?:     number;
 }
 
 // ── Reusable filter dropdown ──────────────────────────────────────────────────
@@ -76,7 +80,7 @@ function FilterDropdown({ label, active, children }: FilterDropdownProps) {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function TaskToolbar({ view, onViewChange, filters, onFilters, groupBy, onGroupByChange, onNewItem, onNewProject }: TaskToolbarProps) {
+export function TaskToolbar({ view, onViewChange, filters, onFilters, groupBy, onGroupByChange, onNewItem, onNewProject, momOnly = false, onMomOnly, momCount = 0 }: TaskToolbarProps) {
   const { isAdmin } = useAuth();
   const { data: employees  = [] } = useEmployeeList();
   const { data: clients    = [] } = useClients();
@@ -148,6 +152,23 @@ export function TaskToolbar({ view, onViewChange, filters, onFilters, groupBy, o
           </button>
         ))}
       </div>
+
+      {onMomOnly && (
+        <button
+          type="button"
+          onClick={() => onMomOnly(!momOnly)}
+          aria-pressed={momOnly}
+          title="Action points from meeting minutes (the MOM tracker). They are ordinary tasks too: finishing one here closes it in the tracker."
+          className={cn(
+            'flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-lg border transition-colors',
+            momOnly
+              ? 'border-brand bg-brand/10 text-brand dark:border-violet-400 dark:bg-violet-500/15 dark:text-white'
+              : 'border-gray-200 text-gray-600 hover:bg-gray-50 dark:border-violet-900/40 dark:text-violet-300/80 dark:hover:bg-violet-500/10',
+          )}
+        >
+          MOM <span className="tabular-nums opacity-70">{momCount}</span>
+        </button>
+      )}
 
       {/* ── Recurring tasks (set up / manage) ── */}
       <Link

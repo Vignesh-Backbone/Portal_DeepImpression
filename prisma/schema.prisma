@@ -190,6 +190,7 @@ model Task {
   description       String?
   status            TaskStatus     @default(TO_DO)
   priority          Priority       @default(P2)
+  momId             String?        // the action point's ID in the MOM Action Tracker sheet, when the task came from meeting minutes
   legacyProjectId   String?        // pre-rename bucket id (Deepimpression/Growth Website) — kept for audit only
   // SINGLE (null = SINGLE): one assignee, as always. TOGETHER: several people each own a part and the
   // task only moves to review once every part is done. OFFER: offered to several people, the first to

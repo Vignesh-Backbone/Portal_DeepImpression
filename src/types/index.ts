@@ -126,6 +126,8 @@ export interface Task {
   verifiedAt:       Date | null;
   // Visible only to the assignee, reporter, and Admins when true
   isPrivate:             boolean;
+  /** Set when the task came from meeting minutes: its ID in the MOM Action Tracker. */
+  momId?:                string | null;
   // Agency work-management
   clientId:              string;
   projectId:             string | null;

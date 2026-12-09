@@ -68,7 +68,7 @@ export function TeamGrid({ tasks, onOpen }: { tasks: Task[]; onOpen: (t: Task) =
                           return (
                             <button key={t.id} type="button" onClick={() => onOpen(t)} title={`${t.humanId} · ${TASK_STATUS_CONFIG[t.status].label}`}
                               className={cn('w-full rounded-lg border bg-white px-2.5 py-2 text-left transition-colors hover:border-violet-300 dark:bg-surface-dark-3 dark:hover:border-violet-500/50', late ? 'border-rose-200 dark:border-rose-500/30' : 'border-gray-200 dark:border-violet-900/40')}>
-                              <p className="line-clamp-2 text-xs font-medium leading-snug text-gray-900 dark:text-white">{t.title}</p>
+                              <p className="line-clamp-2 text-xs font-medium leading-snug text-gray-900 dark:text-white">{t.momId && <span className="mr-1 rounded bg-violet-100 px-1 py-px text-[9px] font-semibold uppercase tracking-wide text-violet-700 dark:bg-violet-500/20 dark:text-violet-200" title="From meeting minutes">MOM</span>}{t.title}</p>
                               <p className="mt-1 flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-violet-300/55">
                                 <i className={cn('h-2 w-2 shrink-0 rounded-full', TASK_STATUS_CONFIG[t.status].dotColor)} />
                                 <span className="truncate">{TASK_STATUS_CONFIG[t.status].label}</span>

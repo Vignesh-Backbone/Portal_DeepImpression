@@ -22,6 +22,7 @@ export const createTaskSchema = z.object({
   isPrivate:           z.boolean().default(false),
   assignMode:          z.enum(['SINGLE', 'TOGETHER', 'OFFER']).default('SINGLE'),
   people:              z.array(z.object({ userId: z.string().min(1), role: z.string().max(40).optional() })).default([]),
+  momId:               z.string().trim().min(1).max(80).optional(),
 }).refine(
   (d) => (d.estimatedHours * 60 + d.estimatedMinutes) > 0,
   { message: 'Estimated effort is required. Please enter at least 1 minute.', path: ['estimatedHours'] },

@@ -25,7 +25,7 @@ const TASK_DETAIL_SELECT = {
   expectedBehavior: true, actualBehavior: true, environment: true,
   affectedVersion: true, fixedInVersion: true,
   isBugVerified: true, verifiedById: true, verifiedAt: true,
-  isPrivate: true,
+  isPrivate: true, momId: true,
   // Agency work-management fields
   clientId: true, projectId: true, team: true, phase: true,
   dependsOn: true, isGate: true, needsClientApproval: true, reviewerChain: true,

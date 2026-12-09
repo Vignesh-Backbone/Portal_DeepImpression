@@ -1,12 +1,13 @@
 'use client';
 
-import { Suspense, useEffect, useState, useCallback } from 'react';
+import { Suspense, useEffect, useState, useCallback, useMemo } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { useUIStore } from '@/store/useUIStore';
 import { useTasks, type TaskFilters, type GroupBy } from '@/hooks/useTasks';
 import { KanbanBoard }            from '@/components/tasks/KanbanBoard';
 import { ListView }               from '@/components/tasks/ListView';
+import { isOpen } from '@/lib/taskGrid';
 import { TeamGrid }               from '@/components/tasks/TeamGrid';
 import { TaskToolbar, type ViewMode } from '@/components/tasks/TaskToolbar';
 import { TaskDetailPanel }        from '@/components/tasks/TaskDetailPanel';
@@ -65,7 +66,10 @@ function TasksInner() {
   const [defaultStatus,     setDefaultStatus]     = useState<TaskStatus>('TO_DO');
   const [groupBy,           setGroupBy]           = useState<GroupBy>('none');
 
-  const { data: tasks = [], isLoading } = useTasks(filters);
+  const { data: allTasks = [], isLoading } = useTasks(filters);
+  const [momOnly, setMomOnly] = useState(false);
+  const momCount = useMemo(() => allTasks.filter((t) => t.momId && isOpen(t)).length, [allTasks]);
+  const tasks = useMemo(() => (momOnly ? allTasks.filter((t) => t.momId) : allTasks), [allTasks, momOnly]);
 
   useEffect(() => { setPageTitle('Task Board'); }, [setPageTitle]);
 
@@ -112,6 +116,9 @@ function TasksInner() {
         onGroupByChange={setGroupBy}
         onNewItem={() => setShowItemSelector(true)}
         onNewProject={() => setShowProjectForm(true)}
+        momOnly={momOnly}
+        onMomOnly={setMomOnly}
+        momCount={momCount}
       />
 
       {isLoading ? (
