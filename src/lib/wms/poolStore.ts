@@ -1,11 +1,11 @@
 /** The actions on the warehouse pool: each reads the sheet fresh, checks the rule, then writes. One at a time. */
 import { allocationProblem, bookingLines, bookingProblem, buildPool, fileRef, nextId, nextNo, type Book, type LineIn, type Pool, type Row } from '@/lib/wms/pool';
-import { PoolError, appendRows, readBook, saveDocument, updateRows } from '@/lib/wms/poolSheet';
+import { PoolError, appendRows, commit, discard, readBook, saveDocument, updateRows } from '@/lib/wms/poolSheet';
 import { istDayKey } from '@/lib/recurringSchedule';
 
 let queue: Promise<unknown> = Promise.resolve();
-/** Two saves at the same moment would both see the same free stock, so they take turns (within one server). */
-const inTurn = <T,>(work: () => Promise<T>): Promise<T> => { const next = queue.then(work, work); queue = next.catch(() => undefined); return next; };
+/** Two saves at the same moment would both see the same free stock, so they take turns (within one server); each ends with one upload of the sheet. */
+const inTurn = <T,>(work: () => Promise<T>): Promise<T> => { const run = async () => { try { const r = await work(); await commit(); return r; } finally { discard(); } }; const next = queue.then(run, run); queue = next.catch(() => undefined); return next; };
 
 const stamp = () => new Date().toISOString();
 const today = () => istDayKey(new Date());

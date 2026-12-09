@@ -64,3 +64,29 @@ describe('warehouse pool', () => {
     expect(parseFile('')).toBeNull();
   });
 });
+
+import { buildWorkbook, parseWorkbook } from './poolBook';
+import * as XLSX from 'xlsx';
+
+describe('warehouse workbook file', () => {
+  it('writes the whole file and reads the same rows back', () => {
+    const file = buildWorkbook(book());
+    const back = parseWorkbook(file);
+    expect(back.missing).toEqual([]);
+    expect(buildPool(back.book!).items[0]).toMatchObject({ onHand: 400, allocated: 350, blocked: 120 });
+    expect(back.book!.Shipments).toHaveLength(3);
+    const wb = XLSX.read(file, { type: 'buffer' });
+    expect(wb.SheetNames).toEqual(['Read_me', 'Items', 'Ledger', 'Allocations', 'Shipments', 'Shipment_Lines', 'Inwards', 'Inward_Lines', 'Platforms', 'Entities', 'Stock']);
+    expect(wb.Sheets.Stock.D2.f).toBe('SUMIFS(Ledger!E:E,Ledger!C:C,A2)');
+    expect(wb.Sheets.Stock.K2.f).toBe('SUM(H2:J2)'); // three platforms switched on
+    expect(wb.Sheets.Stock.L2.f).toBe('D2-K2');
+  });
+  it('refuses a workbook that is not the warehouse database', () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['item_code', 'description']]), 'Items');
+    const r = parseWorkbook(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer);
+    expect(r.book).toBeNull();
+    expect(r.missing).toContain('Items'); // columns missing
+    expect(r.missing).toContain('Ledger');
+  });
+});
