@@ -15,6 +15,7 @@ import { WEEK, buildAll, daysBetween, earliestNeeded, shiftDay, tabRows, type Co
 import { planRows, walletSheetRows, type PlanSheet, type WalletSheet } from '@/lib/kamHome';
 import { BOAT_DATA_FILE, BOAT_PAGE_FILE, boatDeltas, type BoatPayload } from '@/lib/commandCentreBoat';
 import { istDayKey } from '@/lib/recurringSchedule';
+import { MARKET, buildPage, deltaFile, lastDay, splitPage, type Tabs } from '@/lib/marketDashboard';
 
 const API = 'https://www.googleapis.com/drive/v3';
 const NAME = /^(.+)_delta_(\d{4}-\d{2}-\d{2})(_kam)?\.json$/;
@@ -222,4 +223,53 @@ export async function loadAmazonStock(fresh = false): Promise<Map<string, Map<st
   });
   stockCache = { at: Date.now(), byBrand };
   return byBrand;
+}
+
+const marketPages = new Map<string, { at: number; html: string; saved: string }>();
+const MARKET_CACHE_MS = 15 * 60_000;
+const istStamp = (iso: string) => `${new Date(new Date(iso).getTime() + 5.5 * 3600_000).toISOString().slice(0, 16).replace('T', ' ')} IST`;
+
+/**
+ * A brand's full Marketplace Dashboard, ready to send to its own client (see marketDashboard.ts).
+ * The built page comes from Drive when the engine has saved a copy there (`<slug>_marketplace_dashboard.html`), and
+ * until then from the address it is published at. The daily files saved since are laid over it here, on the server.
+ */
+export async function loadMarketDashboard(slug: string, fresh = false): Promise<{ html: string; saved: string } | null> {
+  const m = Object.hasOwn(MARKET, slug) ? MARKET[slug] : null;
+  if (!m) return null;
+  const hit = marketPages.get(slug);
+  if (!fresh && hit && Date.now() - hit.at < MARKET_CACHE_MS) return hit;
+  let raw = '';
+  const onDrive = await newestNamed(`${slug}_marketplace_dashboard.html`).catch(() => null);
+  if (onDrive) raw = await download(onDrive.id);
+  else {
+    const res = await fetch(`https://${m.site}.netlify.app/`, { signal: AbortSignal.timeout(25_000), cache: 'no-store' });
+    if (!res.ok) throw new DriveError(`The ${slug} dashboard page answered ${res.status}.`, res.status);
+    raw = await res.text();
+  }
+  const page = splitPage(raw);
+  if (!page) return null;
+  // daily files saved since a week before the page's last day (each holds 7 days), at most 5 weeks back
+  const last = lastDay(page.tabs), floor = new Date(Date.now() - 35 * 864e5).toISOString();
+  const from = last ? new Date(new Date(`${last}T00:00:00Z`).getTime() - 8 * 864e5).toISOString() : floor;
+  const since = from > floor ? from : floor;
+  const q = `name contains '${slug}_delta_' and mimeType = 'application/json' and trashed = false and modifiedTime > '${since}'`;
+  const found: { id: string; name: string; modifiedTime: string; runDate: string }[] = [];
+  let pageToken = '';
+  for (let i = 0; i < 5; i++) {
+    const r = (await (await get(`${API}/files?q=${encodeURIComponent(q)}&pageSize=1000&fields=nextPageToken,files(id,name,modifiedTime)&supportsAllDrives=true&includeItemsFromAllDrives=true${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`)).json()) as { files?: { id: string; name: string; modifiedTime: string }[]; nextPageToken?: string };
+    for (const f of r.files ?? []) { const d = deltaFile(slug, f.name); if (d) found.push({ ...f, runDate: d.runDate }); }
+    if (!r.nextPageToken) break;
+    pageToken = r.nextPageToken;
+  }
+  found.sort((a, b) => a.runDate.localeCompare(b.runDate) || a.modifiedTime.localeCompare(b.modifiedTime));
+  const files = (await inBatches(found.slice(-240), 12, async (f): Promise<Tabs | null> => {
+    try { return ((JSON.parse(await download(f.id)) as { tabs?: Tabs }).tabs) ?? null; } catch { return null; }
+  })).filter((t): t is Tabs => !!t);
+  const newest = found.map((f) => f.modifiedTime).sort().pop();
+  const html = buildPage(raw, files, newest ? istStamp(newest) : undefined);
+  if (!html) return null;
+  const built = { at: Date.now(), html, saved: newest ?? onDrive?.modifiedTime ?? '' };
+  marketPages.set(slug, built);
+  return built;
 }

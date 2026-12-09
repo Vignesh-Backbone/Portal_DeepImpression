@@ -4,7 +4,6 @@ import { redirect } from 'next/navigation';
 import { ArrowRight, ArrowUpRight, BarChart3, LineChart, Trophy } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { clientViewer, dashboardsFor } from '@/lib/clientPortal/access';
-import { DASHBOARDS } from '@/lib/commandCentreDrive';
 import { loadKamHome } from '@/lib/kamHomeData';
 import { KINDS, dayName, money, summarise, type Kind } from '@/lib/clientWork';
 import { SignOutButton } from './SignOutButton';
@@ -29,7 +28,10 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
   if (!viewer) return <Message title="Nothing to show yet" text="This login is not linked to an active client. Please contact your Backbone account manager." />;
 
   const { client } = viewer;
-  const dashboards = dashboardsFor(client.names);
+  const all = dashboardsFor(client.names);
+  // the brand's own full dashboard takes the second card; any other report is listed further down
+  const full = all.find((d) => d.key.startsWith('market-')) ?? null;
+  const dashboards = all.filter((d) => d !== full);
   const q = viewer.preview ? `?as=${encodeURIComponent(client.id)}` : '';
   const logo = client.logoUrl && (client.logoUrl.startsWith('/') || client.logoUrl.startsWith('https://')) ? client.logoUrl : null;
   const [home, wins, lead] = await Promise.all([
@@ -87,11 +89,20 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
             <p className="mt-4 text-lg font-semibold text-gray-900">Your wins with Backbone</p>
             <p className="mt-1 text-sm text-gray-600">{s.jobs > 0 ? `${s.jobs} ${s.jobs === 1 ? 'win' : 'wins'} so far${s.saved + s.sales > 0 ? `, worth ${money(s.saved + s.sales, s.currency)} to you` : ''}. See each one, who did it and the proof.` : 'Money saved, sales gained and problems solved for you, each with proof. Your first wins will appear here soon.'}</p>
           </Link>
-          <Link href={`/client/data${q}`} className="group rounded-2xl border border-gray-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[#2B246D]/40 hover:shadow-md">
-            <div className="flex items-center justify-between"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#2B246D]/10 text-[#2B246D]"><LineChart className="h-5 w-5" /></span><ArrowRight className="h-4 w-4 text-gray-400 transition group-hover:translate-x-1 group-hover:text-[#2B246D]" /></div>
-            <p className="mt-4 text-lg font-semibold text-gray-900">Sales and ads</p>
-            {spark.length > 1 ? <><p className="mt-1 text-sm text-gray-600">Your last {spark.length} days of sales. Open for marketplaces, ad spend and ad cost.</p><div className="mt-3"><Spark values={spark} /></div></> : <p className="mt-1 text-sm text-gray-600">Sales, units, ad spend and ad cost by marketplace, against last month.</p>}
-          </Link>
+          {full ? (
+            <a href={`/api/client/dashboard/${full.key}${q}`} target="_blank" rel="noopener" className="group rounded-2xl border border-gray-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[#2B246D]/40 hover:shadow-md">
+              <div className="flex items-center justify-between"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#2B246D]/10 text-[#2B246D]"><LineChart className="h-5 w-5" /></span><ArrowUpRight className="h-4 w-4 text-gray-400 transition group-hover:text-[#2B246D]" /></div>
+              <p className="mt-4 text-lg font-semibold text-gray-900">{full.label}</p>
+              <p className="mt-1 text-sm text-gray-600">Sales, profit, advertising, stock and returns across your marketplaces, with date filters. Opens in a new tab.</p>
+              {spark.length > 1 && <div className="mt-3"><Spark values={spark} /></div>}
+            </a>
+          ) : (
+            <Link href={`/client/data${q}`} className="group rounded-2xl border border-gray-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[#2B246D]/40 hover:shadow-md">
+              <div className="flex items-center justify-between"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#2B246D]/10 text-[#2B246D]"><LineChart className="h-5 w-5" /></span><ArrowRight className="h-4 w-4 text-gray-400 transition group-hover:translate-x-1 group-hover:text-[#2B246D]" /></div>
+              <p className="mt-4 text-lg font-semibold text-gray-900">Sales and ads</p>
+              {spark.length > 1 ? <><p className="mt-1 text-sm text-gray-600">Your last {spark.length} days of sales. Open for marketplaces, ad spend and ad cost.</p><div className="mt-3"><Spark values={spark} /></div></> : <p className="mt-1 text-sm text-gray-600">Sales, units, ad spend and ad cost by marketplace, against last month.</p>}
+            </Link>
+          )}
         </div>
 
         {latest.length > 0 && <>
@@ -107,7 +118,7 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
             {dashboards.map((d) => (
               <a key={d.key} href={`/api/client/dashboard/${d.key}${q}`} target="_blank" rel="noopener" className="group flex items-start gap-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition hover:border-[#2B246D]/40 hover:shadow-md">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2B246D]/10 text-[#2B246D]"><BarChart3 className="h-5 w-5" /></span>
-                <span className="min-w-0 flex-1"><span className="block text-base font-semibold text-gray-900">{d.label}</span><span className="mt-0.5 block text-sm text-gray-600">{DASHBOARDS[d.key]?.about ?? 'Opens in a new tab.'}</span></span>
+                <span className="min-w-0 flex-1"><span className="block text-base font-semibold text-gray-900">{d.label}</span><span className="mt-0.5 block text-sm text-gray-600">{d.about ?? 'Opens in a new tab.'}</span></span>
                 <ArrowUpRight className="h-4 w-4 text-gray-400 group-hover:text-[#2B246D]" />
               </a>
             ))}

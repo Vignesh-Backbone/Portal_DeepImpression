@@ -1,7 +1,8 @@
 import { gzipSync } from 'zlib';
 import { NextRequest, NextResponse } from 'next/server';
 import { clientViewer, dashboardsFor } from '@/lib/clientPortal/access';
-import { commandCentreAccount, loadDashboardPage } from '@/lib/commandCentreDrive';
+import { commandCentreAccount, loadDashboardPage, loadMarketDashboard } from '@/lib/commandCentreDrive';
+import { MARKET_KEY } from '@/lib/marketDashboard';
 
 export const maxDuration = 60;
 
@@ -18,7 +19,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ key: stri
   if (!viewer || !dashboardsFor(viewer.client.names).some((d) => d.key === key)) return note('There is no dashboard at this address.', 404);
   if (!commandCentreAccount()) return note('This dashboard is not available just now. Please try again later.', 503);
   try {
-    const page = await loadDashboardPage(key);
+    const page = key.startsWith(MARKET_KEY) ? await loadMarketDashboard(key.slice(MARKET_KEY.length)) : await loadDashboardPage(key);
     if (!page) return note('This dashboard is being prepared. Please check back later.', 404);
     const headers: Record<string, string> = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' };
     if (!/\bgzip\b/.test(req.headers.get('accept-encoding') ?? '')) return new Response(new Blob([page.html]).stream(), { headers });
