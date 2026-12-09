@@ -17,7 +17,6 @@ import {
   FileBarChart2,
   Building2,
   PartyPopper,
-  BarChart3,
   Cake,
   KeyRound,
 } from 'lucide-react';
@@ -66,7 +65,6 @@ const NAV_GROUPS: NavGroup[] = [
     { label: 'Team Activity', href: '/attendance/team/activity', icon: Activity, module: 'activity' },
   ] },
   { key: 'ADMIN', label: 'Admin', adminOnly: true, items: [
-    { label: 'Meta Ads',  href: '/meta-ads',         icon: BarChart3 },
     { label: 'Approvals', href: '/approvals',        icon: ClipboardCheck },
     { label: 'Birthdays', href: '/birthdays',        icon: Cake },
     { label: 'Team Time', href: '/attendance/team',  icon: UsersRound },

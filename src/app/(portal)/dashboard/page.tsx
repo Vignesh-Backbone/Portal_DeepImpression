@@ -10,14 +10,13 @@ import {
   useDashboardOverview,
   useTeamPresence,
   useUpcomingLeaves,
-  useMyTasks,
 } from '@/hooks/useDashboard';
 import { useHeadsUp } from '@/hooks/useTimeline';
 import { HeadsUpBoard } from '@/components/attendance/HeadsUpBoard';
 import { KpiCard } from '@/components/ui/KpiCard';
 import { DashboardHero } from '@/components/dashboard/DashboardHero';
 import { TaskPipelineCard } from '@/components/dashboard/TaskPipelineCard';
-import { MetaSnapshotCard } from '@/components/dashboard/MetaSnapshotCard';
+import { FocusPanels } from '@/components/dashboard/FocusPanels';
 import { UpcomingHolidays } from '@/components/dashboard/UpcomingHolidays';
 import { Celebrations } from '@/components/dashboard/Celebrations';
 import { DetailsNudge } from '@/components/dashboard/DetailsNudge';
@@ -28,7 +27,6 @@ import { useFunHome } from '@/hooks/useFunHome';
 import { WrappedReadyBanner } from '@/components/fun/Wrapped';
 import { DeparturesBoard } from '@/components/fun/Flights';
 import { WeeklyAttendanceBar, WeeklyAttendanceBarSkeleton } from '@/components/dashboard/WeeklyAttendanceBar';
-import { MyTasksList, MyTasksListSkeleton } from '@/components/dashboard/MyTasksList';
 import { TeamPresenceList, TeamPresenceListSkeleton } from '@/components/dashboard/TeamPresenceList';
 import { UpcomingLeaves, UpcomingLeavesSkeleton } from '@/components/dashboard/UpcomingLeaves';
 import { QuoteDisplay } from '@/components/dashboard/QuoteDisplay';
@@ -53,7 +51,6 @@ export default function DashboardPage() {
   const overviewQuery = useDashboardOverview();
   const presenceQuery = useTeamPresence();
   const leavesQuery   = useUpcomingLeaves();
-  const tasksQuery    = useMyTasks();
   const headsUpQuery  = useHeadsUp(7);
   const funQuery      = useFunHome();
   const fun           = funQuery.data;
@@ -72,7 +69,7 @@ export default function DashboardPage() {
   const summary = isAdmin
     ? <>
         <strong className="font-semibold text-zinc-950 dark:text-white">{stats?.presentToday ?? '–'}</strong> of {stats?.totalEmployees ?? '–'} teammates are in today.
-        {' '}{stats ? plural(stats.openTasks, 'task is', 'tasks are') : 'Tasks are'} open
+        {' '}You have <strong className="font-semibold text-zinc-950 dark:text-white">{plural(ov?.myOpen ?? 0, 'open task')}</strong>; the team has {stats?.openTasks ?? '–'} in all
         {inReview > 0 && <>, <strong className="font-semibold text-zinc-950 dark:text-white">{inReview}</strong> waiting in review</>}
         {(stats?.pendingApprovals ?? 0) > 0 && <>, and <strong className="font-semibold text-brand">{plural(stats!.pendingApprovals!, 'approval')}</strong> need you</>}.
       </>
@@ -85,7 +82,7 @@ export default function DashboardPage() {
   const heroStats = isAdmin
     ? [
         { label: 'Present', value: stats?.presentToday ?? '–', href: '/attendance/team' },
-        { label: 'Open tasks', value: stats?.openTasks ?? '–', href: '/tasks' },
+        { label: 'My open tasks', value: ov?.myOpen ?? '–', href: '/tasks?mine=1' },
         { label: 'Approvals', value: stats?.pendingApprovals ?? '–', accent: (stats?.pendingApprovals ?? 0) > 0, href: '/approvals' },
       ]
     : [
@@ -110,12 +107,16 @@ export default function DashboardPage() {
 
       <motion.div custom={0} variants={fadeIn} className="flex flex-col gap-4 empty:hidden"><WeeklyUploads /><WrappedReadyBanner firstName={firstName} /><DetailsNudge /></motion.div>
 
+      {/* What needs this person now: their decisions, and their pending tasks (then the team's) */}
+      {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+      <motion.div custom={1} variants={fadeIn}><FocusPanels userId={(user as any)?.id ?? ''} /></motion.div>
+
       {/* KPI tiles */}
       <motion.div custom={1} variants={fadeIn} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {isAdmin ? (
           <>
             <KpiCard href="/attendance/team" title="Present today" tone="emerald" icon={Users} value={stats?.presentToday ?? '–'} caption={`of ${stats?.totalEmployees ?? 0} employees`} trend={ov?.presenceByDay.map((d) => d.count)} />
-            <KpiCard href="/tasks" title="Open tasks" tone="violet" icon={CheckSquare} value={stats?.openTasks ?? '–'} caption="not yet done or closed" trend={ov?.createdByDay.map((d) => d.count)} />
+            <KpiCard href="/tasks?mine=1" title="My open tasks" tone="violet" icon={CheckSquare} value={ov?.myOpen ?? '–'} caption={`${stats?.openTasks ?? '–'} open across the team`} />
             <KpiCard href="/tasks?col=INTERNAL_REVIEW" title="In review" tone="amber" icon={FlaskConical} value={stats ? inReview || stats.readyForQACount : '–'} caption={inReview > 0 ? 'internal + client review' : 'nothing waiting'} />
             <KpiCard href="/approvals" title="On leave today" tone="rose" icon={CalendarOff} value={stats?.onLeave ?? '–'} caption={`${stats?.pendingApprovals ?? 0} request${stats?.pendingApprovals === 1 ? '' : 's'} awaiting approval`} />
           </>
@@ -149,14 +150,6 @@ export default function DashboardPage() {
       {/* Work + what's coming up */}
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="flex flex-col gap-4 lg:col-span-2">
-          {isAdmin && (
-            <motion.div custom={4} variants={fadeIn}>
-              <MetaSnapshotCard />
-            </motion.div>
-          )}
-          <motion.div custom={5} variants={fadeIn}>
-            {tasksQuery.isLoading ? <MyTasksListSkeleton /> : <MyTasksList tasks={tasksQuery.data ?? []} />}
-          </motion.div>
           <motion.div custom={6} variants={fadeIn}>
             {presenceQuery.isLoading ? <WeeklyAttendanceBarSkeleton /> : (
               // eslint-disable-next-line @typescript-eslint/no-explicit-any

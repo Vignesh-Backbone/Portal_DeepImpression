@@ -17,7 +17,7 @@ export interface TaskGrid<T extends GridTask> { people: GridPerson[]; brands: Gr
 export const NOBODY = '__nobody__';
 export const NO_BRAND = '__no_brand__';
 const CLOSED = new Set(['DONE', 'CLOSED']);
-const RANK: Record<string, number> = { URGENT: 0, CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
+const RANK: Record<string, number> = { P0: 0, P1: 1, P2: 2, P3: 3 };
 
 export const isOpen = (t: GridTask) => !CLOSED.has(t.status);
 /** Overdue = still open and due before the start of today (India time). */

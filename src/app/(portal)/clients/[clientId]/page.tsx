@@ -11,7 +11,6 @@ import { useClient, useDeleteClient } from '@/hooks/useClients';
 import { useAuth } from '@/hooks/useAuth';
 import { ClientLogoUpload } from '@/components/clients/ClientLogoUpload';
 import { EditClientModal } from '@/components/clients/EditClientModal';
-import { ClientAdPerformance } from '@/components/clients/ClientAdPerformance';
 import { ClientLogins } from '@/components/clients/ClientLogins';
 import { ClientPortalUsers } from '@/components/clients/ClientPortalUsers';
 import { ClientTimeline } from '@/components/clients/ClientTimeline';
@@ -232,7 +231,6 @@ export default function ClientDetailPage(props: { params: Promise<{ clientId: st
       <ClientLogins clientId={client.id} clientName={client.name} />
 
       {/* Meta ad performance (admins only) */}
-      {isAdmin && <ClientAdPerformance clientId={client.id} clientName={client.name} />}
 
       {/* Projects */}
       <div className="bg-white dark:bg-surface-dark-3 rounded-xl border border-gray-200 dark:border-violet-900/40 p-6">
