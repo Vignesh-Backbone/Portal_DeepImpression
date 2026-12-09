@@ -9,7 +9,7 @@ import { BookShipment, Docs, postForm } from '@/components/wms/BookShipment';
 import { cn } from '@/lib/utils';
 
 interface Poc { id: string; name: string; email: string; isActive: boolean; platforms: string[] }
-interface State { setup: boolean; admin: boolean; sheetUrl?: string | null; clientId?: string | null; pool?: Pool; pocs?: Poc[] }
+interface State { setup: boolean; admin: boolean; manage?: boolean; sheetUrl?: string | null; clientId?: string | null; pool?: Pool; pocs?: Poc[] }
 
 const API = '/api/wms/pool';
 const input = 'w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-white';
@@ -100,7 +100,7 @@ export default function WarehousePoolPage() {
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-1" role="tablist">
-          {([['stock', 'Stock by platform'], ['shipments', `Shipments (${pool!.shipments.filter((s) => s.status === 'PLANNED' || s.status === 'DISPATCHED').length} open)`], ['inwards', 'Inwards'], ...(state.admin ? [['logins', 'Client logins']] : [])] as [typeof tab, string][]).map(([k, name]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('rounded-lg px-3 py-1.5 text-sm font-medium', tab === k ? 'bg-brand text-white' : 'text-gray-600 hover:bg-gray-100 dark:text-violet-200 dark:hover:bg-white/5')}>{name}</button>)}
+          {([['stock', 'Stock by platform'], ['shipments', `Shipments (${pool!.shipments.filter((s) => s.status === 'PLANNED' || s.status === 'DISPATCHED').length} open)`], ['inwards', 'Inwards'], ...(state.manage ? [['logins', 'Client logins']] : [])] as [typeof tab, string][]).map(([k, name]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('rounded-lg px-3 py-1.5 text-sm font-medium', tab === k ? 'bg-brand text-white' : 'text-gray-600 hover:bg-gray-100 dark:text-violet-200 dark:hover:bg-white/5')}>{name}</button>)}
         </div>
         {tab === 'stock' && <div className="relative"><Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-gray-400" /><input aria-label="Search products" placeholder="Search product or ASIN" className={cn(input, 'w-64 pl-9')} value={q} onChange={(e) => setQ(e.target.value)} /></div>}
       </div>
@@ -168,13 +168,14 @@ export default function WarehousePoolPage() {
 
       {tab === 'logins' && (
         <div className={cn(card, 'p-5')}>
-          <p className={cn('text-sm', muted)}>Each client contact sees and books only for the platforms ticked here. No tick means all platforms. Add or remove logins on the <Link className="font-medium text-brand underline dark:text-violet-200" href={`/clients/${state.clientId}?tab=value`}>client&apos;s profile</Link>; preview <a className="font-medium text-brand underline dark:text-violet-200" href={`/client/warehouse?as=${state.clientId}`} target="_blank" rel="noopener">what they see</a>.</p>
+          <p className={cn('text-sm', muted)}>Each client contact sees and books only for the platforms ticked here. No tick means all platforms. Preview <a className="font-medium text-brand underline dark:text-violet-200" href={`/client/warehouse?as=${state.clientId}`} target="_blank" rel="noopener">what they see</a> (admins).</p>
+          <AddLogin busy={busy} onGo={(name, email) => run({ action: 'login-add', name, email }, `Login added for ${email}. An email with the link to choose a password has been sent.`)} />
           {(state.pocs ?? []).length === 0 ? <p className={cn('mt-4 text-sm', strong)}>No client logins yet.</p> : (
             <ul className="mt-4 divide-y divide-gray-100 dark:divide-violet-900/20">
               {state.pocs!.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div><p className={cn('text-sm font-medium', strong)}>{p.name}{!p.isActive && <span className={cn('ml-2 text-xs font-normal', muted)}>switched off</span>}</p><p className={cn('text-xs', muted)}>{p.email}</p></div>
-                  <div className="flex flex-wrap gap-3">{pool!.platforms.map((pl) => <label key={pl} className="inline-flex items-center gap-1.5 text-sm text-gray-700 dark:text-violet-100"><input type="checkbox" disabled={busy} checked={p.platforms.includes(pl)} onChange={(e) => run({ action: 'poc', id: p.id, platforms: e.target.checked ? [...p.platforms, pl] : p.platforms.filter((x) => x !== pl) }, 'Saved.')} />{pl}</label>)}</div>
+                  <div className="flex flex-wrap items-center gap-3">{pool!.platforms.map((pl) => <label key={pl} className="inline-flex items-center gap-1.5 text-sm text-gray-700 dark:text-violet-100"><input type="checkbox" disabled={busy} checked={p.platforms.includes(pl)} onChange={(e) => run({ action: 'poc', id: p.id, platforms: e.target.checked ? [...p.platforms, pl] : p.platforms.filter((x) => x !== pl) }, 'Saved.')} />{pl}</label>)}<button className={ghost} disabled={busy || !p.isActive} onClick={() => run({ action: 'login-invite', id: p.id }, `Invite sent to ${p.email}.`)}>Send invite</button><button className={ghost} disabled={busy} onClick={() => run({ action: 'login-switch', id: p.id, on: !p.isActive }, p.isActive ? 'Login switched off.' : 'Login switched on.')}>{p.isActive ? 'Switch off' : 'Switch on'}</button></div>
                 </li>
               ))}
             </ul>
@@ -199,6 +200,17 @@ function Setup({ busy, onGo }: { busy: boolean; onGo: (f: File) => void }) {
       <p>Upload the starting workbook (<b>Backbone_WMS_Database_Jins_Nibit_Brandex.xlsx</b>). The Desk turns it into a Google Sheet in the connected Google Drive, in the folder “Backbone Desk – Warehouse”, and keeps every movement there from then on.</p>
       <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-sm file:mr-2 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-1.5" />
       <button className={primary} disabled={!file || busy} onClick={() => file && onGo(file)}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}Create the database</button>
+    </div>
+  );
+}
+
+function AddLogin({ busy, onGo }: { busy: boolean; onGo: (name: string, email: string) => Promise<boolean> }) {
+  const [name, setName] = useState(''), [email, setEmail] = useState('');
+  return (
+    <div className="mt-4 flex flex-wrap items-end gap-2">
+      <label className="block"><span className={label}>Name</span><input className={cn(input, 'w-48')} value={name} onChange={(e) => setName(e.target.value)} /></label>
+      <label className="block"><span className={label}>Email</span><input type="email" className={cn(input, 'w-64')} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+      <button className={primary} disabled={busy || !name.trim() || !email.trim()} onClick={async () => { if (await onGo(name, email)) { setName(''); setEmail(''); } }}>Add client login</button>
     </div>
   );
 }

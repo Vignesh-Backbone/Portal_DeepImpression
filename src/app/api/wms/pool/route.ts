@@ -6,6 +6,11 @@ import { buildPool, platformsOf } from '@/lib/wms/pool';
 import { createFromWorkbook, poolSettings, readBook, sheetUrl } from '@/lib/wms/poolSheet';
 import { allocate, bookShipment, cancelPlan, deliver, dispatch, receiveInward } from '@/lib/wms/poolStore';
 import { fail, readForm, text, whole } from '@/lib/wms/poolAccess';
+import { sendClientInvite } from '@/lib/clientPortal/invite';
+
+/** People an owner put on the "wmsclients" list (in the user's moduleAccess) may add the warehouse client's logins and set their platforms. */
+const WMS_CLIENTS_MODULE = 'wmsclients';
+const mayManageLogins = async (u: { id: string; role: string }) => u.role === 'ADMIN' || !!(await prisma.user.findUnique({ where: { id: u.id }, select: { moduleAccess: true } }))?.moduleAccess?.includes(WMS_CLIENTS_MODULE);
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -19,8 +24,9 @@ export async function GET() {
     const settings = await poolSettings();
     const book = await readBook();
     if (!book) return NextResponse.json({ data: { setup: false, admin: user.role === 'ADMIN' } });
-    const pocs = settings.clientId ? await prisma.clientUser.findMany({ where: { clientId: settings.clientId }, select: { id: true, name: true, email: true, isActive: true, platforms: true }, orderBy: { name: 'asc' } }) : [];
-    return NextResponse.json({ data: { setup: true, admin: user.role === 'ADMIN', sheetUrl: user.role === 'ADMIN' ? sheetUrl(settings.sheetId!) : null, clientId: settings.clientId, pool: buildPool(book), pocs } });
+    const manage = await mayManageLogins(user);
+    const pocs = manage && settings.clientId ? await prisma.clientUser.findMany({ where: { clientId: settings.clientId }, select: { id: true, name: true, email: true, isActive: true, platforms: true }, orderBy: { name: 'asc' } }) : [];
+    return NextResponse.json({ data: { setup: true, admin: user.role === 'ADMIN', manage, sheetUrl: user.role === 'ADMIN' ? sheetUrl(settings.sheetId!) : null, clientId: settings.clientId, pool: buildPool(book), pocs } });
   } catch (e) { return fail(e); }
 }
 
@@ -71,16 +77,38 @@ export async function POST(req: NextRequest) {
         const no = await receiveInward(user.name, { inwardNo: text(data.inwardNo), supplier: text(data.supplier), invoiceNo: text(data.invoiceNo), invoiceDate: text(data.invoiceDate), date: text(data.date), grnNo: text(data.grnNo), notes: text(data.notes, 500), lines });
         return NextResponse.json({ data: { ok: true, no } });
       }
-      case 'poc': {
-        if (!admin) return bad('Only an admin can change what a client login sees.', 403);
+      case 'poc': case 'login-add': case 'login-switch': case 'login-invite': {
+        if (!(await mayManageLogins(user))) return bad('You cannot manage this client\'s logins. Ask an admin.', 403);
         const { clientId } = await poolSettings();
-        const book = await readBook();
-        const known = book ? platformsOf(book) : [];
-        const platforms = Array.isArray(data.platforms) ? [...new Set(data.platforms.map((p) => text(p)).filter((p) => known.includes(p)))] : [];
-        const row = clientId ? await prisma.clientUser.findFirst({ where: { id: text(data.id), clientId }, select: { id: true, email: true } }) : null;
+        if (!clientId) return bad('The warehouse database has not been set up yet.');
+        if (data.action === 'login-add') {
+          const name = text(data.name, 120), email = text(data.email).toLowerCase();
+          if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad('Enter a name and a valid email address.');
+          const [staff, taken] = await Promise.all([prisma.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } }, select: { id: true } }), prisma.clientUser.findUnique({ where: { email }, select: { id: true } })]);
+          if (staff) return bad('This email already belongs to a staff account, so it cannot be a client login.', 409);
+          if (taken) return bad('This email already has a client login.', 409);
+          const made = await prisma.clientUser.create({ data: { name, email, clientId, createdById: user.id } });
+          await createAuditLog(user.id, 'CLIENT_LOGIN_CREATED', clientId, 'Client', { email: { before: null, after: email } });
+          let inviteError: string | null = null;
+          try { await sendClientInvite(made.id, req); } catch (e) { inviteError = (e as Error).message; }
+          return NextResponse.json({ data: { ok: true, inviteError } });
+        }
+        const row = await prisma.clientUser.findFirst({ where: { id: text(data.id), clientId }, select: { id: true, email: true, isActive: true } });
         if (!row) return bad('Client login not found.', 404);
-        await prisma.clientUser.update({ where: { id: row.id }, data: { platforms } });
-        await createAuditLog(user.id, 'WMS_POC_PLATFORMS', clientId!, 'Client', { [row.email]: { before: null, after: platforms.join(', ') || 'all' } });
+        if (data.action === 'login-switch') {
+          await prisma.clientUser.update({ where: { id: row.id }, data: { isActive: data.on === true } });
+          await createAuditLog(user.id, data.on === true ? 'CLIENT_LOGIN_ENABLED' : 'CLIENT_LOGIN_DISABLED', clientId, 'Client', { email: { before: null, after: row.email } });
+        } else if (data.action === 'login-invite') {
+          if (!row.isActive) return bad('Switch this login on before sending an invite.');
+          try { await sendClientInvite(row.id, req); } catch (e) { return bad((e as Error).message, 502); }
+          await createAuditLog(user.id, 'CLIENT_LOGIN_INVITED', clientId, 'Client', { email: { before: null, after: row.email } });
+        } else {
+          const book = await readBook();
+          const known = book ? platformsOf(book) : [];
+          const platforms = Array.isArray(data.platforms) ? [...new Set(data.platforms.map((p) => text(p)).filter((p) => known.includes(p)))] : [];
+          await prisma.clientUser.update({ where: { id: row.id }, data: { platforms } });
+          await createAuditLog(user.id, 'WMS_POC_PLATFORMS', clientId, 'Client', { [row.email]: { before: null, after: platforms.join(', ') || 'all' } });
+        }
         break;
       }
       default:
