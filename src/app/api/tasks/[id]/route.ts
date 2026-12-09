@@ -9,6 +9,7 @@ import { formatEffort } from '@/lib/effortUtils';
 import { SEVERITY_CONFIG } from '@/lib/bugUtils';
 import { isTaskBlocked, wouldCreateCycle } from '@/lib/dependencies';
 import { canViewTask } from '@/lib/taskVisibility';
+import { mayPrioritise } from '@/lib/taskOversight';
 import { checkStatusMove, modeOf, type ParticipantLite } from '@/lib/taskAssignment';
 import type { BugSeverity } from '@prisma/client';
 
@@ -135,7 +136,12 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
     const isReporter = existing.reporterId === user.id;
     const involved   = isAdmin || isReporter || existing.assigneeId === user.id || existing.participants.some((p) => p.userId === user.id);
     if (!involved) {
-      return NextResponse.json({ error: 'Only the people working on this task, its creator or an admin can change it.' }, { status: 403 });
+      // Task leads may set the priority of a task they are not on (and nothing else).
+      const sentKeys = Object.entries(parsed.data as Record<string, unknown>).filter(([, v]) => v !== undefined).map(([k]) => k);
+      const me = sentKeys.length === 1 && sentKeys[0] === 'priority' ? await prisma.user.findUnique({ where: { id: user.id }, select: { moduleAccess: true } }) : null;
+      if (!mayPrioritise({ moduleAccess: me?.moduleAccess, sent: sentKeys })) {
+        return NextResponse.json({ error: 'Only the people working on this task, its creator or an admin can change it.' }, { status: 403 });
+      }
     }
     if (!isAdmin && !isReporter) {
       const sent = parsed.data as Record<string, unknown>;

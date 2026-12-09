@@ -394,6 +394,20 @@ export function TaskToolbar({ view, onViewChange, filters, onFilters, groupBy, o
       {/* ── Spacer ── */}
       <div className="flex-1" />
 
+      {/* ── Everyone's tasks, one row per person ── */}
+      <button
+        onClick={() => { onFilters({ ...filters, myTasks: false }); onGroupByChange(groupBy === 'assignee' && !filters.myTasks ? 'none' : 'assignee'); }}
+        title="Everyone's tasks, one row per person"
+        className={cn(
+          'px-3 py-1.5 text-xs font-medium rounded-lg border transition-all duration-150 active:scale-[0.98]',
+          groupBy === 'assignee' && !filters.myTasks
+            ? 'bg-brand text-white border-brand'
+            : 'bg-white dark:bg-[#131317] text-gray-600 dark:text-violet-200 border-gray-200 dark:border-violet-900/40 hover:border-violet-200 dark:hover:border-violet-500',
+        )}
+      >
+        Team Tasks
+      </button>
+
       {/* ── My Tasks toggle ── */}
       <button
         onClick={() => onFilters({ ...filters, myTasks: !filters.myTasks })}
