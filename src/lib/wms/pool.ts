@@ -17,17 +17,27 @@ export const TABS = {
   Allocations: ['alloc_id', 'date', 'item_code', 'platform', 'qty', 'note', 'by', 'at'],
   Shipments: ['shipment_no', 'status', 'platform', 'entity', 'po_number', 'invoice_no', 'invoice_date', 'eway_bill', 'appointment_id', 'appointment_date', 'appointment_time', 'ship_from', 'ship_to', 'transporter', 'vehicle_no', 'planned_on', 'dispatched_on', 'delivered_on', 'grn_no', 'plan_file', 'invoice_file', 'eway_file', 'grn_file', 'notes', 'created_by', 'created_at', 'updated_by', 'updated_at'],
   Shipment_Lines: ['shipment_no', 'item_code', 'qty_planned', 'qty_dispatched', 'qty_received', 'note'],
-  Inwards: ['inward_no', 'status', 'supplier', 'invoice_no', 'invoice_date', 'eway_bill', 'transporter', 'tracking_no', 'expected_on', 'received_on', 'grn_no', 'notes', 'by', 'at'],
+  Inwards: ['inward_no', 'status', 'supplier', 'invoice_no', 'invoice_date', 'eway_bill', 'transporter', 'tracking_no', 'expected_on', 'received_on', 'grn_no', 'notes', 'by', 'at', 'invoice_file', 'created_by'],
   Inward_Lines: ['inward_no', 'item_code', 'qty_invoiced', 'boxes', 'qty_received', 'qty_unsellable'],
   Platforms: ['platform', 'active'],
   Entities: ['entity', 'legal_name', 'gstin'],
+  Dispatches: ['dispatch_id', 'date', 'channel', 'platform', 'entity', 'item_code', 'qty', 'orders', 'note', 'by', 'at'],
 } as const;
+/** Added after the first sheets were made: a sheet without them is still read (as empty), and gets them on its next save. */
+export const OPTIONAL_TABS: string[] = ['Dispatches'];
+export const OPTIONAL_COLUMNS: Record<string, string[]> = { Inwards: ['invoice_file', 'created_by'] };
+
+/**
+ * Daily dispatches that are not shipment plans: single orders going out every day. Each channel uses up the stock of
+ * one platform, so the platform's contact sees it come off their allocation.
+ */
+export const CHANNELS: Record<string, string> = { 'Easy Ship': 'Amazon', Website: 'D2C & CRED', CRED: 'D2C & CRED' };
 export type TabName = keyof typeof TABS;
 export type Row = Record<string, string | number>;
 export type Book = Record<TabName, Row[]>;
 
 export const SHIPMENT_STATUS = ['PLANNED', 'DISPATCHED', 'DELIVERED', 'CANCELLED'] as const;
-export const STATUS_LABEL: Record<string, string> = { PLANNED: 'Planned · stock blocked', DISPATCHED: 'On the way', DELIVERED: 'Delivered', CANCELLED: 'Cancelled', EXPECTED: 'Expected', RECEIVED: 'Received' };
+export const STATUS_LABEL: Record<string, string> = { PLANNED: 'Planned · stock blocked', DISPATCHED: 'On the way', DELIVERED: 'Delivered', CANCELLED: 'Cancelled', EXPECTED: 'On the way to the warehouse', RECEIVED: 'Received into stock' };
 
 const num = (v: unknown) => { const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
 const str = (v: unknown) => String(v ?? '').trim();
@@ -56,8 +66,9 @@ export interface Shipment {
   files: { plan: string; invoice: string; eway: string; grn: string };
   notes: string; createdBy: string; createdAt: string; lines: ShipmentLine[]; units: number;
 }
-export interface Inward { no: string; status: string; supplier: string; invoiceNo: string; invoiceDate: string; ewayBill: string; transporter: string; tracking: string; expectedOn: string; receivedOn: string; grnNo: string; notes: string; lines: { code: string; name: string; invoiced: number; received: number; unsellable: number }[] }
-export interface Pool { platforms: string[]; entities: string[]; items: ItemStock[]; shipments: Shipment[]; inwards: Inward[] }
+export interface Inward { no: string; status: string; supplier: string; invoiceNo: string; invoiceDate: string; ewayBill: string; transporter: string; tracking: string; expectedOn: string; receivedOn: string; grnNo: string; notes: string; file: string; createdBy: string; lines: { code: string; name: string; invoiced: number; received: number; unsellable: number }[] }
+export interface DailyDispatch { id: string; date: string; channel: string; platform: string; entity: string; code: string; name: string; qty: number; orders: number; note: string; by: string }
+export interface Pool { platforms: string[]; entities: string[]; items: ItemStock[]; shipments: Shipment[]; inwards: Inward[]; dispatches: DailyDispatch[] }
 
 export const platformsOf = (book: Book) => book.Platforms.filter((p) => str(p.platform) && yes(p.active)).map((p) => str(p.platform));
 
@@ -111,9 +122,10 @@ export function buildPool(book: Book): Pool {
     const k = str(l.inward_no); if (!inLines.has(k)) inLines.set(k, []);
     inLines.get(k)!.push({ code: str(l.item_code), name: names.get(str(l.item_code)) ?? '', invoiced: num(l.qty_invoiced), received: num(l.qty_received), unsellable: num(l.qty_unsellable) });
   }
-  const inwards = book.Inwards.filter((s) => str(s.inward_no)).map((s): Inward => ({ no: str(s.inward_no), status: str(s.status), supplier: str(s.supplier), invoiceNo: str(s.invoice_no), invoiceDate: str(s.invoice_date), ewayBill: str(s.eway_bill), transporter: str(s.transporter), tracking: str(s.tracking_no), expectedOn: str(s.expected_on), receivedOn: str(s.received_on), grnNo: str(s.grn_no), notes: str(s.notes), lines: inLines.get(str(s.inward_no)) ?? [] })).reverse();
+  const inwards = book.Inwards.filter((s) => str(s.inward_no)).map((s): Inward => ({ no: str(s.inward_no), status: str(s.status), supplier: str(s.supplier), invoiceNo: str(s.invoice_no), invoiceDate: str(s.invoice_date), ewayBill: str(s.eway_bill), transporter: str(s.transporter), tracking: str(s.tracking_no), expectedOn: str(s.expected_on), receivedOn: str(s.received_on), grnNo: str(s.grn_no), notes: str(s.notes), file: str(s.invoice_file), createdBy: str(s.created_by), lines: inLines.get(str(s.inward_no)) ?? [] })).reverse();
+  const dispatches = (book.Dispatches ?? []).filter((d) => str(d.dispatch_id)).map((d): DailyDispatch => ({ id: str(d.dispatch_id), date: str(d.date), channel: str(d.channel), platform: str(d.platform), entity: str(d.entity), code: str(d.item_code), name: names.get(str(d.item_code)) ?? '', qty: num(d.qty), orders: num(d.orders), note: str(d.note), by: str(d.by) })).reverse();
 
-  return { platforms, entities: book.Entities.map((e) => str(e.entity)).filter(Boolean), items, shipments, inwards };
+  return { platforms, entities: book.Entities.map((e) => str(e.entity)).filter(Boolean), items, shipments, inwards, dispatches };
 }
 
 /** What a client POC may see: only their platforms, and of the stock only what is set aside for those. */
@@ -124,7 +136,7 @@ export function forPlatforms(pool: Pool, mine: string[]): Pool {
     const allocated = Object.values(platforms).reduce((t, p) => t + p.allocated, 0), blocked = Object.values(platforms).reduce((t, p) => t + p.blocked, 0);
     return { ...i, platforms, allocated, blocked, onHand: 0, unsellable: 0, unallocated: 0, expected: i.expected };
   }).filter((i) => i.allocated !== 0 || i.blocked !== 0);
-  return { platforms: allowed, entities: pool.entities, items, shipments: pool.shipments.filter((s) => allowed.includes(s.platform)), inwards: [] };
+  return { platforms: allowed, entities: pool.entities, items, shipments: pool.shipments.filter((s) => allowed.includes(s.platform)), inwards: pool.inwards, dispatches: pool.dispatches.filter((d) => allowed.includes(d.platform)) };
 }
 
 export interface LineIn { code: string; qty: number }
@@ -150,6 +162,47 @@ export function bookingProblem(pool: Pool, platform: string, lines: LineIn[]): s
 }
 export const bookingLines = cleanLines;
 
+/** Why a day's dispatch cannot be recorded, or null. It takes stock on hand that is free for the channel's platform. */
+export function dailyProblem(pool: Pool, channel: string, lines: LineIn[]): string | null {
+  const platform = CHANNELS[channel];
+  if (!platform) return 'Choose Easy Ship, Website or CRED.';
+  if (!pool.platforms.includes(platform)) return `The platform "${platform}" is not in the warehouse's platform list.`;
+  const wanted = cleanLines(lines);
+  if (!wanted.length) return 'Add at least one product with a quantity.';
+  const byCode = new Map(pool.items.map((i) => [i.code, i]));
+  for (const l of wanted) {
+    const item = byCode.get(l.code);
+    if (!item) return `${l.code} is not in the item list.`;
+    if (l.qty > item.onHand) return `${item.name || l.code}: ${l.qty} entered, but only ${Math.max(item.onHand, 0)} is in the warehouse.`;
+    const free = item.platforms[platform]?.free ?? 0;
+    if (l.qty > free) return `${item.name || l.code}: ${l.qty} entered, but only ${Math.max(free, 0)} is free for ${platform}. Allocate more to ${platform} first.`;
+  }
+  return null;
+}
+
+/** Why a shipment to the warehouse cannot be created, or null. */
+export function inwardProblem(pool: Pool, lines: LineIn[]): string | null {
+  const wanted = cleanLines(lines);
+  if (!wanted.length) return 'Add at least one product with a quantity.';
+  const known = new Set(pool.items.map((i) => i.code));
+  const missing = wanted.find((l) => !known.has(l.code));
+  return missing ? `${missing.code} is not in the item list. Ask Backbone to add the product first.` : null;
+}
+
+export interface DayRow { date: string; channels: Record<string, { units: number; orders: number }>; units: number }
+/** The tracker: one row per day (newest first), units and orders per channel. Orders are counted once per entry, not per product line. */
+export function dailySummary(dispatches: DailyDispatch[]): DayRow[] {
+  const days = new Map<string, DayRow>(), seen = new Set<string>();
+  for (const d of dispatches) {
+    if (!days.has(d.date)) days.set(d.date, { date: d.date, channels: {}, units: 0 });
+    const row = days.get(d.date)!, c = (row.channels[d.channel] ??= { units: 0, orders: 0 });
+    c.units += d.qty; row.units += d.qty;
+    const entry = d.id.split('/')[0];
+    if (!seen.has(entry)) { seen.add(entry); c.orders += d.orders; }
+  }
+  return [...days.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
+}
+
 /** Why an allocation change cannot go through, or null. qty is a change: + allocate, - release. */
 export function allocationProblem(pool: Pool, code: string, platform: string, qty: number): string | null {
   const item = pool.items.find((i) => i.code === code);
@@ -163,7 +216,7 @@ export function allocationProblem(pool: Pool, code: string, platform: string, qt
 }
 
 /** The next document number of the month: SHP-2612-0007. */
-export function nextNo(prefix: 'SHP' | 'IN', existing: string[], now = new Date()): string {
+export function nextNo(prefix: 'SHP' | 'IN' | 'DD', existing: string[], now = new Date()): string {
   const ist = new Date(now.getTime() + 5.5 * 3600_000);
   const stem = `${prefix}-${String(ist.getUTCFullYear()).slice(2)}${String(ist.getUTCMonth() + 1).padStart(2, '0')}-`;
   const max = existing.filter((n) => n.startsWith(stem)).reduce((m, n) => Math.max(m, Number(n.slice(stem.length)) || 0), 0);

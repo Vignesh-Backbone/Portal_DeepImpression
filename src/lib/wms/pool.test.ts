@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocationProblem, bookingProblem, buildPool, forPlatforms, nextId, nextNo, parseFile, fileRef, toCells, toRows, type Book } from './pool';
+import { dailyProblem, dailySummary, inwardProblem, allocationProblem, bookingProblem, buildPool, forPlatforms, nextId, nextNo, parseFile, fileRef, toCells, toRows, type Book } from './pool';
 
 const book = (): Book => ({
   Items: [{ item_code: 'A1', fsn: '', description: 'Earbuds', brand: 'boAt', uom: 'PCS', reorder_level: 10, active: 'yes' }, { item_code: 'B2', fsn: '', description: 'Cable', brand: 'GDOT', uom: 'PCS', reorder_level: '', active: 'yes' }],
@@ -15,6 +15,7 @@ const book = (): Book => ({
   Inward_Lines: [{ inward_no: 'IN-2612-0001', item_code: 'B2', qty_invoiced: 60 }],
   Platforms: [{ platform: 'Amazon', active: 'yes' }, { platform: 'Blinkit', active: 'yes' }, { platform: 'Flipkart', active: 'yes' }, { platform: 'Old', active: 'no' }],
   Entities: [{ entity: 'Jins' }, { entity: 'Nibit' }, { entity: 'Brandex' }],
+  Dispatches: [],
 });
 
 describe('warehouse pool', () => {
@@ -51,7 +52,7 @@ describe('warehouse pool', () => {
     expect(mine.items[0]).toMatchObject({ code: 'A1', allocated: 50, onHand: 0, unallocated: 0 });
     expect(Object.keys(mine.items[0].platforms)).toEqual(['Blinkit']);
     expect(mine.shipments.map((s) => s.no)).toEqual(['SHP-2612-0003']);
-    expect(mine.inwards).toEqual([]);
+    expect(mine.inwards.map((w) => w.no)).toEqual(['IN-2612-0001']); // what is on its way in is shared
     expect(forPlatforms(buildPool(book()), []).platforms).toHaveLength(3); // no limit set = all
   });
   it('numbers documents and reads sheet rows', () => {
@@ -76,7 +77,7 @@ describe('warehouse workbook file', () => {
     expect(buildPool(back.book!).items[0]).toMatchObject({ onHand: 400, allocated: 350, blocked: 120 });
     expect(back.book!.Shipments).toHaveLength(3);
     const wb = XLSX.read(file, { type: 'buffer' });
-    expect(wb.SheetNames).toEqual(['Read_me', 'Items', 'Ledger', 'Allocations', 'Shipments', 'Shipment_Lines', 'Inwards', 'Inward_Lines', 'Platforms', 'Entities', 'Stock']);
+    expect(wb.SheetNames).toEqual(['Read_me', 'Items', 'Ledger', 'Allocations', 'Shipments', 'Shipment_Lines', 'Inwards', 'Inward_Lines', 'Platforms', 'Entities', 'Dispatches', 'Stock']);
     expect(wb.Sheets.Stock.D2.f).toBe('SUMIFS(Ledger!E:E,Ledger!C:C,A2)');
     expect(wb.Sheets.Stock.K2.f).toBe('SUM(H2:J2)'); // three platforms switched on
     expect(wb.Sheets.Stock.L2.f).toBe('D2-K2');
@@ -88,5 +89,65 @@ describe('warehouse workbook file', () => {
     expect(r.book).toBeNull();
     expect(r.missing).toContain('Items'); // columns missing
     expect(r.missing).toContain('Ledger');
+  });
+});
+
+describe('shipments to the warehouse and the daily dispatch tracker', () => {
+  it('accepts a shipment to the warehouse only for products in the item list', () => {
+    const pool = buildPool(book());
+    expect(inwardProblem(pool, [{ code: 'B2', qty: 60 }])).toBeNull();
+    expect(inwardProblem(pool, [{ code: 'ZZ', qty: 1 }])).toMatch(/not in the item list/);
+    expect(inwardProblem(pool, [{ code: 'B2', qty: 0 }])).toMatch(/at least one product/);
+    expect(forPlatforms(pool, ['Blinkit']).inwards).toHaveLength(1); // every client contact sees what is on its way in
+  });
+  it('takes a daily dispatch only from stock that is free for the channel\'s platform', () => {
+    const b = book();
+    b.Platforms.push({ platform: 'D2C & CRED', active: 'yes' });
+    b.Allocations.push({ alloc_id: 'A00003', item_code: 'A1', platform: 'D2C & CRED', qty: 20 });
+    const pool = buildPool(b);
+    expect(dailyProblem(pool, 'Easy Ship', [{ code: 'A1', qty: 180 }])).toBeNull();            // Amazon: 300 allocated, 120 blocked
+    expect(dailyProblem(pool, 'Easy Ship', [{ code: 'A1', qty: 181 }])).toMatch(/only 180 is free for Amazon/);
+    expect(dailyProblem(pool, 'Website', [{ code: 'A1', qty: 20 }])).toBeNull();
+    expect(dailyProblem(pool, 'CRED', [{ code: 'A1', qty: 21 }])).toMatch(/free for D2C & CRED/);
+    expect(dailyProblem(pool, 'Website', [{ code: 'B2', qty: 1 }])).toMatch(/Allocate more/);
+    expect(dailyProblem(pool, 'Courier', [{ code: 'A1', qty: 1 }])).toMatch(/Easy Ship, Website or CRED/);
+    expect(dailyProblem(buildPool(book()), 'Website', [{ code: 'A1', qty: 1 }])).toMatch(/not in the warehouse's platform list/);
+  });
+  it('sums the tracker per day and channel, counting an entry\'s orders once', () => {
+    const b = book();
+    b.Dispatches = [
+      { dispatch_id: 'DD-2612-0001/1', date: '2026-12-08', channel: 'Website', platform: 'D2C & CRED', item_code: 'A1', qty: 5, orders: 6 },
+      { dispatch_id: 'DD-2612-0001/2', date: '2026-12-08', channel: 'Website', platform: 'D2C & CRED', item_code: 'B2', qty: 2, orders: 6 },
+      { dispatch_id: 'DD-2612-0002/1', date: '2026-12-08', channel: 'Easy Ship', platform: 'Amazon', item_code: 'A1', qty: 3, orders: 3 },
+      { dispatch_id: 'DD-2612-0003/1', date: '2026-12-09', channel: 'CRED', platform: 'D2C & CRED', item_code: 'A1', qty: 1, orders: 1 },
+    ];
+    const pool = buildPool(b);
+    expect(dailySummary(pool.dispatches)).toEqual([
+      { date: '2026-12-09', channels: { CRED: { units: 1, orders: 1 } }, units: 1 },
+      { date: '2026-12-08', channels: { 'Easy Ship': { units: 3, orders: 3 }, Website: { units: 7, orders: 6 } }, units: 10 },
+    ]);
+    expect(forPlatforms(pool, ['Amazon']).dispatches.map((d) => d.channel)).toEqual(['Easy Ship']);
+  });
+});
+
+describe('a sheet made before the daily tracker existed', () => {
+  it('still opens: no Dispatches tab and no invoice_file / created_by columns on Inwards', () => {
+    const wb = XLSX.read(buildWorkbook(book()), { type: 'buffer' });
+    delete wb.Sheets.Dispatches; wb.SheetNames = wb.SheetNames.filter((n) => n !== 'Dispatches');
+    const old = (XLSX.utils.sheet_to_json(wb.Sheets.Inwards, { header: 1, defval: '' }) as unknown[][]).map((r) => r.slice(0, 14));
+    expect(old[0]).not.toContain('invoice_file');
+    wb.Sheets.Inwards = XLSX.utils.aoa_to_sheet(old);
+    const back = parseWorkbook(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer);
+    expect(back.missing).toEqual([]);
+    expect(back.book!.Dispatches).toEqual([]);
+    const pool = buildPool(back.book!);
+    expect(pool.inwards[0]).toMatchObject({ no: 'IN-2612-0001', status: 'EXPECTED', file: '', createdBy: '' });
+    expect(pool.dispatches).toEqual([]);
+    expect(parseWorkbook(buildWorkbook(back.book!)).missing).toEqual([]); // and the next save adds the new tab and columns
+  });
+  it('still refuses a sheet that lost a column it needs', () => {
+    const wb = XLSX.read(buildWorkbook(book()), { type: 'buffer' });
+    wb.Sheets.Ledger = XLSX.utils.aoa_to_sheet([['move_id', 'date']]);
+    expect(parseWorkbook(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer).missing).toEqual(['Ledger']);
   });
 });

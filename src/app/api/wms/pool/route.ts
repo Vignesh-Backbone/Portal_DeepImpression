@@ -4,7 +4,7 @@ import { createAuditLog } from '@/lib/audit';
 import { requireWms, bad } from '@/lib/wms/access';
 import { buildPool, platformsOf } from '@/lib/wms/pool';
 import { createFromWorkbook, poolSettings, readBook, sheetUrl } from '@/lib/wms/poolSheet';
-import { allocate, bookShipment, cancelPlan, deliver, dispatch, receiveInward } from '@/lib/wms/poolStore';
+import { allocate, bookShipment, cancelInward, cancelPlan, dailyDispatch, deliver, dispatch, expectInward, receiveInward } from '@/lib/wms/poolStore';
 import { fail, readForm, text, whole } from '@/lib/wms/poolAccess';
 import { sendClientInvite } from '@/lib/clientPortal/invite';
 
@@ -75,6 +75,19 @@ export async function POST(req: NextRequest) {
       case 'receive': {
         const lines = Array.isArray(data.lines) ? data.lines.map((l) => { const x = l as Record<string, unknown>; return { code: text(x.code), invoiced: whole(x.invoiced) || 0, received: whole(x.received) || 0, unsellable: whole(x.unsellable) || 0 }; }) : [];
         const no = await receiveInward(user.name, { inwardNo: text(data.inwardNo), supplier: text(data.supplier), invoiceNo: text(data.invoiceNo), invoiceDate: text(data.invoiceDate), date: text(data.date), grnNo: text(data.grnNo), notes: text(data.notes, 500), lines });
+        return NextResponse.json({ data: { ok: true, no } });
+      }
+      case 'expect': {
+        const lines = Array.isArray(data.lines) ? data.lines.map((l) => { const x = l as Record<string, unknown>; return { code: text(x.code), qty: whole(x.qty), boxes: whole(x.boxes) }; }) : [];
+        const no = await expectInward(user.name, { supplier: text(data.supplier), invoiceNo: text(data.invoiceNo), invoiceDate: text(data.invoiceDate), ewayBill: text(data.ewayBill), transporter: text(data.transporter), tracking: text(data.tracking), expectedOn: text(data.expectedOn), notes: text(data.notes, 500), lines }, await file('invoice'), false);
+        return NextResponse.json({ data: { ok: true, no } });
+      }
+      case 'inward-cancel':
+        await cancelInward(user.name, text(data.no));
+        break;
+      case 'daily': {
+        const lines = Array.isArray(data.lines) ? data.lines.map((l) => ({ code: text((l as { code?: unknown })?.code), qty: whole((l as { qty?: unknown })?.qty) })) : [];
+        const no = await dailyDispatch(user.name, { date: text(data.date), channel: text(data.channel), entity: text(data.entity), orders: whole(data.orders) || 0, note: text(data.note), lines });
         return NextResponse.json({ data: { ok: true, no } });
       }
       case 'poc': case 'login-add': case 'login-switch': case 'login-invite': {

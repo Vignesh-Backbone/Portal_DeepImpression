@@ -1,16 +1,17 @@
 import { redirect } from 'next/navigation';
-import { buildPool, forPlatforms, STATUS_LABEL } from '@/lib/wms/pool';
+import { buildPool, CHANNELS, forPlatforms, STATUS_LABEL } from '@/lib/wms/pool';
 import { readBook } from '@/lib/wms/poolSheet';
 import { poolViewer } from '@/lib/wms/poolAccess';
 import { Docs } from '@/components/wms/BookShipment';
 import { Frame, Message } from '../Frame';
-import { Booking, CancelPlan } from './Booking';
+import { Booking, CancelInward, CancelPlan, Sending } from './Booking';
+import { DailyTable } from '@/components/wms/DailyTable';
 
 export const dynamic = 'force-dynamic';
 
 const n = (v: number) => v.toLocaleString('en-IN');
 const day = (d: string) => (/^\d{4}-\d{2}-\d{2}/.test(d) ? new Date(`${d.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : d);
-const TONE: Record<string, string> = { PLANNED: 'bg-amber-100 text-amber-900', DISPATCHED: 'bg-sky-100 text-sky-900', DELIVERED: 'bg-emerald-100 text-emerald-900', CANCELLED: 'bg-gray-100 text-gray-600' };
+const TONE: Record<string, string> = { PLANNED: 'bg-amber-100 text-amber-900', DISPATCHED: 'bg-sky-100 text-sky-900', DELIVERED: 'bg-emerald-100 text-emerald-900', CANCELLED: 'bg-gray-100 text-gray-600', EXPECTED: 'bg-amber-100 text-amber-900', RECEIVED: 'bg-emerald-100 text-emerald-900' };
 
 /** A client contact's own stock: what is set aside for their platforms, what is blocked in their shipment plans, and each shipment up to its delivery GRN. */
 export default async function ClientWarehousePage(props: { searchParams: Promise<{ as?: string }> }) {
@@ -23,7 +24,10 @@ export default async function ClientWarehousePage(props: { searchParams: Promise
   const { viewer, platforms } = v;
   const book = await readBook().catch(() => null);
   if (!book) return <Frame viewer={viewer} at="warehouse"><Message title="The warehouse is not available right now" text="Please try again in a few minutes." /></Frame>;
-  const pool = forPlatforms(buildPool(book), platforms);
+  const whole = buildPool(book);
+  const pool = forPlatforms(whole, platforms);
+  const catalogue = whole.items.map((i) => ({ code: i.code, name: i.name }));
+  const myChannels = Object.keys(CHANNELS).filter((c) => pool.platforms.includes(CHANNELS[c]));
   const q = viewer.preview ? `?as=${encodeURIComponent(viewer.client.id)}` : '';
   const open = pool.shipments.filter((s) => s.status === 'PLANNED' || s.status === 'DISPATCHED');
   const totals = pool.items.reduce((t, i) => ({ allocated: t.allocated + i.allocated, blocked: t.blocked + i.blocked }), { allocated: 0, blocked: 0 });
@@ -37,7 +41,7 @@ export default async function ClientWarehousePage(props: { searchParams: Promise
         {[['Allocated to you', n(totals.allocated)], ['Blocked in shipment plans', n(totals.blocked)], ['Free to plan', n(totals.allocated - totals.blocked)], ['Shipments in progress', n(open.length)]].map(([a, b]) => <div key={a} className="rounded-xl border border-gray-200 bg-white p-4"><p className="text-xs uppercase tracking-wide text-gray-500">{a}</p><p className="mt-1 text-2xl font-semibold text-gray-900">{b}</p></div>)}
       </div>
 
-      <div className="mt-6"><Booking items={pool.items} platforms={pool.platforms} entities={pool.entities} preview={viewer.preview} /></div>
+      <div className="mt-6 space-y-3"><Booking items={pool.items} platforms={pool.platforms} entities={pool.entities} preview={viewer.preview} /><Sending items={catalogue} entities={pool.entities} preview={viewer.preview} /></div>
 
       <h2 className="mt-8 text-base font-semibold text-gray-900">Your stock</h2>
       {pool.items.length === 0 ? <p className="mt-3 rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-600">No stock has been allocated to your platform yet.</p> : (
@@ -80,6 +84,32 @@ export default async function ClientWarehousePage(props: { searchParams: Promise
           ))}
         </div>
       )}
+
+      <h2 className="mt-8 text-base font-semibold text-gray-900">Stock sent to the Backbone warehouse</h2>
+      {pool.inwards.filter((w) => w.status !== 'CANCELLED').length === 0 ? <p className="mt-3 rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-600">Nothing has been sent yet.</p> : (
+        <div className="mt-3 space-y-3">
+          {pool.inwards.filter((w) => w.status !== 'CANCELLED').slice(0, 30).map((w) => (
+            <div key={w.no} className="rounded-xl border border-gray-200 bg-white p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-900">{w.no}<span className={`rounded-full px-2 py-0.5 text-xs font-medium ${TONE[w.status] ?? 'bg-gray-100 text-gray-700'}`}>{STATUS_LABEL[w.status] ?? w.status}</span></p>
+                  <p className="mt-1 text-xs text-gray-500">{[w.supplier, w.invoiceNo && `Invoice ${w.invoiceNo}`, w.expectedOn && `expected ${day(w.expectedOn)}`, w.receivedOn && `received ${day(w.receivedOn)}`, w.grnNo && `GRN ${w.grnNo}`, w.transporter, w.tracking && `LR ${w.tracking}`].filter(Boolean).join(' · ')}</p>
+                </div>
+                {w.status === 'EXPECTED' && !viewer.preview && <CancelInward no={w.no} />}
+              </div>
+              <ul className="mt-3 divide-y divide-gray-100 text-sm">
+                {w.lines.map((l) => <li key={l.code} className="flex flex-wrap justify-between gap-2 py-1.5"><span className="text-gray-700">{l.name || l.code} <span className="text-xs text-gray-500">{l.code}</span></span><span className="font-medium text-gray-900">{n(l.invoiced)} sent{w.status === 'RECEIVED' && <span className={`ml-2 text-xs ${l.received < l.invoiced ? 'text-red-600' : 'text-emerald-700'}`}>{n(l.received)} received{l.unsellable > 0 && `, ${n(l.unsellable)} unsellable`}</span>}</span></li>)}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {myChannels.length > 0 && <>
+        <h2 className="mt-8 text-base font-semibold text-gray-900">Daily dispatches</h2>
+        <p className="mt-1 text-sm text-gray-600">{myChannels.join(', ')} orders sent out by the Backbone warehouse each day.</p>
+        <div className="mt-3"><DailyTable dispatches={pool.dispatches} channels={myChannels} /></div>
+      </>}
     </Frame>
   );
 }

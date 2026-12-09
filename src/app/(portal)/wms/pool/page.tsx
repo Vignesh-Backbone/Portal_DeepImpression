@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ExternalLink, Loader2, PackageCheck, Plus, Search, Truck, X } from 'lucide-react';
+import { ArrowLeft, ClipboardList, ExternalLink, FileText, Loader2, PackageCheck, Plus, Search, Truck, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { STATUS_LABEL, type Inward, type ItemStock, type Pool, type Shipment } from '@/lib/wms/pool';
+import { CHANNELS, STATUS_LABEL, type Inward, type ItemStock, type Pool, type Shipment } from '@/lib/wms/pool';
+import { SendStock } from '@/components/wms/SendStock';
+import { DailyTable } from '@/components/wms/DailyTable';
 import { BookShipment, Docs, postForm } from '@/components/wms/BookShipment';
 import { cn } from '@/lib/utils';
 
@@ -40,9 +42,9 @@ function Dialog({ title, onClose, children, wide }: { title: string; onClose: ()
 
 export default function WarehousePoolPage() {
   const [state, setState] = useState<State | null>(null), [error, setError] = useState('');
-  const [tab, setTab] = useState<'stock' | 'shipments' | 'inwards' | 'logins'>('stock');
+  const [tab, setTab] = useState<'stock' | 'shipments' | 'inwards' | 'daily' | 'logins'>('stock');
   const [q, setQ] = useState(''), [busy, setBusy] = useState(false);
-  const [dialog, setDialog] = useState<null | { kind: 'book' } | { kind: 'allocate'; item: ItemStock } | { kind: 'dispatch' | 'deliver'; s: Shipment } | { kind: 'receive'; inward: Inward | null }>(null);
+  const [dialog, setDialog] = useState<null | { kind: 'book' } | { kind: 'allocate'; item: ItemStock } | { kind: 'dispatch' | 'deliver'; s: Shipment } | { kind: 'receive'; inward: Inward | null } | { kind: 'expect' } | { kind: 'daily' }>(null);
 
   const load = useCallback(async () => {
     try {
@@ -76,7 +78,7 @@ export default function WarehousePoolPage() {
       </div>
       <div className="flex flex-wrap gap-2">
         {state.sheetUrl && <a href={state.sheetUrl} target="_blank" rel="noopener" className={ghost}><ExternalLink className="h-4 w-4" />Open the Google Sheet</a>}
-        {state.setup && <><button className={ghost} onClick={() => setDialog({ kind: 'receive', inward: null })}><PackageCheck className="h-4 w-4" />Receive stock</button><button className={primary} onClick={() => setDialog({ kind: 'book' })}><Plus className="h-4 w-4" />Book shipment</button></>}
+        {state.setup && <><button className={ghost} onClick={() => setDialog({ kind: 'daily' })}><ClipboardList className="h-4 w-4" />Daily dispatch</button><button className={ghost} onClick={() => setDialog({ kind: 'receive', inward: null })}><PackageCheck className="h-4 w-4" />Receive stock</button><button className={primary} onClick={() => setDialog({ kind: 'book' })}><Plus className="h-4 w-4" />Book shipment</button></>}
       </div>
     </div>
   );
@@ -100,7 +102,7 @@ export default function WarehousePoolPage() {
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-1" role="tablist">
-          {([['stock', 'Stock by platform'], ['shipments', `Shipments (${pool!.shipments.filter((s) => s.status === 'PLANNED' || s.status === 'DISPATCHED').length} open)`], ['inwards', 'Inwards'], ...(state.manage ? [['logins', 'Client logins']] : [])] as [typeof tab, string][]).map(([k, name]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('rounded-lg px-3 py-1.5 text-sm font-medium', tab === k ? 'bg-brand text-white' : 'text-gray-600 hover:bg-gray-100 dark:text-violet-200 dark:hover:bg-white/5')}>{name}</button>)}
+          {([['stock', 'Stock by platform'], ['shipments', `Shipments (${pool!.shipments.filter((s) => s.status === 'PLANNED' || s.status === 'DISPATCHED').length} open)`], ['inwards', `Inwards (${pool!.inwards.filter((w) => w.status === 'EXPECTED').length} on the way)`], ['daily', 'Daily dispatch'], ...(state.manage ? [['logins', 'Client logins']] : [])] as [typeof tab, string][]).map(([k, name]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('rounded-lg px-3 py-1.5 text-sm font-medium', tab === k ? 'bg-brand text-white' : 'text-gray-600 hover:bg-gray-100 dark:text-violet-200 dark:hover:bg-white/5')}>{name}</button>)}
         </div>
         {tab === 'stock' && <div className="relative"><Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-gray-400" /><input aria-label="Search products" placeholder="Search product or ASIN" className={cn(input, 'w-64 pl-9')} value={q} onChange={(e) => setQ(e.target.value)} /></div>}
       </div>
@@ -152,17 +154,34 @@ export default function WarehousePoolPage() {
 
       {tab === 'inwards' && (
         <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className={cn('text-sm', muted)}>The client creates a shipment to the warehouse; when it arrives, “Receive” enters the GRN and puts it into stock.</p><button className={ghost} onClick={() => setDialog({ kind: 'expect' })}><Plus className="h-4 w-4" />Shipment on its way in</button></div>
           {pool!.inwards.length === 0 && <p className={cn(card, 'p-6 text-sm', muted)}>Nothing has come in yet. Use “Receive stock” when it does.</p>}
           {pool!.inwards.map((w) => (
             <div key={w.no} className={cn(card, 'p-4')}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div><p className={cn('flex items-center gap-2 text-sm font-semibold', strong)}>{w.no}<Pill s={w.status} /></p>
-                  <p className={cn('mt-1 text-xs', muted)}>{[w.supplier, w.invoiceNo && `Invoice ${w.invoiceNo}`, w.expectedOn && `expected ${day(w.expectedOn)}`, w.receivedOn && `received ${day(w.receivedOn)}`, w.grnNo && `GRN ${w.grnNo}`, w.transporter, w.notes].filter(Boolean).join(' · ')}</p></div>
-                {w.status === 'EXPECTED' && <button className={primary} onClick={() => setDialog({ kind: 'receive', inward: w })}><PackageCheck className="h-4 w-4" />Receive</button>}
+                  <p className={cn('mt-1 text-xs', muted)}>{[w.supplier, w.invoiceNo && `Invoice ${w.invoiceNo}`, w.expectedOn && `expected ${day(w.expectedOn)}`, w.receivedOn && `received ${day(w.receivedOn)}`, w.grnNo && `GRN ${w.grnNo}`, w.transporter, w.tracking && `LR ${w.tracking}`, w.createdBy && `created by ${w.createdBy}`, w.notes].filter(Boolean).join(' · ')}</p>
+                  {w.file && <a href={`${API}/file?no=${encodeURIComponent(w.no)}&kind=inward-invoice`} target="_blank" rel="noopener" className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline dark:text-violet-200"><FileText className="h-3.5 w-3.5" />Invoice copy</a>}</div>
+                {w.status === 'EXPECTED' && <div className="flex flex-wrap gap-2"><button className={ghost} disabled={busy} onClick={() => { if (window.confirm(`Cancel ${w.no}? It will no longer show as on the way.`)) run({ action: 'inward-cancel', no: w.no }, 'Shipment to the warehouse cancelled.'); }}>Cancel</button><button className={primary} onClick={() => setDialog({ kind: 'receive', inward: w })}><PackageCheck className="h-4 w-4" />Receive (enter GRN)</button></div>}
               </div>
               <ul className="mt-3 divide-y divide-gray-100 text-sm dark:divide-violet-900/20">{w.lines.map((l) => <li key={l.code} className="flex justify-between gap-2 py-1.5"><span className="text-gray-700 dark:text-violet-100">{l.name || l.code} <span className={cn('text-xs', muted)}>{l.code}</span></span><span className={cn('font-medium', strong)}>{n(l.invoiced)} invoiced{w.status === 'RECEIVED' && ` · ${n(l.received)} received${l.unsellable ? ` (${n(l.unsellable)} unsellable)` : ''}`}</span></li>)}</ul>
             </div>
           ))}
+        </div>
+      )}
+
+      {tab === 'daily' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className={cn('text-sm', muted)}>Orders sent out each day that are not shipment plans. Easy Ship comes off Amazon’s stock; Website and CRED come off D2C &amp; CRED.</p><button className={primary} onClick={() => setDialog({ kind: 'daily' })}><Plus className="h-4 w-4" />Record a dispatch</button></div>
+          <DailyTable dispatches={pool!.dispatches} />
+          {pool!.dispatches.length > 0 && (
+            <div className={cn(card, 'overflow-x-auto')}>
+              <table className="w-full min-w-[720px]">
+                <thead><tr className="border-b border-gray-200 dark:border-violet-900/40"><th className={th}>Date</th><th className={th}>Channel</th><th className={th}>Product</th><th className={cn(th, 'text-right')}>Units</th><th className={th}>Entry</th></tr></thead>
+                <tbody>{pool!.dispatches.slice(0, 200).map((d) => <tr key={d.id} className="border-b border-gray-100 last:border-0 dark:border-violet-900/20"><td className={cn(td, 'whitespace-nowrap')}>{day(d.date)}</td><td className={td}>{d.channel}{d.entity && <span className={cn('block text-xs', muted)}>{d.entity}</span>}</td><td className={td}>{d.name || d.code} <span className={cn('text-xs', muted)}>{d.code}</span></td><td className={cn(td, 'text-right font-medium', strong)}>{n(d.qty)}</td><td className={cn(td, 'text-xs', muted)}>{d.id.split('/')[0]} · {d.by}{d.note && ` · ${d.note}`}</td></tr>)}</tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 
@@ -187,6 +206,8 @@ export default function WarehousePoolPage() {
       {dialog?.kind === 'allocate' && <Allocate item={dialog.item} platforms={pool!.platforms} busy={busy} onClose={() => setDialog(null)} onGo={(platform, qty, note) => run({ action: 'allocate', code: dialog.item.code, platform, qty, note }, 'Allocation saved.')} />}
       {dialog?.kind === 'dispatch' && <Dispatch s={dialog.s} busy={busy} onClose={() => setDialog(null)} onGo={(v) => run({ action: 'dispatch', no: dialog.s.no, ...v }, `${dialog.s.no} dispatched.`)} />}
       {dialog?.kind === 'deliver' && <Deliver s={dialog.s} busy={busy} onClose={() => setDialog(null)} onGo={(v, file) => run({ action: 'deliver', no: dialog.s.no, ...v }, `Delivery GRN saved for ${dialog.s.no}.`, { grn: file })} />}
+      {dialog?.kind === 'expect' && <Dialog wide title="Shipment on its way to the warehouse" onClose={() => setDialog(null)}><SendStock items={pool!.items} entities={pool!.entities} endpoint={API} needInvoice={false} onCancel={() => setDialog(null)} onDone={(no) => { toast.success(`${no} created. Receive it when it arrives.`); setDialog(null); setTab('inwards'); load(); }} /></Dialog>}
+      {dialog?.kind === 'daily' && <Daily items={pool!.items} entities={pool!.entities} busy={busy} onClose={() => setDialog(null)} onGo={async (v) => { if (await run({ action: 'daily', ...v }, 'Dispatch recorded. Stock updated.')) setTab('daily'); }} />}
       {dialog?.kind === 'receive' && <Receive inward={dialog.inward} items={pool!.items} busy={busy} onClose={() => setDialog(null)} onGo={(v) => run({ action: 'receive', ...v }, 'Stock received.')} />}
     </div>
   );
@@ -292,6 +313,40 @@ function Receive({ inward, items, busy, onClose, onGo }: { inward: Inward | null
       </div>
       <p className={cn('mt-3 text-xs', muted)}>Received stock is added to the warehouse as “not allocated”. Allocate it to a platform afterwards.</p>
       <div className="mt-4 flex justify-end gap-2"><button className={ghost} onClick={onClose}>Close</button><button className={primary} disabled={busy} onClick={() => onGo({ ...v, inwardNo: inward?.no ?? '', lines: lines.filter((l) => l.code).map((l) => ({ code: l.code, invoiced: Math.floor(Number(l.invoiced)) || 0, received: Math.floor(Number(l.received)) || 0, unsellable: Math.floor(Number(l.unsellable)) || 0 })) })}>Save</button></div>
+    </Dialog>
+  );
+}
+
+function Daily({ items, entities, busy, onClose, onGo }: { items: ItemStock[]; entities: string[]; busy: boolean; onClose: () => void; onGo: (v: Record<string, unknown>) => void }) {
+  const [v, setV] = useState({ date: today(), channel: 'Easy Ship', entity: '', orders: '', note: '' });
+  const [lines, setLines] = useState<{ code: string; qty: string }[]>([{ code: '', qty: '' }]);
+  const platform = CHANNELS[v.channel];
+  const free = (code: string) => Math.max(Math.min(items.find((i) => i.code === code)?.platforms[platform]?.free ?? 0, items.find((i) => i.code === code)?.onHand ?? 0), 0);
+  const choices = items.filter((i) => (i.platforms[platform]?.free ?? 0) > 0 && i.onHand > 0);
+  const edit = (i: number, k: 'code' | 'qty', x: string) => setLines((p) => p.map((l, j) => (j === i ? { ...l, [k]: x } : l)));
+  const total = lines.reduce((t, l) => t + (l.code ? Math.floor(Number(l.qty)) || 0 : 0), 0);
+  const over = lines.some((l) => l.code && (Math.floor(Number(l.qty)) || 0) > free(l.code));
+  return (
+    <Dialog wide title="Record a daily dispatch" onClose={onClose}>
+      <div className="grid gap-3 sm:grid-cols-4">
+        <label className="block"><span className={label}>Date</span><input type="date" max={today()} className={input} value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} /></label>
+        <label className="block"><span className={label}>Channel</span><select className={input} value={v.channel} onChange={(e) => { setV({ ...v, channel: e.target.value }); setLines([{ code: '', qty: '' }]); }}>{Object.keys(CHANNELS).map((c) => <option key={c}>{c}</option>)}</select></label>
+        <label className="block"><span className={label}>Company</span><select className={input} value={v.entity} onChange={(e) => setV({ ...v, entity: e.target.value })}><option value="">Not set</option>{entities.map((e) => <option key={e}>{e}</option>)}</select></label>
+        <label className="block"><span className={label}>Orders</span><input type="number" min={0} className={input} value={v.orders} onChange={(e) => setV({ ...v, orders: e.target.value })} /></label>
+      </div>
+      <p className={cn('mt-3 text-xs', muted)}>{v.channel} uses the stock allocated to <b className={strong}>{platform}</b>. Only products with free stock there are listed.</p>
+      <div className="mt-3 space-y-2">
+        {lines.map((l, i) => (
+          <div key={i} className="grid grid-cols-[1fr_7rem] gap-2">
+            <select aria-label="Product" className={input} value={l.code} onChange={(e) => edit(i, 'code', e.target.value)}><option value="">Choose a product…</option>{choices.map((c) => <option key={c.code} value={c.code}>{c.name} · {c.code} · {n(free(c.code))} free</option>)}</select>
+            <input aria-label="Units" type="number" min={1} max={l.code ? free(l.code) : undefined} className={cn(input, l.code && (Math.floor(Number(l.qty)) || 0) > free(l.code) && 'border-red-400')} value={l.qty} onChange={(e) => edit(i, 'qty', e.target.value)} />
+          </div>
+        ))}
+        <button type="button" className="inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline dark:text-violet-200" onClick={() => setLines((p) => [...p, { code: '', qty: '' }])}><Plus className="h-4 w-4" />Add another product</button>
+      </div>
+      <label className="mt-3 block"><span className={label}>Note</span><input className={input} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} /></label>
+      {choices.length === 0 && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">No product has free stock for {platform}. Allocate stock to {platform} first (Stock by platform → Allocate).</p>}
+      <div className="mt-4 flex items-center justify-end gap-2"><span className={cn('mr-auto text-sm', muted)}>{n(total)} units leave the warehouse</span><button className={ghost} onClick={onClose}>Close</button><button className={primary} disabled={busy || total < 1 || over} onClick={() => onGo({ ...v, orders: Math.floor(Number(v.orders)) || 0, lines: lines.filter((l) => l.code).map((l) => ({ code: l.code, qty: Math.floor(Number(l.qty)) || 0 })) })}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}Record dispatch</button></div>
     </Dialog>
   );
 }

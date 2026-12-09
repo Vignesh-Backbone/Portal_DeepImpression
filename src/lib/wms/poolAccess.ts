@@ -43,7 +43,8 @@ export async function poolViewer(as?: string | null): Promise<{ viewer: ClientVi
 /** Sends one stored document, but only if a shipment the viewer may see points to it. */
 export async function serveDocument(pool: Pool, shipmentNo: string, kind: string): Promise<NextResponse> {
   const s = pool.shipments.find((x) => x.no === shipmentNo);
-  const ref = s && ['plan', 'invoice', 'eway', 'grn'].includes(kind) ? parseFile(s.files[kind as 'plan']) : null;
+  const inward = kind === 'inward-invoice' ? pool.inwards.find((x) => x.no === shipmentNo) : undefined;
+  const ref = inward ? parseFile(inward.file) : s && ['plan', 'invoice', 'eway', 'grn'].includes(kind) ? parseFile(s.files[kind as 'plan']) : null;
   if (!ref) return NextResponse.json({ error: 'That document was not found.' }, { status: 404 });
   try {
     const body = await downloadFile(ref.id);

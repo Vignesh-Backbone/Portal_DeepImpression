@@ -5,7 +5,7 @@
  * the "Stock" tab of formulas and the "Read_me" tab. No network in this file.
  */
 import * as XLSX from 'xlsx';
-import { TABS, platformsOf, toCells, toRows, type Book, type TabName } from '@/lib/wms/pool';
+import { OPTIONAL_COLUMNS, OPTIONAL_TABS, TABS, platformsOf, toCells, toRows, type Book, type TabName } from '@/lib/wms/pool';
 
 const NAMES = Object.keys(TABS) as TabName[];
 const dayOf = (d: Date) => new Date(d.getTime() + 12 * 3600_000).toISOString().slice(0, 10); // noon-shift: a date cell must not slip a day on time zones
@@ -18,7 +18,8 @@ export function parseWorkbook(file: Buffer): { book: Book; missing: [] } | { boo
     const ws = wb.Sheets[name];
     const values = ws ? (XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }) as unknown[][]) : [];
     const head = (values[0] ?? []).map((c) => String(c ?? '').trim());
-    if (!ws || TABS[name].some((c) => !head.includes(c))) { missing.push(name); continue; }
+    if (!ws && OPTIONAL_TABS.includes(name)) { book[name] = []; continue; }
+    if (!ws || TABS[name].some((c) => !head.includes(c) && !(OPTIONAL_COLUMNS[name] ?? []).includes(c))) { missing.push(name); continue; }
     book[name] = toRows(values.map((r) => r.map((c) => (c instanceof Date ? dayOf(c) : c))));
   }
   return missing.length ? { book: null, missing } : { book, missing: [] };
@@ -31,7 +32,8 @@ const README: [string, string][] = [
   ['Ledger', 'Every movement of stock. sellable and unsellable are changes: + in, - out. Stock on hand is the sum of this tab.'],
   ['Allocations', 'Stock set aside for a platform. qty is a change: + allocate, - release or used by a dispatch.'],
   ['Shipments / Shipment_Lines', 'A shipment plan booked for a platform. PLANNED blocks the stock. DISPATCHED takes it out of the warehouse. DELIVERED when the delivery GRN is entered.'],
-  ['Inwards / Inward_Lines', 'Stock coming in. EXPECTED until the warehouse counts it; RECEIVED adds it to the Ledger.'],
+  ['Inwards / Inward_Lines', 'Stock coming in: a shipment the client created to the Backbone warehouse. EXPECTED until the warehouse counts it; RECEIVED (the inward GRN) adds it to the Ledger.'],
+  ['Dispatches', 'The daily dispatch tracker: Easy Ship, Website and CRED orders sent out each day, one row per product. Each row also has a Ledger row (stock out) and an Allocations row (off the platform).'],
   ['Platforms / Entities', 'The platforms stock is split by, and the billing companies. Add a row to add one.'],
   ['Stock', 'Worked out by formulas from the other tabs. Nothing to type.'],
 ];
