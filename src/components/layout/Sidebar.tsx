@@ -2,6 +2,8 @@
 
 import { useSession } from 'next-auth/react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Siren } from 'lucide-react';
+import { ESCALATION_LEAD_ID } from '@/lib/taskEscalation';
 import { X, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Gauge, Warehouse, Target, Trophy, LifeBuoy, type LucideIcon, Activity } from 'lucide-react';
 import {
   LayoutDashboard,
@@ -202,6 +204,7 @@ export function Sidebar() {
           ...g.items,
           ...(isAdmin || hasCommandCentre ? [{ label: 'Command Centre', href: '/command-centre', icon: Gauge }, { label: 'My Brands', href: '/my-brands', icon: Target }] : []),
           ...(isAdmin || hasWms ? [{ label: 'Warehouse', href: '/wms', icon: Warehouse }] : []),
+          ...(isAdmin || session?.user?.id === ESCALATION_LEAD_ID ? [{ label: 'Escalations', href: '/tasks/escalations', icon: Siren }] : []),
           ...(!isAdmin && hasEmployeeReports ? [{ label: 'Reports', href: '/reports', icon: FileBarChart2 }] : []),
         ] }
       : g));

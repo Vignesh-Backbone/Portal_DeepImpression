@@ -29,7 +29,7 @@ describe('canViewTask', () => {
 describe('taskVisibilityFilter', () => {
   it('applies no filter for Admins and the people who see all', () => {
     expect(taskVisibilityFilter(kam({ role: 'ADMIN' }))).toEqual({});
-    expect(taskVisibilityFilter(kam({ all: true })).OR).toContainEqual({ isPrivate: false });
+    expect(taskVisibilityFilter(kam({ all: true })).OR).toContainEqual({ isPrivate: { not: true } });
   });
   it('scopes everyone else to their own tasks, their reports\' and their clients\'', () => {
     expect(taskVisibilityFilter(kam())).toEqual({ OR: [{ assigneeId: 'me' }, { reporterId: 'me' }, { participants: { some: { userId: 'me' } } }] });

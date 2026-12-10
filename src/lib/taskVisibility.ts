@@ -19,9 +19,9 @@ export function taskVisibilityFilter(v: TaskViewer): Pick<Prisma.TaskWhereInput,
     { reporterId: v.id },
     { participants: { some: { userId: v.id } } },
   ];
-  if (v.all) return { OR: [...mine, { isPrivate: false }] };
-  if (v.reports.length) mine.push({ isPrivate: false, assigneeId: { in: v.reports } });
-  if (v.clients.length) mine.push({ isPrivate: false, clientId: { in: v.clients } });
+  if (v.all) return { OR: [...mine, { isPrivate: { not: true } }] };
+  if (v.reports.length) mine.push({ isPrivate: { not: true }, assigneeId: { in: v.reports } });
+  if (v.clients.length) mine.push({ isPrivate: { not: true }, clientId: { in: v.clients } });
   return { OR: mine };
 }
 

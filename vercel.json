@@ -24,6 +24,14 @@
       "schedule": "30 4 1-5 * *"
     },
     {
+      "path": "/api/cron/task-escalations?run=am",
+      "schedule": "30 4 * * *"
+    },
+    {
+      "path": "/api/cron/task-escalations?run=pm",
+      "schedule": "30 16 * * *"
+    },
+    {
       "path": "/api/cron/case-mail",
       "schedule": "30 15 * * *"
     }

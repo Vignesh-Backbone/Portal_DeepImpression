@@ -219,6 +219,9 @@ model Task {
   closedBy          User?          @relation("ClosedTasks", fields: [closedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
   history           TaskHistory[]
   deletedAt         DateTime?      // soft delete
+  escalatedToLeadAt DateTime?      // overdue: escalated to Arun (taskEscalation.ts)
+  escalatedToCeoAt  DateTime?      // overdue and Arun did not respond within 12 hours: escalated to Vineeth
+  escalationAckAt   DateTime?      // Arun pressed "I'm on it" on the escalation
 
   // Work item type
   itemType          ItemType       @default(TASK)
