@@ -27,6 +27,8 @@ export function useMyProfile() {
       motherName?: string | null;
       parentsPhone?: string | null;
       bondCertificateSubmitted?: boolean;
+      marketplaces?: string[];
+      workSkills?: string[];
     }) => {
       const res = await fetch('/api/employees/me', {
         method:  'PATCH',

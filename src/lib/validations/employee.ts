@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_TAGS, MAX_TAG_LENGTH } from '@/lib/workProfile';
 
 // ── Create (onboard) new employee — ADMIN only ────────────────────────────────
 export const createEmployeeSchema = z.object({
@@ -32,6 +33,9 @@ export const updateOwnProfileSchema = z.object({
   motherName:               z.string().max(100).optional().nullable(),
   parentsPhone:             z.string().max(20).optional().nullable(),
   bondCertificateSubmitted: z.boolean().optional(),
+  // Work profile tags: short free text, cleaned (trimmed, no repeats) by the route
+  marketplaces:             z.array(z.string().max(MAX_TAG_LENGTH)).max(MAX_TAGS).optional(),
+  workSkills:               z.array(z.string().max(MAX_TAG_LENGTH)).max(MAX_TAGS).optional(),
 });
 
 // ── Fields ADMIN can update on any employee ───────────────────────────────────

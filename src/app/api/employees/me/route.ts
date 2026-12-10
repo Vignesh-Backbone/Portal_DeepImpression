@@ -4,6 +4,7 @@ import { requireAuth } from '@/lib/requireAuth';
 import { updateOwnProfileSchema } from '@/lib/validations/employee';
 import { getLeaveSummary } from '@/lib/leaveBalance';
 import { completeness, toClientDetails } from '@/lib/details/service';
+import { cleanTags, istMonthStart, summariseMonth } from '@/lib/workProfile';
 
 // ── GET /api/employees/me ─────────────────────────────────────────────────────
 export async function GET() {
@@ -22,6 +23,7 @@ export async function GET() {
         parentsPhone: true, bondCertificateSubmitted: true,
         passwordChangedAt: true, passwordSetBy: true,
         mustChangePasswordOnLogin: true,
+        marketplaces: true, workSkills: true,
         manager: { select: { id: true, name: true, avatarUrl: true, designation: true } },
         reports: { select: { id: true, name: true, avatarUrl: true, designation: true, department: true } },
         _count:  { select: { leaves: true, tasks: true } },
@@ -33,6 +35,8 @@ export async function GET() {
     // How much of the HR details form they have filled in (the numbers themselves are never sent here)
     const detailsRow = await prisma.employeeDetails.findUnique({ where: { userId: user.id } });
     const detailsPercent = completeness(toClientDetails(detailsRow, false)).percent;
+    // Office / remote / hybrid, set by HR in the details form (only the label is sent)
+    const workLocation = detailsRow?.workLocation ?? null;
 
     // Paid-leave balance for this accounting year
     const leave = await getLeaveSummary(user.id);
@@ -85,6 +89,28 @@ export async function GET() {
       take:    5,
     });
 
+    // Work profile: the brands they lead, and their own tasks this month (open ones whenever made)
+    const finished = ['DONE', 'VERIFIED', 'CLOSED'] as const;
+    const monthStart = istMonthStart(now);
+    const [brands, monthTasks] = await Promise.all([
+      prisma.client.findMany({
+        where:   { accountLeadId: user.id },
+        select:  { id: true, name: true, logoUrl: true, status: true, health: true },
+        orderBy: { name: 'asc' },
+      }),
+      prisma.task.findMany({
+        where: {
+          deletedAt: { isSet: false },
+          AND: [
+            { OR: [{ assigneeId: user.id }, { participants: { some: { userId: user.id, kind: 'COLLABORATOR' } } }] },
+            { OR: [{ status: { notIn: [...finished] } }, { doneAt: { gte: monthStart } }, { closedAt: { gte: monthStart } }] },
+          ],
+        },
+        select: { status: true, dueDate: true, doneAt: true, closedAt: true },
+      }),
+    ]);
+    const monthWork = summariseMonth(monthTasks, now);
+
     // Recent leaves (5)
     const recentLeaves = await prisma.leave.findMany({
       where:   { userId: user.id },
@@ -102,6 +128,9 @@ export async function GET() {
         isOnLeave: !!onLeaveToday,
         recentTasks,
         recentLeaves,
+        workLocation,
+        brands: brands.sort((a, b) => (a.status === b.status ? 0 : a.status === 'ACTIVE' ? -1 : 1)),
+        monthWork,
       },
     });
   } catch {
@@ -119,10 +148,15 @@ export async function PATCH(req: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
   try {
+    const { marketplaces, workSkills, ...rest } = parsed.data;
     const updated = await prisma.user.update({
       where:  { id: user.id },
-      data:   parsed.data,
-      select: { id: true, name: true, phone: true, avatarUrl: true },
+      data:   {
+        ...rest,
+        ...(marketplaces ? { marketplaces: cleanTags(marketplaces) } : {}),
+        ...(workSkills   ? { workSkills:   cleanTags(workSkills) }   : {}),
+      },
+      select: { id: true, name: true, phone: true, avatarUrl: true, marketplaces: true, workSkills: true },
     });
     return NextResponse.json({ data: updated });
   } catch {

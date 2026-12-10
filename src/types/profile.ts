@@ -1,4 +1,6 @@
 import type { Role, LeaveType, LeaveStatus, TaskStatus, Priority } from '@prisma/client';
+import type { MonthWork } from '@/lib/workProfile';
+export type { MonthWork };
 
 export interface LeaveBalanceEntry {
   type:      string;
@@ -75,4 +77,18 @@ export interface MyProfile {
   isOnLeave:          boolean;
   recentTasks:        RecentTask[];
   recentLeaves:       RecentLeave[];
+  // Work profile
+  marketplaces:       string[];
+  workSkills:         string[];
+  workLocation:       string | null;
+  brands:             ProfileBrand[];
+  monthWork:          MonthWork;
+}
+
+export interface ProfileBrand {
+  id:      string;
+  name:    string;
+  logoUrl: string | null;
+  status:  'ACTIVE' | 'INACTIVE';
+  health:  string | null;
 }

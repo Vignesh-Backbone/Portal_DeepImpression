@@ -329,7 +329,6 @@ export function EmployeeDetailsForm({ employeeId, isSelf }: { employeeId: string
         <Field label="Previous role"><input value={form.previousRole} onChange={(e) => set('previousRole', e.target.value)} className={IC} /></Field>
         <Field label="Duration there" wide><input value={form.previousDuration} onChange={(e) => set('previousDuration', e.target.value)} placeholder="e.g. 2 years 3 months" className={IC} /></Field>
         <Field label="Skills" wide><input value={form.skills} onChange={(e) => set('skills', e.target.value)} placeholder="Figma, Meta Ads, React…" className={IC} /></Field>
-        <Field label="LinkedIn or portfolio link" wide error={err('linkedinUrl')}><input value={form.linkedinUrl} onChange={(e) => set('linkedinUrl', e.target.value)} placeholder="https://" className={IC} /></Field>
       </Section>
 
       <section>

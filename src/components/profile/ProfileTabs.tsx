@@ -4,7 +4,7 @@ import { useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { PersonalInfoTab } from './tabs/PersonalInfoTab';
-import { WorkInfoTab } from './tabs/WorkInfoTab';
+import { WorkProfileTab } from './tabs/WorkProfileTab';
 import { ActivityTab } from './tabs/ActivityTab';
 import { SecurityTab } from './tabs/SecurityTab';
 import { EmployeeDetailsForm } from '@/components/details/EmployeeDetailsForm';
@@ -13,9 +13,9 @@ import type { MyProfile } from '@/types/profile';
 type TabId = 'personal' | 'details' | 'work' | 'activity' | 'security';
 
 const TABS: { id: TabId; label: string }[] = [
+  { id: 'work',      label: 'Work Profile' },
   { id: 'personal',  label: 'Personal Info' },
   { id: 'details',   label: 'My Details' },
-  { id: 'work',      label: 'Work Info' },
   { id: 'activity',  label: 'Activity' },
   { id: 'security',  label: 'Security' },
 ];
@@ -69,7 +69,7 @@ export function ProfileTabs({ user, activeTab, onTabChange, isDirty, onDirtyChan
               <PersonalInfoTab user={user} onDirtyChange={onDirtyChange} formRef={formRef} />
             )}
             {activeTab === 'details'  && <EmployeeDetailsForm employeeId={user.id} isSelf />}
-            {activeTab === 'work'     && <WorkInfoTab user={user} />}
+            {activeTab === 'work'     && <WorkProfileTab user={user} />}
             {activeTab === 'activity' && <ActivityTab user={user} />}
             {activeTab === 'security' && <SecurityTab user={user} />}
           </motion.div>
