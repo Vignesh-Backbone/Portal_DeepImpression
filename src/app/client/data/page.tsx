@@ -32,7 +32,7 @@ export default async function ClientDataPage(props: { searchParams: Promise<{ as
       <h1 className="text-2xl font-semibold text-[#2B246D]">Sales and ads</h1>
       <p className="mt-1 text-sm text-gray-600">This month so far, against the same days last month.</p>
 
-      {reports.length > 0 && <div className="mt-5 flex flex-wrap gap-2">{reports.map((d) => <a key={d.key} href={`/api/client/dashboard/${d.key}${q}`} target="_blank" rel="noopener" className={d.key.startsWith('market-') ? 'rounded-lg bg-[#2B246D] px-4 py-2 text-sm font-medium text-white hover:bg-[#231d5a]' : 'rounded-lg border border-[#2B246D]/30 bg-white px-3 py-2 text-sm font-medium text-[#2B246D] hover:bg-[#2B246D]/5'}>{d.key.startsWith('market-') ? `Open ${d.label.replace(/^Your/, 'your')}` : `Open the full report: ${d.label}`}</a>)}</div>}
+      {reports.length > 0 && <div className="mt-5 flex flex-wrap gap-2">{reports.map((d) => <a key={d.key} href={`/api/client/dashboard/${d.key}${q}`} target="_blank" rel="noopener" className={d.key.startsWith('market-') ? 'rounded-lg bg-[#2B246D] px-4 py-2 text-sm font-medium text-white hover:bg-[#231d5a]' : 'rounded-lg border border-[#2B246D]/30 bg-white px-3 py-2 text-sm font-medium text-[#2B246D] hover:bg-[#2B246D]/5'}>{d.key.startsWith('market-') ? `Open ${d.label.replace(/^Your/, 'your')}` : `Open the full report: ${d.region ? `${d.region} · ` : ''}${d.label}`}</a>)}</div>}
 
       {brands.length === 0 ? <p className="mt-6 rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-600">{home ? 'Your daily figures are being set up. Your Backbone account manager will let you know when they are ready.' : 'The figures could not be loaded just now. Please try again in a few minutes.'}</p>
         : brands.map((b) => (

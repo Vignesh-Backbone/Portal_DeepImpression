@@ -100,11 +100,12 @@ async function boatRows(days: number): Promise<DeltaRow[]> {
 }
 
 /** Full dashboards that an engine saves on Google Drive as one finished page each. The portal serves them as they are. */
-export const DASHBOARDS: Record<string, { file: string; label: string; brand: string; needs?: string; clientLabel?: string; about?: string }> = {
+/** `region`: the country a page covers, so a client with pages for several countries sees them grouped (Double Horse: India and UAE). */
+export const DASHBOARDS: Record<string, { file: string; label: string; brand: string; needs?: string; clientLabel?: string; about?: string; region?: string }> = {
   boat: { file: BOAT_PAGE_FILE, label: 'boAt · Noon + Amazon', brand: 'boat', needs: 'let DATA = {', clientLabel: 'Noon UAE, Noon KSA and Amazon UAE', about: 'Sales, advertising, stock, returns and action items. Updated every morning, Monday to Saturday.' },   // `needs` tells a real page from the placeholder
-  'dh-ads': { file: 'DH_Manjilas_Dashboard.html', label: 'Double Horse · Ads & Sales', brand: 'double-horse' },
-  'dh-noon': { file: 'DH_Noon_Dashboard.html', label: 'Double Horse · Noon', brand: 'double-horse' },
-  'dh-qc': { file: 'DH_QC_Intelligence_Dashboard.html', label: 'Double Horse · QC Intelligence', brand: 'double-horse' },
+  'dh-ads': { file: 'DH_Manjilas_Dashboard.html', label: 'Double Horse · Ads & Sales', brand: 'double-horse', region: 'India', clientLabel: 'Amazon · Ads & Sales', about: 'Amazon India sales, advertising and stock.' },
+  'dh-qc': { file: 'DH_QC_Intelligence_Dashboard.html', label: 'Double Horse · QC Intelligence', brand: 'double-horse', region: 'India', clientLabel: 'Quick commerce', about: 'Blinkit, Zepto and Instamart: sales, stock and what to act on this week.' },
+  'dh-noon': { file: 'DH_Noon_Dashboard.html', label: 'Double Horse · Noon', brand: 'double-horse', region: 'UAE', clientLabel: 'Noon · Sales & Ads', about: 'Noon UAE sales, advertising, stock and returns.' },
 };
 const pages = new Map<string, { at: number; html: string; saved: string }>();
 /** One dashboard page, as last saved on Drive. Null when the key is unknown or no page has been saved yet. */

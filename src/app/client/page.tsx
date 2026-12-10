@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { ArrowRight, ArrowUpRight, BarChart3, LineChart, Trophy } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { clientViewer, dashboardsFor } from '@/lib/clientPortal/access';
+import { byRegion } from '@/lib/clientPortal/dashboards';
 import { loadKamHome } from '@/lib/kamHomeData';
 import { KINDS, dayName, money, summarise, type Kind } from '@/lib/clientWork';
 import { SignOutButton } from './SignOutButton';
@@ -32,6 +33,8 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
   // the brand's own full dashboard takes the second card; any other report is listed further down
   const full = all.find((d) => d.key.startsWith('market-')) ?? null;
   const dashboards = all.filter((d) => d !== full);
+  // one login, several countries (Double Horse: India and UAE): the dashboards are grouped by country and take the second card
+  const groups = byRegion(dashboards), countries = groups.filter((g) => g.region);
   const q = viewer.preview ? `?as=${encodeURIComponent(client.id)}` : '';
   const logo = client.logoUrl && (client.logoUrl.startsWith('/') || client.logoUrl.startsWith('https://')) ? client.logoUrl : null;
   const [home, wins, lead] = await Promise.all([
@@ -96,6 +99,25 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
               <p className="mt-1 text-sm text-gray-600">Sales, profit, advertising, stock and returns across your marketplaces, with date filters. Opens in a new tab.</p>
               {spark.length > 1 && <div className="mt-3"><Spark values={spark} /></div>}
             </a>
+          ) : countries.length > 0 ? (
+            <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+              <div className="flex items-center justify-between"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#2B246D]/10 text-[#2B246D]"><LineChart className="h-5 w-5" /></span></div>
+              <p className="mt-4 text-lg font-semibold text-gray-900">Your dashboards · {countries.map((g) => g.region).join(' and ')}</p>
+              <div className="mt-3 space-y-3">
+                {countries.map((g) => (
+                  <div key={g.region}>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">{g.region}</p>
+                    <div className="mt-1.5 flex flex-wrap gap-2">
+                      {g.items.map((d) => (
+                        <a key={d.key} href={`/api/client/dashboard/${d.key}${q}`} target="_blank" rel="noopener" className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-sm font-medium text-[#2B246D] transition hover:border-[#2B246D]/40 hover:bg-[#2B246D]/5">
+                          {d.label} <ArrowUpRight className="h-3.5 w-3.5" />
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           ) : (
             <Link href={`/client/data${q}`} className="group rounded-2xl border border-gray-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[#2B246D]/40 hover:shadow-md">
               <div className="flex items-center justify-between"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#2B246D]/10 text-[#2B246D]"><LineChart className="h-5 w-5" /></span><ArrowRight className="h-4 w-4 text-gray-400 transition group-hover:translate-x-1 group-hover:text-[#2B246D]" /></div>
@@ -113,9 +135,10 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
         </>}
 
         {dashboards.length > 0 && <>
-          <h2 className="mt-10 text-sm font-semibold text-gray-900">Full reports</h2>
+          {groups.map((g) => (<div key={g.region ?? 'other'}>
+          <h2 className="mt-10 text-sm font-semibold text-gray-900">{g.region ? `${g.region} · full reports` : 'Full reports'}</h2>
           <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {dashboards.map((d) => (
+            {g.items.map((d) => (
               <a key={d.key} href={`/api/client/dashboard/${d.key}${q}`} target="_blank" rel="noopener" className="group flex items-start gap-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition hover:border-[#2B246D]/40 hover:shadow-md">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#2B246D]/10 text-[#2B246D]"><BarChart3 className="h-5 w-5" /></span>
                 <span className="min-w-0 flex-1"><span className="block text-base font-semibold text-gray-900">{d.label}</span><span className="mt-0.5 block text-sm text-gray-600">{d.about ?? 'Opens in a new tab.'}</span></span>
@@ -123,6 +146,7 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
               </a>
             ))}
           </div>
+          </div>))}
         </>}
 
         <div className="mt-10 rounded-2xl bg-white p-5 text-sm text-gray-600 ring-1 ring-gray-200">
