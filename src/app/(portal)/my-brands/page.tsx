@@ -16,6 +16,11 @@ import { MyTasksList } from '@/components/dashboard/MyTasksList';
 import { useMyTasks } from '@/hooks/useDashboard';
 import type { KamHome } from '@/lib/kamHomeData';
 import type { PlanView, Signal, WalletView } from '@/lib/kamHome';
+import { LOW_COVER_DAYS } from '@/lib/kamHome';
+import { downloadCsv } from '@/lib/csv';
+import { SkuTable, skuHead, skuRows } from '@/components/brands/SkuTable';
+import { StockHealth, stockHead, stockRows } from '@/components/brands/StockHealth';
+import { ForecastPanel } from '@/components/brands/ForecastPanel';
 
 type Brand = KamHome['brands'][number];
 type Data = KamHome & { viewer: string };
@@ -101,10 +106,25 @@ function WalletEditor({ w, onSaved }: { w: WalletView; onSaved: () => void }) {
   );
 }
 
-function BrandPanel({ b }: { b: Brand }) {
+type PanelTab = 'plan' | 'skus' | 'stock' | 'forecast';
+const PANEL_TABS: [PanelTab, string][] = [['plan', 'Plan and stock alerts'], ['skus', 'SKU level'], ['stock', 'Inventory health'], ['forecast', 'Forecast']];
+
+function BrandPanel({ b, month, onSaved }: { b: Brand; month: string; onSaved: () => void }) {
+  const [tab, setTab] = useState<PanelTab>('plan');
+  return (
+    <div className="bg-gray-50 p-4 dark:bg-white/[0.03]">
+      <div className="mb-3 flex flex-wrap gap-1" role="tablist">
+        {PANEL_TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('rounded-lg px-3 py-1.5 text-sm font-medium', tab === k ? 'bg-[#2B246D] text-white dark:bg-[#7A71CF]' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/10')}>{l}</button>)}
+      </div>
+      {tab === 'plan' ? <PlanPanel b={b} /> : tab === 'skus' ? <SkuTable b={b} month={month} /> : tab === 'stock' ? <StockHealth b={b} month={month} onSaved={onSaved} /> : <ForecastPanel b={b} onSaved={onSaved} />}
+    </div>
+  );
+}
+
+function PlanPanel({ b }: { b: Brand }) {
   const c = b.currency, unit = b.plan.by === 'qty' ? '' : c;
   return (
-    <div className="grid gap-4 bg-gray-50 p-4 dark:bg-white/[0.03] lg:grid-cols-2">
+    <div className="grid gap-4 lg:grid-cols-2">
       <div>
         <div className={h2}>Plan against achievement, by platform</div>
         <table className="mt-2 w-full">
@@ -128,14 +148,14 @@ function BrandPanel({ b }: { b: Brand }) {
       <div>
         <div className={h2}>Stock that needs attention</div>
         {b.stock.tracked === 0 ? <div className={cn(muted, 'mt-2 text-sm')}>No stock figures reach the portal for this brand yet.</div>
-          : b.stock.lines.length === 0 ? <div className={cn(muted, 'mt-2 text-sm')}>All {b.stock.tracked} products with a stock figure have enough cover.</div>
+          : b.stock.out + b.stock.low === 0 ? <div className={cn(muted, 'mt-2 text-sm')}>All {b.stock.tracked} products with a stock figure have {LOW_COVER_DAYS} days of stock or more.</div>
           : (
             <table className="mt-2 w-full">
               <thead><tr>{['Product', 'Platform', 'Stock', 'Sold a day', 'Days left'].map((x) => <th key={x} className={th}>{x}</th>)}</tr></thead>
               <tbody className="divide-y divide-gray-100 dark:divide-white/5">
-                {b.stock.lines.map((l) => (
+                {b.stock.lines.filter((l) => l.state === 'out' || l.state === 'low').slice(0, 8).map((l) => (
                   <tr key={`${l.platform}|${l.sku}`}><td className={cn(td, 'max-w-56 truncate')} title={l.product}>{l.product}</td><td className={td}>{l.platform}</td><td className={td}>{l.stock}</td><td className={td}>{l.perDay.toFixed(1)}</td>
-                    <td className={td}><Chip t={l.state === 'out' ? 'bad' : l.state === 'low' ? 'warn' : 'plain'}>{l.state === 'out' ? 'Out of stock' : l.cover == null ? 'Not selling' : `${Math.round(l.cover)} days`}</Chip></td></tr>
+                    <td className={td}><Chip t={l.state === 'out' ? 'bad' : l.state === 'low' ? 'warn' : 'plain'}>{l.state === 'out' ? 'Out of stock' : l.coverAll == null ? 'Not selling' : `${Math.round(l.coverAll)} days`}</Chip></td></tr>
                 ))}
               </tbody>
             </table>
@@ -184,6 +204,12 @@ export default function MyBrandsPage() {
               <option value="all">All KAMs</option>{kams.map((k) => <option key={k} value={k}>{k}</option>)}<option value="none">No KAM set</option>
             </select>
           ) : null}
+          {data ? <>
+            <button className={btn} onClick={() => downloadCsv(`brands-overall-${data.month}`, ['Brand', 'KAM', 'Currency', 'Sales this month', 'Units', 'Change on last month %', 'Plan', 'Achieved %', 'Month-end at this rate', 'Ad spend', 'Ad sales', 'ACoS %', 'Products out of stock', `Products under ${LOW_COVER_DAYS} days`, 'Forecast next month (units)', 'Forecast next month (sales)', 'Figures to'],
+              brands.map((b) => [b.name, b.kam, b.currency, b.revenue, b.units, b.revenueChange == null ? null : b.revenueChange * 100, b.plan.plan, b.plan.share == null ? null : b.plan.share * 100, b.plan.projected, b.adSpend, b.adSales, b.acos == null ? null : b.acos * 100, b.stock.out, b.stock.low, b.forecast.units, b.forecast.revenue, b.lastDate]))}>Download overall</button>
+            <button className={btn} onClick={() => downloadCsv(`brands-sku-${data.month}`, skuHead, brands.flatMap(skuRows))}>Download SKU level</button>
+            <button className={btn} onClick={() => downloadCsv(`brands-inventory-${data.month}`, stockHead, brands.flatMap(stockRows))}>Download inventory</button>
+          </> : null}
           <button className={btn} disabled={isFetching} onClick={() => setFresh((n) => n + 1)}>{isFetching ? 'Reading…' : 'Refresh'}</button>
         </div>
       </div>
@@ -221,7 +247,7 @@ export default function MyBrandsPage() {
                         <td className={td}><Spark values={b.spark} /></td>
                         <td className={td}>{day(b.lastDate)}</td>
                       </tr>
-                      {open === b.slug ? <tr><td colSpan={data.allBrands ? 11 : 10} className="p-0"><BrandPanel b={b} /></td></tr> : null}
+                      {open === b.slug ? <tr><td colSpan={data.allBrands ? 11 : 10} className="p-0"><BrandPanel b={b} month={data.month} onSaved={() => qc.invalidateQueries({ queryKey: ['my-brands'] })} /></td></tr> : null}
                     </Fragment>
                   );
                 })}
@@ -269,18 +295,18 @@ export default function MyBrandsPage() {
 
           <div className={card}>
             <div className={h2}>Inventory health</div>
-            <div className={cn(muted, 'mt-1')}>Days of stock left = stock in hand ÷ units sold a day this month. Flagged under 14 days.</div>
+            <div className={cn(muted, 'mt-1')}>Days of stock = (stock in hand + in transit, appointments booked and open POs) ÷ units sold a day this month. Healthy is {LOW_COVER_DAYS} days or more. Open a brand and pick Inventory health to enter stock on the way.</div>
             {stockFlags.length ? (
               <div className="mt-2 overflow-x-auto"><table className="w-full">
-                <thead><tr>{['Brand', 'Product', 'Platform', 'Stock', 'Sold a day', 'Days left'].map((x) => <th key={x} className={th}>{x}</th>)}</tr></thead>
+                <thead><tr>{['Brand', 'Product', 'Platform', 'In hand', 'On the way', 'Sold a day', 'Days left'].map((x) => <th key={x} className={th}>{x}</th>)}</tr></thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-white/5">
                   {stockFlags.slice(0, 40).map((l) => (
-                    <tr key={`${l.brand}|${l.platform}|${l.sku}`}><td className={cn(td, 'font-medium')}>{l.brand}</td><td className={cn(td, 'max-w-72 truncate')} title={l.product}>{l.product}</td><td className={td}>{l.platform}</td><td className={td}>{l.stock}</td><td className={td}>{l.perDay.toFixed(1)}</td>
-                      <td className={td}><Chip t={l.state === 'out' ? 'bad' : 'warn'}>{l.state === 'out' ? 'Out of stock' : `${Math.round(l.cover ?? 0)} days`}</Chip></td></tr>
+                    <tr key={`${l.brand}|${l.platform}|${l.sku}`}><td className={cn(td, 'font-medium')}>{l.brand}</td><td className={cn(td, 'max-w-72 truncate')} title={l.product}>{l.product}</td><td className={td}>{l.platform}</td><td className={td}>{l.stock}</td><td className={td}>{l.inbound || '—'}</td><td className={td}>{l.perDay.toFixed(1)}</td>
+                      <td className={td}><Chip t={l.state === 'out' ? 'bad' : 'warn'}>{l.state === 'out' ? 'Out of stock' : `${Math.round(l.coverAll ?? 0)} days`}</Chip></td></tr>
                   ))}
                 </tbody>
               </table></div>
-            ) : <div className="mt-2 text-sm text-gray-700 dark:text-violet-100">{brands.some((b) => b.stock.tracked > 0) ? 'No product with a stock figure is out of stock or under 14 days.' : 'No stock figures reach the portal for these brands yet.'}</div>}
+            ) : <div className="mt-2 text-sm text-gray-700 dark:text-violet-100">{brands.some((b) => b.stock.tracked > 0) ? `No product with a stock figure is out of stock or under ${LOW_COVER_DAYS} days.` : 'No stock figures reach the portal for these brands yet.'}</div>}
             {noStock.length ? <div className={cn(muted, 'mt-3')}>No stock figures yet for: {noStock.map((b) => b.name).join(', ')}.</div> : null}
           </div>
         </>
