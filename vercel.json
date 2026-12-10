@@ -18,6 +18,10 @@
     {
       "path": "/api/cron/order-pull",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/case-mail",
+      "schedule": "30 15 * * *"
     }
   ]
 }

@@ -33,7 +33,7 @@ export async function loadKamHome(scope: Scope, fresh = false) {
     loadCommandCentre(today, fresh, { kind: 'mtd' }, only),
     loadPlans(month, fresh).catch((): PlanSheet[] => []),
     loadAmazonStock(fresh).catch(() => new Map<string, Map<string, number>>()),
-    prisma.client.findMany({ select: { name: true, brands: true, accountLead: { select: { name: true } } } }),
+    prisma.client.findMany({ select: { id: true, name: true, brands: true, accountLead: { select: { name: true } } } }),
   ]);
   const fmonth = nextMonth(today), slugs = cc.brands.map((b) => b.slug);
   const [wallets, inbound, fsets] = await Promise.all([
@@ -46,12 +46,13 @@ export async function loadKamHome(scope: Scope, fresh = false) {
     for (const r of inbound.filter((x) => x.brand === slug)) m.set(inboundKey(r.platform, r.sku), (m.get(inboundKey(r.platform, r.sku)) ?? 0) + r.qty);
     return m;
   };
-  const kamOf = (slug: string) => clients.find((c) => slugMatches(slug, clientNames(c)))?.accountLead?.name ?? null;
+  const clientOf = (slug: string) => clients.find((c) => slugMatches(slug, clientNames(c)));
+  const kamOf = (slug: string) => clientOf(slug)?.accountLead?.name ?? null;
   const brands = cc.brands.map((raw) => {
     const b = withStock(raw, stock.get(raw.slug)), plan = planFor(b, planSheetFor(b.slug, plans), today), st = stockOf(b, inboundOf(b.slug)), w = walletsOf(b, wallets, today);
     const signals = sortSignals([...alertSignals(b.alerts), ...anomaliesOf(b), ...planSignals(b, plan), ...stockSignals(b, st), ...walletSignals(w)]);
     return {
-      slug: b.slug, name: b.name, currency: b.currency, kam: kamOf(b.slug), lastDate: b.lastDate,
+      slug: b.slug, name: b.name, currency: b.currency, kam: kamOf(b.slug), clientId: clientOf(b.slug)?.id ?? null, lastDate: b.lastDate,
       revenue: b.cur.revenue, units: b.cur.units, adSpend: b.cur.adSpend, adSales: b.cur.adSales, revenueChange: b.revenueChange, acos: b.acos, tacos: b.tacos,
       platforms: b.platforms.map((p) => ({ platform: p.platform, lastDate: p.lastDate, revenue: p.cur.revenue, revenueChange: p.revenueChange, adSpend: p.cur.adSpend, acos: p.acos })),
       spark: b.days.slice(-14).map((d) => d.revenue),

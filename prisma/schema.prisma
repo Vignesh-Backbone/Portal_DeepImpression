@@ -732,6 +732,7 @@ model CompanySettings {
   legalName      String?  // trade name on the GST certificate
   wmsPoolSheetId  String?  // the Google Sheet holding the shared warehouse pool (see src/lib/wms/pool.ts)
   wmsPoolClientId String?  // the client whose logins see that pool
+  caseMail       Json?    // the mailbox Cases are read from: { refreshToken (encrypted), email, connectedAt, lastScanAt, lastScan, unmatched[] }
   gstin          String?
   officeAddress  String?  // where the team works (the Google Business address)
   phone          String?
@@ -1984,6 +1985,7 @@ model BrandCase {
   showClient  Boolean   @default(true) // the brand's own logins see it
   raisedById  String
   taskId      String?   // the task made for the KAM
+  source      String?   // MAIL when it was read from a mail copied to info@
   updates     Json      @default("[]") // [{ at, byId, byName, text, status? }]
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt

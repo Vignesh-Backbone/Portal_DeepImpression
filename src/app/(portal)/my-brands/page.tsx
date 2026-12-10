@@ -21,6 +21,7 @@ import { downloadCsv } from '@/lib/csv';
 import { SkuTable, skuHead, skuRows } from '@/components/brands/SkuTable';
 import { StockHealth, stockHead, stockRows } from '@/components/brands/StockHealth';
 import { ForecastPanel } from '@/components/brands/ForecastPanel';
+import { CasesBoard } from '@/components/cases/CasesBoard';
 
 type Brand = KamHome['brands'][number];
 type Data = KamHome & { viewer: string };
@@ -106,8 +107,8 @@ function WalletEditor({ w, onSaved }: { w: WalletView; onSaved: () => void }) {
   );
 }
 
-type PanelTab = 'plan' | 'skus' | 'stock' | 'forecast';
-const PANEL_TABS: [PanelTab, string][] = [['plan', 'Plan and stock alerts'], ['skus', 'SKU level'], ['stock', 'Inventory health'], ['forecast', 'Forecast']];
+type PanelTab = 'plan' | 'skus' | 'stock' | 'forecast' | 'cases';
+const PANEL_TABS: [PanelTab, string][] = [['plan', 'Plan and stock alerts'], ['skus', 'SKU level'], ['stock', 'Inventory health'], ['forecast', 'Forecast'], ['cases', 'Cases']];
 
 function BrandPanel({ b, month, onSaved }: { b: Brand; month: string; onSaved: () => void }) {
   const [tab, setTab] = useState<PanelTab>('plan');
@@ -116,7 +117,7 @@ function BrandPanel({ b, month, onSaved }: { b: Brand; month: string; onSaved: (
       <div className="mb-3 flex flex-wrap gap-1" role="tablist">
         {PANEL_TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('rounded-lg px-3 py-1.5 text-sm font-medium', tab === k ? 'bg-[#2B246D] text-white dark:bg-[#7A71CF]' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/10')}>{l}</button>)}
       </div>
-      {tab === 'plan' ? <PlanPanel b={b} /> : tab === 'skus' ? <SkuTable b={b} month={month} /> : tab === 'stock' ? <StockHealth b={b} month={month} onSaved={onSaved} /> : <ForecastPanel b={b} onSaved={onSaved} />}
+      {tab === 'plan' ? <PlanPanel b={b} /> : tab === 'skus' ? <SkuTable b={b} month={month} /> : tab === 'stock' ? <StockHealth b={b} month={month} onSaved={onSaved} /> : tab === 'forecast' ? <ForecastPanel b={b} onSaved={onSaved} /> : b.clientId ? <CasesBoard clientId={b.clientId} /> : <div className="text-sm text-gray-600 dark:text-gray-300">This brand is not linked to a client in the portal, so it has no cases yet.</div>}
     </div>
   );
 }
