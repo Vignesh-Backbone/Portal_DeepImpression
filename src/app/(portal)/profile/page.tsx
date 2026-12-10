@@ -11,14 +11,12 @@ import { ProfileCard } from '@/components/profile/ProfileCard';
 import { ProfileCardSkeleton } from '@/components/profile/ProfileCardSkeleton';
 import { ProfileTabs } from '@/components/profile/ProfileTabs';
 import { MobileProfileHeader } from '@/components/profile/MobileProfileHeader';
-import { BadgesCard } from '@/components/fun/BadgesCard';
 import { WeeklyUploads } from '@/components/finance/WeeklyUploads';
-import { WrappedCard } from '@/components/fun/Wrapped';
 
 export default function ProfilePage() {
   const { profile } = useMyProfile();
   const setPageTitle = useUIStore((s) => s.setPageTitle);
-  const [activeTab, setActiveTab] = useState('personal');
+  const [activeTab, setActiveTab] = useState('work');
   const [isDirty,   setIsDirty]   = useState(false);
   const formRef = useRef<HTMLFormElement | null>(null);
 
@@ -77,7 +75,7 @@ export default function ProfilePage() {
       {/* Page header */}
       <div className="px-4 lg:px-6 pt-6 pb-0">
         <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">Profile</h1>
-        <p className="text-sm text-gray-400 dark:text-violet-300/45 mt-1">Manage your personal information and account settings.</p>
+        <p className="text-sm text-gray-400 dark:text-violet-300/45 mt-1">Your work at Backbone: your role, your brands, this month's work and what you handle.</p>
       </div>
 
       {/* Mobile compact header */}
@@ -113,7 +111,7 @@ export default function ProfilePage() {
           animate={{ opacity: 1 }}
           transition={{ duration: 0.2, delay: 0.05 }}
         >
-          <div className="mb-6 flex flex-col gap-4"><WeeklyUploads /><JoinerChecklist userId={user.id} compact /><WrappedCard firstName={user.name.split(' ')[0]} /><BadgesCard /></div>
+          <div className="mb-6 flex flex-col gap-4 empty:hidden"><WeeklyUploads /><JoinerChecklist userId={user.id} compact /></div>
           <ProfileTabs
             user={user}
             activeTab={activeTab}
