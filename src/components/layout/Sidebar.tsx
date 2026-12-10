@@ -2,7 +2,7 @@
 
 import { useSession } from 'next-auth/react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Gauge, Warehouse, Target, type LucideIcon, Activity } from 'lucide-react';
+import { X, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Gauge, Warehouse, Target, Trophy, type LucideIcon, Activity } from 'lucide-react';
 import {
   LayoutDashboard,
   CalendarDays,
@@ -38,6 +38,8 @@ const NAV_GROUPS: NavGroup[] = [
   { key: 'MAIN', label: 'Overview', items: [
     { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { label: 'Task Board', href: '/tasks', icon: CheckSquare },
+    // Admins and Arun see everyone ranked; everyone else sees their own numbers (enforced in /api/tasks/scoreboard)
+    { label: 'Task Scoreboard', href: '/tasks/scoreboard', icon: Trophy },
   ] },
   { key: 'TIME', label: 'Time & Attendance', items: [
     { label: 'My Time',  href: '/attendance',        icon: CalendarDays, exact: true },
