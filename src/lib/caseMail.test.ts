@@ -65,6 +65,8 @@ describe('helpers', () => {
     expect(statusOf('Amazon rejected ticket 1, citing "Claim Window Closed,"')).toBe('CLOSED');
     expect(statusOf('PQV Claim have been approved')).toBe('RESOLVED');
     expect(statusOf('still showing as Work in Progress')).toBeUndefined();
+    expect(statusOf('claim ID 1 is currently showing as Work in Progress; it will be approved soon')).toBeUndefined();
+    expect(statusOf('Payment will be released once approved')).toBeUndefined();
     expect(isPortalMail('New case… Open in the portal You can choose which notifications come by email')).toBe(true);
     expect(isPortalMail('Hi Waseem Bhai')).toBe(false);
   });

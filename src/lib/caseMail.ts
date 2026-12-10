@@ -96,6 +96,7 @@ export function platformOf(win: string, hint: string, body = ''): string {
 
 export function statusOf(clause: string): MailCaseStatus | undefined {
   if (/reject|window closed|case (?:is |has been |was )?closed|closed the case/i.test(clause)) return 'CLOSED';
+  if (/work in progress|under ?investigation|pending|awaiting|not (?:yet )?(?:been )?(?:resolved|approved|received)|once .{0,40}(?:resolved|approved|released)|will be/i.test(clause)) return undefined;
   if (/resolved|approved|reimburs|(?:payment|amount)[^.]{0,30}(?:released|credited|received)|released[^.]{0,20}payment/i.test(clause)) return 'RESOLVED';
   return undefined;
 }
