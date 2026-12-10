@@ -19,7 +19,7 @@ const LABEL = 'block text-xs font-medium text-gray-500 dark:text-violet-300/60 u
 const day = (v: string | null) => (v ? new Date(v).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : null);
 
 /**
- * On a client's page, for admins: the people at the client who can sign in to the client portal and see this client's
+ * On a client's page, for admins and the client's KAM (and in My Brands): the people at the client who can sign in to the client portal and see this client's
  * dashboards. A new login has no password; the person chooses one through the invite email.
  */
 export function ClientPortalUsers({ clientId, clientName }: { clientId: string; clientName: string }) {

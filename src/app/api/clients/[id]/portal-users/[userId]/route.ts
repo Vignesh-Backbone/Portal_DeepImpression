@@ -6,15 +6,16 @@ import { createAuditLog } from '@/lib/audit';
 import { sendClientInvite } from '@/lib/clientPortal/invite';
 import { clientNames } from '@/lib/commandCentreScope';
 import { regionsOf } from '@/lib/clientPortal/dashboards';
+import { mayManageClientLogins } from '@/lib/clientPortal/manage';
 
 const body = z.object({ isActive: z.boolean().optional(), sendInvite: z.literal(true).optional(), regions: z.array(z.string().trim().min(1).max(40)).max(10).optional() });
 
-/** Switch a client login off or on, or email its "choose your password" link again. Admins only. */
+/** Switch a client login off or on, or email its "choose your password" link again. Admins, Arun and the brand's KAM. */
 export async function PATCH(req: NextRequest, props: { params: Promise<{ id: string; userId: string }> }) {
   const { id, userId } = await props.params;
   const { user, error } = await requireAuth();
   if (error) return error;
-  if (user.role !== 'ADMIN') return NextResponse.json({ error: 'Only an admin can manage client logins.' }, { status: 403 });
+  if (!(await mayManageClientLogins(user, id))) return NextResponse.json({ error: 'Only an admin or this brand\'s KAM can manage its logins.' }, { status: 403 });
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Nothing to change.' }, { status: 400 });
   const row = await prisma.clientUser.findFirst({ where: { id: userId, clientId: id }, select: { id: true, email: true, isActive: true, regions: true } });

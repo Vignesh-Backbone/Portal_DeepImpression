@@ -6,6 +6,7 @@ import { createAuditLog } from '@/lib/audit';
 import { sendClientInvite } from '@/lib/clientPortal/invite';
 import { clientNames } from '@/lib/commandCentreScope';
 import { regionsOf } from '@/lib/clientPortal/dashboards';
+import { mayManageClientLogins } from '@/lib/clientPortal/manage';
 
 /** The countries this client's dashboards cover: the only values a login can be limited to. */
 async function countriesOf(id: string) {
@@ -13,14 +14,14 @@ async function countriesOf(id: string) {
   return c ? regionsOf(clientNames(c)) : [];
 }
 
-const adminOnly = () => NextResponse.json({ error: 'Only an admin can manage client logins.' }, { status: 403 });
+const adminOnly = () => NextResponse.json({ error: 'Only an admin or this brand\'s KAM can manage its logins.' }, { status: 403 });
 
-/** The people at this client who can sign in to the client portal. Admins only. */
+/** The people at this client who can sign in to the client portal. Admins, Arun and the brand's KAM. */
 export async function GET(_req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const { id } = await props.params;
   const { user, error } = await requireAuth();
   if (error) return error;
-  if (user.role !== 'ADMIN') return adminOnly();
+  if (!(await mayManageClientLogins(user, id))) return adminOnly();
   const rows = await prisma.clientUser.findMany({ where: { clientId: id }, orderBy: { createdAt: 'asc' }, select: { id: true, name: true, email: true, isActive: true, invitedAt: true, lastLoginAt: true, passwordHash: true, regions: true } });
   return NextResponse.json({ data: rows.map(({ passwordHash, ...r }) => ({ ...r, hasPassword: !!passwordHash })), countries: await countriesOf(id) });
 }
@@ -32,7 +33,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   const { id } = await props.params;
   const { user, error } = await requireAuth();
   if (error) return error;
-  if (user.role !== 'ADMIN') return adminOnly();
+  if (!(await mayManageClientLogins(user, id))) return adminOnly();
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Enter a name and a valid email address.' }, { status: 400 });
   const { name, email } = parsed.data;
