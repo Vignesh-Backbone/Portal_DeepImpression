@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
     prisma.user.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => [r.raisedById, ...r.assigneeIds]))] } }, select: { id: true, name: true } }),
     prisma.task.findMany({ where: { id: { in: rows.map((r) => r.taskId).filter((x): x is string => !!x) } }, select: { id: true, humanId: true, status: true } }),
   ]);
-  const staff = await prisma.user.findMany({ where: { isActive: true, deletedAt: null }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
+  const staff = await prisma.user.findMany({ where: { isActive: true, OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
   const pick = await prisma.client.findMany({ where: { status: 'ACTIVE', ...(allowed ? { id: { in: allowed } } : {}) }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
   const cl = new Map(clients.map((c) => [c.id, c])), pp = new Map(people.map((p) => [p.id, p.name])), tk = new Map(tasks.map((t) => [t.id, t]));
   return NextResponse.json({
