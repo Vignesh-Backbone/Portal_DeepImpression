@@ -116,6 +116,7 @@ function BrandPanel({ b, month, onSaved }: { b: Brand; month: string; onSaved: (
   return (
     <div className="bg-gray-50 p-4 dark:bg-white/[0.03]">
       <div className="mb-3 flex flex-wrap gap-1" role="tablist">
+        {b.clientId ? <a href={`/client?as=${encodeURIComponent(b.clientId)}`} target="_blank" rel="noopener" className="order-last ml-auto rounded-lg px-3 py-1.5 text-sm font-medium text-[#2B246D] hover:bg-gray-100 dark:text-violet-200 dark:hover:bg-white/10">See the brand&apos;s view ↗</a> : null}
         {PANEL_TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('rounded-lg px-3 py-1.5 text-sm font-medium', tab === k ? 'bg-[#2B246D] text-white dark:bg-[#7A71CF]' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/10')}>{l}</button>)}
       </div>
       {tab === 'plan' ? <PlanPanel b={b} /> : tab === 'skus' ? <SkuTable b={b} month={month} /> : tab === 'stock' ? <StockHealth b={b} month={month} onSaved={onSaved} /> : tab === 'forecast' ? <ForecastPanel b={b} onSaved={onSaved} /> : tab === 'logins' && b.clientId ? <ClientPortalUsers clientId={b.clientId} clientName={b.name} /> : b.clientId ? <CasesBoard clientId={b.clientId} /> : <div className="text-sm text-gray-600 dark:text-gray-300">This brand is not linked to a client in the portal yet, so it has no cases or logins here.</div>}

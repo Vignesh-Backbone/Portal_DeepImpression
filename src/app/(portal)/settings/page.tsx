@@ -28,7 +28,7 @@ const NAV_ITEMS: { id: SettingsTab; label: string; icon: React.ElementType; admi
   { id: 'notifications', label: 'Notifications',      icon: Bell },
   { id: 'appearance',    label: 'Appearance',          icon: Palette },
   { id: 'calendar',      label: 'Calendar',            icon: Plane },
-  { id: 'connectLLM',    label: 'Connect LLM',        icon: Bot,       adminOnly: true },
+  { id: 'connectLLM',    label: 'Connect your AI',    icon: Bot },
   { id: 'company',       label: 'Company Settings',   icon: Building2, adminOnly: true },
   { id: 'integrations',  label: 'Integrations',       icon: Plug,      adminOnly: true },
 ];
@@ -83,7 +83,7 @@ function SettingsInner() {
           {activeTab === 'notifications' && <NotificationsTab />}
           {activeTab === 'appearance'    && <AppearanceTab />}
           {activeTab === 'calendar'      && <CalendarCard />}
-          {activeTab === 'connectLLM'    && isAdmin && <ConnectLLMTab />}
+          {activeTab === 'connectLLM'    && <ConnectLLMTab />}
           {activeTab === 'company'       && isAdmin && <CompanyTab />}
           {activeTab === 'integrations'  && isAdmin && <IntegrationsTab />}
         </div>

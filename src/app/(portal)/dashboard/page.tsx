@@ -187,11 +187,9 @@ export default function DashboardPage() {
           <motion.div custom={6} variants={fadeIn}>
             <Celebrations />
           </motion.div>
-          {isAdmin && (
-            <motion.div custom={7} variants={fadeIn}>
-              <ConnectLLMCard />
-            </motion.div>
-          )}
+          <motion.div custom={7} variants={fadeIn}>
+            <ConnectLLMCard />
+          </motion.div>
         </div>
       </div>
     </motion.div>

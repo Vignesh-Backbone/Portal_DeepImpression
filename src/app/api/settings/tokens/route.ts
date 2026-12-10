@@ -36,8 +36,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const { user, error } = await requireAuth();
   if (error) return error;
-  // Connecting an LLM is an admin capability.
-  if (user.role !== 'ADMIN') return NextResponse.json({ error: 'Connecting an LLM is available to admins only.' }, { status: 403 });
+  // Anyone may connect their own AI tool: the token acts with exactly their own permissions, nothing more.
 
   const body   = await req.json() as unknown;
   const parsed = createTokenSchema.safeParse(body);

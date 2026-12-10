@@ -10,7 +10,7 @@ export async function POST(req: NextRequest) {
   const userId = session?.user?.id as string | undefined;
   if (!userId) return NextResponse.redirect(new URL('/login', req.url));
   // Connecting an LLM is an admin capability.
-  if (session?.user?.role !== 'ADMIN') return NextResponse.json({ error: 'access_denied', error_description: 'Connecting an LLM is available to admins only.' }, { status: 403 });
+  if (!session?.user) return NextResponse.json({ error: 'access_denied', error_description: 'Sign in to the Desk first.' }, { status: 401 });
 
   const form = await req.formData();
   const decision            = form.get('decision')?.toString();

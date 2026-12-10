@@ -16,6 +16,7 @@ const ACTION_META: Record<string, { icon: React.ElementType; color: string; labe
   TASK_CREATED:              { icon: Plus,                color: 'text-brand bg-brand/10',                label: 'created this task' },
   STATUS_CHANGED:            { icon: GitCommitHorizontal, color: 'text-status-wfh bg-status-wfh/10',      label: 'changed status' },
   ASSIGNEE_CHANGED:          { icon: UserCheck,           color: 'text-brand bg-brand/10',                label: 'changed assignee' },
+  REPORTER_CHANGED:          { icon: UserCheck,           color: 'text-brand bg-brand/10',                label: 'changed reporter' },
   PRIORITY_CHANGED:          { icon: Flag,                color: 'text-priority-p1 bg-priority-p1/10',    label: 'changed priority' },
   TITLE_CHANGED:             { icon: Type,                color: 'text-gray-500 bg-gray-100',             label: 'renamed task' },
   DESCRIPTION_CHANGED:       { icon: AlignLeft,           color: 'text-gray-500 bg-gray-100',             label: 'updated description' },

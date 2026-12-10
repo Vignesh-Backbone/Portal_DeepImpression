@@ -14,12 +14,13 @@ import { CASE_PLATFORMS, CASE_STATUSES, CASE_STATUS_TEXT, caseSummary, isClosed,
 interface Case {
   id: string; clientId: string; client: string; kam: string | null; brand: string | null; platform: string; caseId: string; subject: string; details: string | null;
   status: CaseStatus; priority: string; showClient: boolean; raisedBy: string; createdAt: string; resolvedAt: string | null; age: number;
-  task: { id: string; humanId: string; status: string } | null; updates: CaseUpdate[];
+  task: { id: string; humanId: string; status: string } | null; updates: CaseUpdate[]; assigneeIds: string[]; assignees: string[];
 }
-interface Data { canRaise: boolean; clients: { id: string; name: string }[]; items: Case[] }
+interface Person { id: string; name: string }
+interface Data { canRaise: boolean; clients: { id: string; name: string }[]; staff: Person[]; items: Case[] }
 
 const card = 'rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-white/5';
-const muted = 'text-xs text-gray-500 dark:text-violet-300/60';
+const muted = 'text-xs text-gray-500 dark:text-gray-400';
 const field = 'rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900 placeholder:text-gray-400 dark:border-white/15 dark:bg-surface-dark-3 dark:text-white dark:placeholder:text-violet-300/40';
 const btn = 'rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-white/15 dark:text-gray-100 dark:hover:bg-white/5';
 const primary = 'rounded-lg bg-violet-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-violet-700 disabled:opacity-50';
@@ -36,13 +37,29 @@ async function send(url: string, method: string, body: unknown) {
   return j.data;
 }
 
-function RaiseForm({ clients, fixedClient, onDone }: { clients: Data['clients']; fixedClient?: string; onDone: () => void }) {
+/** Tick the people working a case: Amazon and other platform cases often need several. */
+function PeoplePicker({ staff, value, onChange }: { staff: Person[]; value: string[]; onChange: (v: string[]) => void }) {
+  const [q, setQ] = useState('');
+  const shown = staff.filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <details className="rounded-lg border border-gray-300 px-2 py-1.5 text-sm dark:border-white/15">
+      <summary className="cursor-pointer text-gray-800 dark:text-gray-100">{value.length ? `Assigned: ${staff.filter((p) => value.includes(p.id)).map((p) => p.name).join(', ')}` : 'Assign people (optional)'}</summary>
+      <input className={cn(field, 'mt-2 w-full')} placeholder="Search people" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search people" />
+      <div className="mt-2 grid max-h-48 gap-1 overflow-auto sm:grid-cols-2">
+        {shown.map((p) => <label key={p.id} className="flex items-center gap-2 text-gray-800 dark:text-gray-100"><input type="checkbox" checked={value.includes(p.id)} onChange={(e) => onChange(e.target.checked ? [...value, p.id] : value.filter((x) => x !== p.id))} /> {p.name}</label>)}
+      </div>
+    </details>
+  );
+}
+
+function RaiseForm({ clients, staff, fixedClient, onDone }: { clients: Data['clients']; staff: Person[]; fixedClient?: string; onDone: () => void }) {
   const [f, setF] = useState({ clientId: fixedClient ?? '', brand: '', platform: 'Amazon India', caseId: '', subject: '', details: '', priority: 'NORMAL', showClient: true });
+  const [who, setWho] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f, v: string | boolean) => setF((x) => ({ ...x, [k]: v }));
   const go = async () => {
     setBusy(true);
-    try { await send('/api/cases', 'POST', f); toast.success('Case logged. A task went to the brand\'s KAM.'); onDone(); }
+    try { await send('/api/cases', 'POST', { ...f, assigneeIds: who }); toast.success(who.length ? 'Case logged. The KAM got a task and the people assigned were told.' : 'Case logged. A task went to the brand\'s KAM.'); onDone(); }
     catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
   return (
@@ -53,12 +70,33 @@ function RaiseForm({ clients, fixedClient, onDone }: { clients: Data['clients'];
       <select className={field} value={f.platform} onChange={(e) => set('platform', e.target.value)} aria-label="Platform">{CASE_PLATFORMS.map((p) => <option key={p}>{p}</option>)}</select>
       <input className={field} placeholder="Case ID from the marketplace" value={f.caseId} onChange={(e) => set('caseId', e.target.value)} aria-label="Case ID" />
       <input className={cn(field, 'md:col-span-2')} placeholder="Subject, e.g. Listing suppressed for ASIN B0…" value={f.subject} onChange={(e) => set('subject', e.target.value)} aria-label="Subject" />
+      <div className="md:col-span-3"><PeoplePicker staff={staff} value={who} onChange={setWho} /></div>
       <textarea className={cn(field, 'md:col-span-3')} rows={2} placeholder="Details: ASINs, what was asked, what the marketplace said" value={f.details} onChange={(e) => set('details', e.target.value)} aria-label="Details" />
       <div className="flex flex-wrap items-center gap-3 md:col-span-3">
         <select className={field} value={f.priority} onChange={(e) => set('priority', e.target.value)} aria-label="Priority"><option value="NORMAL">Normal priority</option><option value="HIGH">High priority</option></select>
         <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-100"><input type="checkbox" checked={f.showClient} onChange={(e) => set('showClient', e.target.checked)} /> Brand can see it</label>
         <button className={primary} disabled={busy || !f.clientId || f.caseId.trim().length < 2 || f.subject.trim().length < 3} onClick={go}>Log case</button>
       </div>
+    </div>
+  );
+}
+
+function Assign({ c, staff, onDone }: { c: Case; staff: Person[]; onDone: () => void }) {
+  const [edit, setEdit] = useState(false), [who, setWho] = useState<string[]>(c.assigneeIds), [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try { await send(`/api/cases/${c.id}`, 'PATCH', { assigneeIds: who }); toast.success('Assignment saved'); setEdit(false); onDone(); }
+    catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-gray-800 dark:text-gray-100">
+      <span>Assigned: {c.assignees.length ? c.assignees.join(', ') : 'only the KAM'}</span>
+      {!edit ? <button className={btn} onClick={() => { setWho(c.assigneeIds); setEdit(true); }}>Change</button> : (
+        <div className="flex w-full flex-col gap-2">
+          <PeoplePicker staff={staff} value={who} onChange={setWho} />
+          <div className="flex gap-2"><button className={primary} disabled={busy} onClick={save}>Save assignment</button><button className={btn} onClick={() => setEdit(false)}>Cancel</button></div>
+        </div>
+      )}
     </div>
   );
 }
@@ -103,7 +141,7 @@ export function CasesBoard({ clientId, focus }: { clientId?: string; focus?: str
         <select className={field} value={show} onChange={(e) => setShow(e.target.value as 'open' | 'all')} aria-label="Which cases"><option value="open">Open cases</option><option value="all">All cases</option></select>
         {data?.canRaise ? <button className={cn(primary, 'ml-auto')} onClick={() => setRaise((x) => !x)}>{raise ? 'Close' : 'Log a case'}</button> : null}
       </div>
-      {raise && data ? <RaiseForm clients={data.clients} fixedClient={clientId} onDone={() => { setRaise(false); refresh(); }} /> : null}
+      {raise && data ? <RaiseForm clients={data.clients} staff={data.staff ?? []} fixedClient={clientId} onDone={() => { setRaise(false); refresh(); }} /> : null}
       {error ? <div className={cn(card, 'text-sm text-red-700 dark:text-red-300')}>{(error as Error).message}</div> : null}
       {isLoading ? <div className={cn(card, muted)}>Loading cases…</div> : null}
       {data && !items.length ? <div className={cn(card, 'text-sm text-gray-700 dark:text-gray-100')}>{show === 'open' ? 'No open cases.' : 'No cases logged yet.'}</div> : null}
@@ -114,6 +152,7 @@ export function CasesBoard({ clientId, focus }: { clientId?: string; focus?: str
             <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700 dark:bg-white/10 dark:text-violet-200">{c.platform}</span>
             {!clientId ? <span className="text-sm font-medium text-gray-800 dark:text-gray-100">{c.client}{c.brand ? ` · ${c.brand}` : ''}</span> : c.brand ? <span className="text-sm text-gray-800 dark:text-gray-100">{c.brand}</span> : null}
             <span className="min-w-0 flex-1 truncate text-sm text-gray-700 dark:text-gray-100">{c.subject}</span>
+            {c.assignees.length ? <span className={muted}>{c.assignees.join(', ')}</span> : null}
             <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', TONE[c.status])}>{CASE_STATUS_TEXT[c.status]}</span>
             <span className={muted}>{c.age}d</span>
           </button>
@@ -121,6 +160,7 @@ export function CasesBoard({ clientId, focus }: { clientId?: string; focus?: str
             <div className="mt-3 border-t border-gray-100 pt-3 dark:border-white/10">
               <div className={muted}>Raised by {c.raisedBy} on {when(c.createdAt)} · KAM {c.kam ?? 'not set'} · {c.showClient ? 'brand can see it' : 'hidden from the brand'}
                 {c.task ? <> · task <Link className="text-violet-700 underline dark:text-violet-300" href={`/tasks?task=${c.task.id}`}>{c.task.humanId}</Link></> : null}</div>
+              <Assign c={c} staff={data?.staff ?? []} onDone={refresh} />
               {c.details ? <p className="mt-2 whitespace-pre-wrap text-sm text-gray-800 dark:text-gray-100">{c.details}</p> : null}
               <ol className="mt-3 flex flex-col gap-1.5 border-l-2 border-gray-200 pl-3 dark:border-white/15">
                 {c.updates.map((u, i) => (

@@ -645,4 +645,29 @@ export function registerMcpTools(server: McpServer, ctx: DeskContext) {
       catch (e) { return toolErr(e); }
     },
   );
+
+  server.tool(
+    'list_cases',
+    'List marketplace cases (Amazon, Flipkart, Noon and others) for the brands you can see, plus cases assigned to you. '
+    + 'Each has the case ID, platform, brand, status, assignees and its updates.',
+    {
+      clientId: z.string().optional().describe('Only this client (from list_clients)'),
+      open:     z.boolean().optional().describe('Only cases that are not resolved or closed'),
+    },
+    async ({ clientId, open }) => { try { return ok(await desk.get(`/api/cases${qs({ clientId, open: open ? 1 : undefined })}`)); } catch (e) { return toolErr(e); } },
+  );
+
+  server.tool(
+    'update_case',
+    'Add an update to a marketplace case, change its status, or set who is assigned (several people allowed). Send only what changes. '
+    + 'Status is one of OPEN, WAITING_MARKETPLACE, WAITING_BRAND, RESOLVED, CLOSED. client:true shares the update with the brand.',
+    {
+      id:          z.string().describe('Case id from list_cases (not the marketplace case ID)'),
+      text:        z.string().max(2000).optional(),
+      status:      z.enum(['OPEN', 'WAITING_MARKETPLACE', 'WAITING_BRAND', 'RESOLVED', 'CLOSED']).optional(),
+      client:      z.boolean().optional(),
+      assigneeIds: z.array(z.string()).max(10).optional().describe('Employee ids (from list_employees); replaces the current list'),
+    },
+    async ({ id, ...body }) => { try { return ok(await desk.patch(`/api/cases/${id}`, body)); } catch (e) { return toolErr(e); } },
+  );
 }

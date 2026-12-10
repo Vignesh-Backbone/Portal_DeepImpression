@@ -17,7 +17,8 @@ export { canSee, type Scope } from '@/lib/commandCentreScope';
 
 const SEES_ALL = /^(operations|ops)$/i;
 /** People who see every brand without being an admin or in Operations. Arun Das (asked for by Vineeth, 8 Dec 2026). */
-export const SEES_ALL_PEOPLE = new Set(['cbsdang7pee2e9bgyb6iohs97']);
+import { SEES_ALL_PEOPLE } from '@/lib/seesAll';
+export { SEES_ALL_PEOPLE };
 
 export async function scopeOf(user: Pick<AuthenticatedUser, 'id' | 'role' | 'department'>): Promise<Scope> {
   if (user.role === 'ADMIN' || SEES_ALL_PEOPLE.has(user.id) || SEES_ALL.test((user.department ?? '').trim())) return { all: true };

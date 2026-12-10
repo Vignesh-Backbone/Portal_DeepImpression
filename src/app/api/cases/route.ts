@@ -11,6 +11,7 @@ const Body = z.object({
   platform: z.enum(CASE_PLATFORMS), caseId: z.string().trim().min(2, 'Enter the case ID from the marketplace.').max(60),
   subject: z.string().trim().min(3, 'Add a short subject.').max(160), details: z.string().trim().max(4000).optional().nullable(),
   priority: z.enum(['NORMAL', 'HIGH']).default('NORMAL'), showClient: z.boolean().default(true),
+  assigneeIds: z.array(z.string().min(1)).max(10).default([]),
 });
 
 /** GET: cases this person may see. ?clientId= narrows to one client, ?open=1 to open ones. */
@@ -18,23 +19,26 @@ export async function GET(req: NextRequest) {
   const { user, error } = await requireAuth();
   if (error) return error;
   const allowed = await caseClients(user), sp = req.nextUrl.searchParams, clientId = sp.get('clientId');
-  if (clientId && allowed && !allowed.includes(clientId)) return NextResponse.json({ data: { items: [], canRaise: false } });
-  const where = { ...(clientId ? { clientId } : allowed ? { clientId: { in: allowed } } : {}), ...(sp.get('open') === '1' ? { status: { notIn: ['RESOLVED', 'CLOSED'] } } : {}) };
+  // Besides their brands' cases, everyone sees the cases they are assigned to.
+  const mine = { assigneeIds: { has: user.id } };
+  const scope = clientId ? (allowed && !allowed.includes(clientId) ? { clientId, ...mine } : { clientId }) : allowed ? { OR: [{ clientId: { in: allowed } }, mine] } : {};
+  const where = { ...scope, ...(sp.get('open') === '1' ? { status: { notIn: ['RESOLVED', 'CLOSED'] } } : {}) };
   const rows = await prisma.brandCase.findMany({ where, orderBy: { createdAt: 'desc' }, take: 500 });
   const [clients, people, tasks] = await Promise.all([
     prisma.client.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.clientId))] } }, select: { id: true, name: true, accountLead: { select: { name: true } } } }),
-    prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.raisedById))] } }, select: { id: true, name: true } }),
+    prisma.user.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => [r.raisedById, ...r.assigneeIds]))] } }, select: { id: true, name: true } }),
     prisma.task.findMany({ where: { id: { in: rows.map((r) => r.taskId).filter((x): x is string => !!x) } }, select: { id: true, humanId: true, status: true } }),
   ]);
+  const staff = await prisma.user.findMany({ where: { isActive: true, deletedAt: null }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
   const pick = await prisma.client.findMany({ where: { status: 'ACTIVE', ...(allowed ? { id: { in: allowed } } : {}) }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
   const cl = new Map(clients.map((c) => [c.id, c])), pp = new Map(people.map((p) => [p.id, p.name])), tk = new Map(tasks.map((t) => [t.id, t]));
   return NextResponse.json({
     data: {
-      canRaise: allowed === null || allowed.length > 0, clients: pick,
+      canRaise: allowed === null || allowed.length > 0, clients: pick, staff,
       items: rows.map((r) => ({
         id: r.id, clientId: r.clientId, client: cl.get(r.clientId)?.name ?? '—', kam: cl.get(r.clientId)?.accountLead?.name ?? null,
         brand: r.brand, platform: r.platform, caseId: r.caseId, subject: r.subject, details: r.details, status: r.status, priority: r.priority,
-        showClient: r.showClient, raisedBy: pp.get(r.raisedById) ?? '—', createdAt: r.createdAt, resolvedAt: r.resolvedAt, age: ageDays(r.createdAt, r.resolvedAt),
+        showClient: r.showClient, assigneeIds: r.assigneeIds, assignees: r.assigneeIds.map((id) => pp.get(id) ?? '—'), raisedBy: pp.get(r.raisedById) ?? '—', createdAt: r.createdAt, resolvedAt: r.resolvedAt, age: ageDays(r.createdAt, r.resolvedAt),
         task: r.taskId && tk.get(r.taskId) ? tk.get(r.taskId) : null, updates: (r.updates as unknown as CaseUpdate[]) ?? [],
       })),
     },
@@ -60,7 +64,9 @@ export async function POST(req: NextRequest) {
     const task = await caseTask(c, user.id, name);
     await prisma.brandCase.update({ where: { id: c.id }, data: { taskId: task.id } });
   } catch (e) { console.error('case task failed', c.id, e); }
-  const ops = (await opsPeople()).filter((id) => id !== user.id);
+  const assigned = [...new Set(d.assigneeIds)].filter((id) => id !== user.id);
+  await Promise.all(assigned.map((id) => createNotification(id, 'TASK_ASSIGNED', `Case assigned to you: ${client.name}`, `${d.platform} ${d.caseId}: ${d.subject} (by ${name})`, `/cases?case=${c.id}`)));
+  const ops = (await opsPeople()).filter((id) => id !== user.id && !assigned.includes(id));
   await Promise.all(ops.map((id) => createNotification(id, 'TASK_ASSIGNED', `Case raised for ${client.name}`, `${d.platform} ${d.caseId}: ${d.subject} (by ${name})`, `/cases?case=${c.id}`, { email: false })));
   return NextResponse.json({ data: { id: c.id } }, { status: 201 });
 }

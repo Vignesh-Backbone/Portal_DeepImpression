@@ -24,6 +24,7 @@ model User {
   phone          String?
   avatarUrl      String?
   managerId      String?
+  alsoReportsToIds String[]     @default([]) // dual reporting: managers besides managerId who also see this person's tasks
   isActive       Boolean        @default(true)
   nonEmployee    Boolean?       // has a login but is not staff (adviser): left out of attendance, leave and payroll
   deletedAt      DateTime?
@@ -944,6 +945,7 @@ enum RegularizationStatus {
 
 enum TaskHistoryAction {
   TASK_CREATED
+  REPORTER_CHANGED
   STATUS_CHANGED
   ASSIGNEE_CHANGED
   PRIORITY_CHANGED
@@ -1986,6 +1988,7 @@ model BrandCase {
   raisedById  String
   taskId      String?   // the task made for the KAM
   source      String?   // MAIL when it was read from a mail copied to info@
+  assigneeIds String[]  @default([]) // people working the case besides the KAM (Amazon / platform cases often need several)
   updates     Json      @default("[]") // [{ at, byId, byName, text, status? }]
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt

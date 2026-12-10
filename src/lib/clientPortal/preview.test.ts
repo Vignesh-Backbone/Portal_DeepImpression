@@ -11,3 +11,7 @@ describe('who may open the client view', () => {
     expect(mayPreview({ id: 'abhishek', role: 'EMPLOYEE' }, null)).toBe(false);
   });
 });
+
+describe('mayPreview for Arun', () => {
+  it('Arun may open any brand view', () => expect(mayPreview({ id: 'cbsdang7pee2e9bgyb6iohs97', role: 'EMPLOYEE' }, { accountLeadId: 'someone' })).toBe(true));
+});
