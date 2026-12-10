@@ -20,6 +20,10 @@
       "schedule": "0 3 * * *"
     },
     {
+      "path": "/api/cron/budget-reminders",
+      "schedule": "30 4 1-5 * *"
+    },
+    {
       "path": "/api/cron/case-mail",
       "schedule": "30 15 * * *"
     }

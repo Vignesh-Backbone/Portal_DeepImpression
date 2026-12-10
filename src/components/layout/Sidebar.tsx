@@ -50,6 +50,7 @@ const NAV_GROUPS: NavGroup[] = [
   { key: 'CLIENTS', label: 'Clients', items: [
     { label: 'Client Directory', href: '/clients', icon: Building2 },
     { label: 'Cases', href: '/cases', icon: LifeBuoy },
+    { label: 'Ad budgets', href: '/budgets', icon: Wallet },
     { label: 'Passwords', href: '/vault', icon: KeyRound },
   ] },
   { key: 'PEOPLE', label: 'People', items: [

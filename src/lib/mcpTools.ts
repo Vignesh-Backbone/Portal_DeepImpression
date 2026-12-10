@@ -670,4 +670,21 @@ export function registerMcpTools(server: McpServer, ctx: DeskContext) {
     },
     async ({ id, ...body }) => { try { return ok(await desk.patch(`/api/cases/${id}`, body)); } catch (e) { return toolErr(e); } },
   );
+
+  server.tool(
+    'list_ad_budgets',
+    'Monthly ad budgets per brand and platform (amount and currency) for a month, plus last month\'s, for the brands you can see.',
+    { month: z.string().regex(/^\d{4}-\d{2}$/).optional().describe('YYYY-MM; default this month'), clientId: z.string().optional() },
+    async ({ month, clientId }) => { try { return ok(await desk.get(`/api/budgets${qs({ month, clientId })}`)); } catch (e) { return toolErr(e); } },
+  );
+
+  server.tool(
+    'set_ad_budgets',
+    'Set one brand\'s ad budgets for a month. Replaces that brand\'s rows for the month, so send every platform.',
+    {
+      clientId: z.string(), month: z.string().regex(/^\d{4}-\d{2}$/),
+      rows: z.array(z.object({ platform: z.string(), amount: z.number().min(0), currency: z.string().length(3).default('INR') })).max(40),
+    },
+    async (body) => { try { return ok(await desk.put('/api/budgets', body)); } catch (e) { return toolErr(e); } },
+  );
 }

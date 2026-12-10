@@ -2032,3 +2032,20 @@ model BrandForecast {
 
   @@unique([brand, month])
 }
+
+// Monthly ad budget per brand and platform, entered by Anju (reminded on the 1st) or the brand's KAM. One row per
+// client + month (YYYY-MM) + platform; a save replaces that client's rows for the month.
+model AdBudget {
+  id        String   @id @default(cuid()) @map("_id")
+  clientId  String
+  month     String
+  platform  String
+  amount    Float
+  currency  String   @default("INR")
+  setById   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId, month])
+  @@index([month])
+}
