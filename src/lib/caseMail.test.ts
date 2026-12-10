@@ -47,7 +47,7 @@ describe('casesInMail', () => {
     expect(r.TKT4IQBCIQ).toMatchObject({ kind: 'ticket', clientId: 'nibit', platform: 'Noon UAE' });
     expect(r.DSPT21462506079).toMatchObject({ kind: 'dispute', clientId: 'nibit', platform: 'Amazon UAE', status: 'RESOLVED' });
     expect(r.DSPT20711736415.status).toBeUndefined();
-    expect(r.TKT4XGOMXP.clientId).toBeNull();
+    expect(r.TKT4XGOMXP).toMatchObject({ clientId: 'boat', platform: 'Noon KSA' });
   });
   it('reads a forwarded marketplace case mail by its subject', () => {
     const r = casesInMail({ subject: 'Fwd: [CASE 13503719192] I have not received my payment', body: 'Brita invoices are ready for payment.\nhttps://www.vendorcentral.in/gp/vendor/members/caselog/case-detail?caseId=13503719192' }, clients);

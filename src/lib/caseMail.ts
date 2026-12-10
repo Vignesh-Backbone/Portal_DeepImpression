@@ -19,6 +19,7 @@ export interface MailCase { caseId: string; kind: 'case' | 'ticket' | 'dispute';
 export const MAIL_ALIASES: [alias: string, client: string][] = [
   ['jinsdigital', 'jins'], ['brandex', 'jins'], ['nibitcocoblu', 'jins'], ['nibitetrade', 'jins'], ['nibitclicktech', 'jins'], ['nibitinternational', 'jins'],
   ['nibitdistribution', 'nibit'], ['nibitmobile', 'nibit'],
+  ['popularfirsttrading', 'boat'], ['popularfirst', 'boat'], // boAt's KSA account
 ];
 
 /** The portal's own notification mails (they quote case lines back) must never be read as new information. */
@@ -83,8 +84,9 @@ export function platformOf(win: string, hint: string, body = ''): string {
   const w = win.toLowerCase(), all = `${win} ${hint} ${body}`.toLowerCase();
   const near = `${win} ${hint}`.toLowerCase();
   const uae = /\buae\b|dubai|\baed\b|q-?tech|amazon\.ae/.test(near), ksa = /\bksa\b|saudi/.test(near);
+  const ksaHere = /\bksa\b|saudi|popular ?first/.test(w); // the line itself names KSA, or boAt's KSA account
   if (/flipkart/.test(w)) return 'Flipkart';
-  if (/\bnoon\b/.test(w)) return ksa && !uae ? 'Noon KSA' : 'Noon UAE';
+  if (/\bnoon\b/.test(w)) return ksaHere || (ksa && !uae) ? 'Noon KSA' : 'Noon UAE';
   if (/vendor ?central|vendorcentral|\bvc\b|clicktech|cocoblu|e ?trade|q-?tech|\bdspt/.test(w)) return uae ? 'Amazon UAE' : 'Amazon Vendor India';
   if (/seller ?central|amazon/.test(w)) return uae ? 'Amazon UAE' : ksa ? 'Amazon KSA' : 'Amazon India';
   if (/flipkart/.test(all)) return 'Flipkart';
