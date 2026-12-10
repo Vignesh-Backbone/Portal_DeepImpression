@@ -9,6 +9,7 @@ import { toTotalMinutes, formatEffort } from '@/lib/effortUtils';
 import { validateBugFields, SEVERITY_CONFIG } from '@/lib/bugUtils';
 import { getDefaultStatus } from '@/lib/taskStatusConfig';
 import { taskVisibilityFilter, canViewTask } from '@/lib/taskVisibility';
+import { taskViewer } from '@/lib/taskViewer';
 import { normalizePeople, type PersonInput } from '@/lib/taskAssignment';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
@@ -155,7 +156,7 @@ export async function GET(req: NextRequest) {
       where: {
         deletedAt:  { isSet: false },
         ...(and.length ? { AND: and } : {}),
-        ...taskVisibilityFilter(user.id, user.role),
+        ...taskVisibilityFilter(await taskViewer(user)),
         ...(projectId    ? { projectId }                                              : {}),
         ...(statusFilter ? { status: { in: statusFilter } }                           : {}),
         ...(priority     ? { priority }                                               : {}),

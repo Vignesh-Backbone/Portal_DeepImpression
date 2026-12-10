@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { canManageClient, forbidden, loadClient } from '@/lib/clientAccess';
 import { taskVisibilityFilter } from '@/lib/taskVisibility';
+import { taskViewer } from '@/lib/taskViewer';
 import { countsFor, deliverableSchema, isMonth, monthRange, progressFor } from '@/lib/clientRules';
 
 /**
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
   if (lines.length === 0) return NextResponse.json({ data: { month, lines: [] } });
 
   const tasks = await prisma.task.findMany({
-    where: { clientId: id, itemType: 'TASK', deletedAt: { isSet: false }, ...taskVisibilityFilter(user.id, user.role) },
+    where: { clientId: id, itemType: 'TASK', deletedAt: { isSet: false }, ...taskVisibilityFilter(await taskViewer(user)) },
     select: { id: true, humanId: true, title: true }, take: 4000,
   });
   const finished = tasks.length ? await prisma.taskHistory.findMany({

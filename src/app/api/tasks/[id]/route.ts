@@ -9,6 +9,7 @@ import { formatEffort } from '@/lib/effortUtils';
 import { SEVERITY_CONFIG } from '@/lib/bugUtils';
 import { isTaskBlocked, wouldCreateCycle } from '@/lib/dependencies';
 import { canViewTask } from '@/lib/taskVisibility';
+import { taskViewer } from '@/lib/taskViewer';
 import { mayPrioritise } from '@/lib/taskOversight';
 import { checkStatusMove, modeOf, type ParticipantLite } from '@/lib/taskAssignment';
 import type { BugSeverity } from '@prisma/client';
@@ -93,7 +94,7 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ id: stri
   try {
     const data = await prisma.task.findUnique({ where: { id: params.id }, select: TASK_DETAIL_SELECT });
     if (!data || data.deletedAt) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-    if (!canViewTask(data, user.id, user.role)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    if (!canViewTask(data, await taskViewer(user))) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     return NextResponse.json({ data });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
@@ -116,7 +117,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
     },
   });
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  if (!canViewTask(existing, user.id, user.role)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!canViewTask(existing, await taskViewer(user))) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const schema = existing.itemType === 'BUG' ? updateBugSchema : updateTaskSchema;
   const parsed = schema.safeParse(body);
@@ -476,7 +477,7 @@ export async function DELETE(_req: NextRequest, props: { params: Promise<{ id: s
       select: { reporterId: true, assigneeId: true, isPrivate: true, participants: { select: { userId: true } } },
     });
     if (!task) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-    if (!canViewTask(task, user.id, user.role)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    if (!canViewTask(task, await taskViewer(user))) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
     if (task.reporterId !== user.id && user.role !== 'ADMIN') {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });

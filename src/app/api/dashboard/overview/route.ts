@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
 import { taskVisibilityFilter } from '@/lib/taskVisibility';
+import { taskViewer } from '@/lib/taskViewer';
 import { getISTDateString } from '@/lib/attendance';
 import { addDaysKey, fillDays } from '@/lib/meta/metrics';
 
@@ -31,7 +32,7 @@ export async function GET() {
   const scope: Prisma.TaskWhereInput = {
     deletedAt: { isSet: false },
     ...(isAdmin ? {} : { AND: [{ OR: [{ assigneeId: user.id }, { participants: { some: { userId: user.id } } }] }] }),
-    ...taskVisibilityFilter(user.id, user.role),
+    ...taskVisibilityFilter(await taskViewer(user)),
   };
 
   try {

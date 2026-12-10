@@ -5,6 +5,7 @@ import { requireAuth } from '@/lib/requireAuth';
 import { createAuditLog } from '@/lib/audit';
 import { createNotification } from '@/lib/notifications';
 import { canViewTask } from '@/lib/taskVisibility';
+import { taskViewer } from '@/lib/taskViewer';
 import { canAttachToTask, windowEnd } from '@/lib/vault/rules';
 import { accessFor, toMeta } from '@/lib/vault/service';
 
@@ -27,7 +28,7 @@ export async function GET(_req: NextRequest, props: Ctx) {
   const { user, error } = await requireAuth();
   if (error) return error;
   const task = await loadTask(params.id);
-  if (!task || !canViewTask(task, user.id, user.role)) return NextResponse.json({ error: 'Task not found' }, { status: 404 });
+  if (!task || !canViewTask(task, await taskViewer(user))) return NextResponse.json({ error: 'Task not found' }, { status: 404 });
 
   const rows = await prisma.credential.findMany({ where: { id: { in: task.credentialIds } }, include: { client: { select: { name: true, logoUrl: true } } } });
   const items = rows.map((r) => toMeta(r));
@@ -44,7 +45,7 @@ export async function POST(req: NextRequest, props: Ctx) {
   const isAdmin = user.role === 'ADMIN';
 
   const task = await loadTask(params.id);
-  if (!task || !canViewTask(task, user.id, user.role)) return NextResponse.json({ error: 'Task not found' }, { status: 404 });
+  if (!task || !canViewTask(task, await taskViewer(user))) return NextResponse.json({ error: 'Task not found' }, { status: 404 });
   if (!canAttachToTask(task, user.id, isAdmin)) return NextResponse.json({ error: 'Only an admin, the task creator or the assignee can attach passwords.' }, { status: 403 });
 
   const parsed = attachSchema.safeParse(await req.json().catch(() => null));
@@ -84,7 +85,7 @@ export async function DELETE(req: NextRequest, props: Ctx) {
   const { user, error } = await requireAuth();
   if (error) return error;
   const task = await loadTask(params.id);
-  if (!task || !canViewTask(task, user.id, user.role)) return NextResponse.json({ error: 'Task not found' }, { status: 404 });
+  if (!task || !canViewTask(task, await taskViewer(user))) return NextResponse.json({ error: 'Task not found' }, { status: 404 });
   if (!canAttachToTask(task, user.id, user.role === 'ADMIN')) return NextResponse.json({ error: 'Only an admin, the task creator or the assignee can remove passwords.' }, { status: 403 });
 
   const credentialId = req.nextUrl.searchParams.get('credentialId') ?? '';

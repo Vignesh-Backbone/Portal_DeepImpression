@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import type { Role } from '@prisma/client';
 import { requireAuth } from '@/lib/requireAuth';
 import { canViewTask } from '@/lib/taskVisibility';
+import { taskViewer } from '@/lib/taskViewer';
 import { LINK_DAYS_DEFAULT, approvalUrl, linkState, newToken } from '@/lib/approvalLinks';
 
 type Params = { params: Promise<{ id: string }> };
@@ -13,7 +14,7 @@ async function loadTask(id: string, userId: string, role: Role) {
     where:  { id },
     select: { id: true, deletedAt: true, status: true, assigneeId: true, reporterId: true, isPrivate: true, participants: { select: { userId: true } } },
   });
-  if (!task || task.deletedAt || !canViewTask(task, userId, role)) return null;
+  if (!task || task.deletedAt || !canViewTask(task, await taskViewer({ id: userId, role }))) return null;
   return task;
 }
 

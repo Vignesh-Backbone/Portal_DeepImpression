@@ -5,6 +5,7 @@ import { requireAuth } from '@/lib/requireAuth';
 import { createNotification } from '@/lib/notifications';
 import { createTaskHistory } from '@/lib/taskHistory';
 import { canViewTask } from '@/lib/taskVisibility';
+import { taskViewer } from '@/lib/taskViewer';
 import { modeOf, partsSummary, type ParticipantLite } from '@/lib/taskAssignment';
 import { syncPartsStatus } from '@/lib/taskAssignmentDb';
 
@@ -33,7 +34,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
         participants: { select: { id: true, userId: true, kind: true, role: true, partDone: true, user: { select: { name: true } } } },
       },
     });
-    if (!task || task.deletedAt || !canViewTask(task, user.id, user.role)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    if (!task || task.deletedAt || !canViewTask(task, await taskViewer(user))) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     if (modeOf(task) !== 'TOGETHER') return NextResponse.json({ error: 'This task is not shared work, so it has no separate parts.' }, { status: 400 });
     if (task.status === 'CLOSED') return NextResponse.json({ error: 'This task is closed.' }, { status: 400 });
 

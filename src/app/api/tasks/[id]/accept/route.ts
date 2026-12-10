@@ -4,6 +4,7 @@ import { requireAuth } from '@/lib/requireAuth';
 import { createNotification } from '@/lib/notifications';
 import { createTaskHistory } from '@/lib/taskHistory';
 import { canViewTask } from '@/lib/taskVisibility';
+import { taskViewer } from '@/lib/taskViewer';
 import { modeOf } from '@/lib/taskAssignment';
 
 // ── POST — accept an offered task ("anyone" mode) ─────────────────────────────
@@ -22,7 +23,7 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ id: str
         participants: { select: { userId: true, kind: true, user: { select: { name: true } } } },
       },
     });
-    if (!task || task.deletedAt || !canViewTask(task, user.id, user.role)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    if (!task || task.deletedAt || !canViewTask(task, await taskViewer(user))) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
     if (modeOf(task) !== 'OFFER') return NextResponse.json({ error: 'This task is not an open offer.' }, { status: 400 });
     if (task.assigneeId) return NextResponse.json({ error: 'Someone has already taken this task.', code: 'ALREADY_TAKEN' }, { status: 409 });

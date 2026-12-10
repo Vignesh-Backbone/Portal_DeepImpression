@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
 import { canViewTask } from '@/lib/taskVisibility';
+import { taskViewer } from '@/lib/taskViewer';
 import { kindOfMime } from '@/lib/taskMedia';
 import { MediaStoreError, storeFor } from '@/lib/mediaStore';
 
@@ -23,7 +24,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
     where: { id: row.taskId },
     select: { deletedAt: true, assigneeId: true, reporterId: true, isPrivate: true, participants: { select: { userId: true } } },
   });
-  if (!task || task.deletedAt || !canViewTask(task, user.id, user.role)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!task || task.deletedAt || !canViewTask(task, await taskViewer(user))) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const store = storeFor(row.storeKind);
   if (!store) return NextResponse.json({ error: 'File storage is not available.' }, { status: 503 });

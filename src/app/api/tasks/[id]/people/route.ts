@@ -5,6 +5,7 @@ import { requireAuth } from '@/lib/requireAuth';
 import { createNotification } from '@/lib/notifications';
 import { createTaskHistory } from '@/lib/taskHistory';
 import { canViewTask } from '@/lib/taskVisibility';
+import { taskViewer } from '@/lib/taskViewer';
 import { modeOf, normalizePeople, type PersonInput } from '@/lib/taskAssignment';
 import { syncPartsStatus } from '@/lib/taskAssignmentDb';
 
@@ -35,7 +36,7 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ id: strin
         participants: { select: { id: true, userId: true, kind: true, role: true, partDone: true } },
       },
     });
-    if (!task || task.deletedAt || !canViewTask(task, user.id, user.role)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    if (!task || task.deletedAt || !canViewTask(task, await taskViewer(user))) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     if (user.role !== 'ADMIN' && task.reporterId !== user.id) {
       return NextResponse.json({ error: 'Only an admin or whoever created the task can change who is on it.' }, { status: 403 });
     }

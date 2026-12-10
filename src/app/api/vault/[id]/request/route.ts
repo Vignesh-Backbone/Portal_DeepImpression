@@ -5,6 +5,7 @@ import { createAuditLog } from '@/lib/audit';
 import { createNotification } from '@/lib/notifications';
 import { accessState, requestAccessSchema } from '@/lib/vault/rules';
 import { canViewTask } from '@/lib/taskVisibility';
+import { taskViewer } from '@/lib/taskViewer';
 
 // A person asks to see one entry once. Admins get a notification (and a Slack message, if connected)
 // that names the brand and service but never anything secret.
@@ -23,7 +24,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   let taskLabel: string | null = null;
   if (parsed.data.taskId) {
     const task = await prisma.task.findUnique({ where: { id: parsed.data.taskId }, select: { id: true, humanId: true, title: true, isPrivate: true, assigneeId: true, reporterId: true, participants: { select: { userId: true } }, credentialIds: true } });
-    if (!task || !canViewTask(task, user.id, user.role)) return NextResponse.json({ error: 'Task not found' }, { status: 404 });
+    if (!task || !canViewTask(task, await taskViewer(user))) return NextResponse.json({ error: 'Task not found' }, { status: 404 });
     if (!task.credentialIds.includes(cred.id)) return NextResponse.json({ error: 'That entry is not attached to this task.' }, { status: 400 });
     taskLabel = `${task.humanId} ${task.title}`;
   }

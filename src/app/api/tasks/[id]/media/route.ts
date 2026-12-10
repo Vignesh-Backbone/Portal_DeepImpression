@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
 import { canViewTask } from '@/lib/taskVisibility';
+import { taskViewer } from '@/lib/taskViewer';
 import { CHUNK_BYTES, validateStart } from '@/lib/taskMedia';
 import { MediaStoreError, NO_STORAGE_MESSAGE, getMediaStore } from '@/lib/mediaStore';
 
@@ -23,7 +24,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
     where: { id },
     select: { id: true, deletedAt: true, status: true, assigneeId: true, reporterId: true, isPrivate: true, participants: { select: { userId: true } } },
   });
-  if (!task || task.deletedAt || !canViewTask(task, user.id, user.role)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!task || task.deletedAt || !canViewTask(task, await taskViewer(user))) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   if (task.status === 'CLOSED') return NextResponse.json({ error: 'This task is closed.' }, { status: 400 });
 
   const store = await getMediaStore();

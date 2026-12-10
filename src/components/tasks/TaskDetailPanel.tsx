@@ -23,6 +23,7 @@ import type { Task, TaskComment, TaskHistory } from '@/types';
 import type { TaskStatus, Priority, BugSeverity, Team } from '@prisma/client';
 import { ActualEffortModal } from './ActualEffortModal';
 import { TaskPeopleSection, ShareTaskButton } from './TaskPeopleSection';
+import { ReassignRequest } from './ReassignRequest';
 import { TaskCredentials } from '@/components/vault/TaskCredentials';
 import { modeOf } from '@/lib/taskAssignment';
 import { DoneTaskModal } from './DoneTaskModal';
@@ -370,6 +371,7 @@ export function TaskDetailPanel({ taskId, onClose }: TaskDetailPanelProps) {
                 ) : (
                   <TaskPeopleSection task={task} viewerId={user?.id} canManage={isAdmin || task.reporterId === user?.id} />
                 )}
+                {task.assigneeId && task.assigneeId === user?.id && task.reporterId !== user?.id && !isAdmin ? <ReassignRequest taskId={task.id} /> : null}
                 <TaskCredentials taskId={task.id} isAdmin={isAdmin} />
                 <div>
                   <p className="text-xs font-medium text-gray-400 dark:text-violet-300/45 uppercase tracking-wider mb-1">Reporter</p>

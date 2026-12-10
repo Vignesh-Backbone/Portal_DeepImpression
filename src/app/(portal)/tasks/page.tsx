@@ -15,6 +15,7 @@ import { TaskForm }               from '@/components/tasks/TaskForm';
 import { ProjectForm }            from '@/components/tasks/ProjectForm';
 import { ItemTypeSelector }       from '@/components/tasks/ItemTypeSelector';
 import { PageLoader }             from '@/components/shared/PageLoader';
+import { ReassignBanner }         from '@/components/tasks/ReassignBanner';
 import type { Task } from '@/types';
 import type { TaskStatus } from '@prisma/client';
 
@@ -107,6 +108,7 @@ function TasksInner() {
 
   return (
     <div className="flex flex-col h-full">
+      <ReassignBanner />
       <TaskToolbar
         view={view}
         onViewChange={handleViewChange}

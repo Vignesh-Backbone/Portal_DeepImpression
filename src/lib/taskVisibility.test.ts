@@ -1,50 +1,38 @@
 import { describe, it, expect } from 'vitest';
-import { canViewTask, taskVisibilityFilter } from './taskVisibility';
+import { canViewTask, taskVisibilityFilter, type TaskViewer } from './taskVisibility';
 
-const PRIVATE_TASK = { isPrivate: true, assigneeId: 'assignee-1', reporterId: 'reporter-1' };
-const PUBLIC_TASK  = { isPrivate: false, assigneeId: 'assignee-1', reporterId: 'reporter-1' };
+const kam = (over: Partial<TaskViewer> = {}): TaskViewer => ({ id: 'me', role: 'EMPLOYEE', all: false, reports: [], clients: [], ...over });
+const task = (over: Partial<{ isPrivate: boolean; assigneeId: string | null; reporterId: string; clientId: string; participants: { userId: string }[] }> = {}) =>
+  ({ isPrivate: false, assigneeId: 'other', reporterId: 'boss', clientId: 'c1', ...over });
 
 describe('canViewTask', () => {
-  it('lets anyone view a public task', () => {
-    expect(canViewTask(PUBLIC_TASK, 'stranger', 'EMPLOYEE')).toBe(true);
+  it('hides another KAM\'s task, public or not', () => {
+    expect(canViewTask(task(), kam())).toBe(false);
   });
-
-  it('lets the assignee view a private task', () => {
-    expect(canViewTask(PRIVATE_TASK, 'assignee-1', 'EMPLOYEE')).toBe(true);
+  it('shows a task they are assigned, reported or share', () => {
+    expect(canViewTask(task({ assigneeId: 'me' }), kam())).toBe(true);
+    expect(canViewTask(task({ reporterId: 'me' }), kam())).toBe(true);
+    expect(canViewTask(task({ participants: [{ userId: 'me' }] }), kam())).toBe(true);
   });
-
-  it('lets the reporter view a private task', () => {
-    expect(canViewTask(PRIVATE_TASK, 'reporter-1', 'EMPLOYEE')).toBe(true);
+  it('shows the tasks of people reporting to them and of the clients they lead, but not private ones', () => {
+    expect(canViewTask(task(), kam({ reports: ['other'] }))).toBe(true);
+    expect(canViewTask(task(), kam({ clients: ['c1'] }))).toBe(true);
+    expect(canViewTask(task({ isPrivate: true }), kam({ reports: ['other'], clients: ['c1'] }))).toBe(false);
   });
-
-  it('lets an Admin view a private task regardless of involvement', () => {
-    expect(canViewTask(PRIVATE_TASK, 'stranger', 'ADMIN')).toBe(true);
-  });
-
-  it('lets someone sharing the task (a collaborator or offered person) view a private task', () => {
-    expect(canViewTask({ ...PRIVATE_TASK, participants: [{ userId: 'collab-1' }] }, 'collab-1', 'EMPLOYEE')).toBe(true);
-    expect(canViewTask({ ...PRIVATE_TASK, participants: [{ userId: 'collab-1' }] }, 'stranger', 'EMPLOYEE')).toBe(false);
-  });
-
-  it('blocks an uninvolved employee from a private task', () => {
-    expect(canViewTask(PRIVATE_TASK, 'stranger', 'EMPLOYEE')).toBe(false);
+  it('lets Admins see everything and Arun every task that is not private', () => {
+    expect(canViewTask(task({ isPrivate: true }), kam({ role: 'ADMIN' }))).toBe(true);
+    expect(canViewTask(task(), kam({ all: true }))).toBe(true);
+    expect(canViewTask(task({ isPrivate: true }), kam({ all: true }))).toBe(false);
   });
 });
 
 describe('taskVisibilityFilter', () => {
-  it('applies no extra filter for Admins', () => {
-    expect(taskVisibilityFilter('any-user', 'ADMIN')).toEqual({});
+  it('applies no filter for Admins and the people who see all', () => {
+    expect(taskVisibilityFilter(kam({ role: 'ADMIN' }))).toEqual({});
+    expect(taskVisibilityFilter(kam({ all: true })).OR).toContainEqual({ isPrivate: false });
   });
-
-  it('scopes non-admins to public tasks plus their own private ones', () => {
-    const filter = taskVisibilityFilter('me', 'EMPLOYEE');
-    expect(filter).toEqual({
-      OR: [
-        { isPrivate: false },
-        { isPrivate: true, assigneeId: 'me' },
-        { isPrivate: true, reporterId: 'me' },
-        { isPrivate: true, participants: { some: { userId: 'me' } } },
-      ],
-    });
+  it('scopes everyone else to their own tasks, their reports\' and their clients\'', () => {
+    expect(taskVisibilityFilter(kam())).toEqual({ OR: [{ assigneeId: 'me' }, { reporterId: 'me' }, { participants: { some: { userId: 'me' } } }] });
+    expect(taskVisibilityFilter(kam({ reports: ['r'], clients: ['c'] })).OR).toHaveLength(5);
   });
 });

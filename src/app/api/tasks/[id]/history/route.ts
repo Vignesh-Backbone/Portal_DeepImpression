@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
 import { canViewTask } from '@/lib/taskVisibility';
+import { taskViewer } from '@/lib/taskViewer';
 
 export async function GET(_req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
@@ -12,7 +13,7 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ id: stri
     where:  { id: params.id },
     select: { isPrivate: true, assigneeId: true, reporterId: true, participants: { select: { userId: true } } },
   });
-  if (!task || !canViewTask(task, user.id, user.role)) {
+  if (!task || !canViewTask(task, await taskViewer(user))) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 

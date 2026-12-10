@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
 import { canViewTask } from '@/lib/taskVisibility';
+import { taskViewer } from '@/lib/taskViewer';
 import { REACTION_KEYS, toggleReaction } from '@/lib/fun/reactions';
 
 const schema = z.object({ reaction: z.enum(REACTION_KEYS) });
@@ -19,7 +20,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
     where: { id: params.id },
     select: { isPrivate: true, assigneeId: true, reporterId: true, participants: { select: { userId: true } } },
   });
-  if (!task || !canViewTask(task, user.id, user.role)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!task || !canViewTask(task, await taskViewer(user))) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const comment = await prisma.comment.findUnique({ where: { id: params.commentId }, select: { id: true, taskId: true, reactions: true, deletedAt: true } });
   if (!comment || comment.taskId !== params.id || comment.deletedAt) return NextResponse.json({ error: 'Not found' }, { status: 404 });

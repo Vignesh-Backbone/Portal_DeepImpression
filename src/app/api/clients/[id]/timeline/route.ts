@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { loadClient, canManageClient } from '@/lib/clientAccess';
 import { DECISION_LABEL, type Decision } from '@/lib/approvalRequestRules';
 import { taskVisibilityFilter } from '@/lib/taskVisibility';
+import { taskViewer } from '@/lib/taskViewer';
 import { NOTE_LABEL, mergeTimeline, type NoteKind, type TimelineEvent } from '@/lib/clientRules';
 
 const PER_SOURCE = 60;
@@ -22,7 +23,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
   const before = beforeRaw && !Number.isNaN(Date.parse(beforeRaw)) ? new Date(beforeRaw) : new Date(Date.now() + 86_400_000);
 
   const tasks = await prisma.task.findMany({
-    where: { clientId: id, deletedAt: { isSet: false }, ...taskVisibilityFilter(user.id, user.role) },
+    where: { clientId: id, deletedAt: { isSet: false }, ...taskVisibilityFilter(await taskViewer(user)) },
     select: { id: true, humanId: true, title: true }, take: 4000,
   });
   const taskById = new Map(tasks.map((t) => [t.id, t]));

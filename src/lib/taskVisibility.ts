@@ -1,31 +1,38 @@
-import type { Role } from '@prisma/client';
-import type { Prisma } from '@prisma/client';
+import type { Prisma, Role } from '@prisma/client';
 
 /**
- * A private task is only visible to its assignee, its reporter, and Admins.
- * Admins bypass the check entirely (returns undefined — no extra filter).
- * Combine into a `where` object alongside other filters (Prisma ANDs top-level keys).
+ * Who sees which tasks (Vineeth, 10 Dec 2026: "restrict only their task visibility").
+ *
+ *   Admins and the people who see everyone (Arun): every task.
+ *   Everyone else: only the tasks they are part of (assignee, reporter or sharing it), the tasks of the people who
+ *   report to them, and the tasks of the clients they are the account lead of.
+ *
+ * A private task stays private: only its assignee, reporter, the people sharing it and Admins see it, even for a
+ * manager or the client's account lead.
  */
-export function taskVisibilityFilter(userId: string, role: Role): Pick<Prisma.TaskWhereInput, 'OR'> | Record<string, never> {
-  if (role === 'ADMIN') return {};
-  return {
-    OR: [
-      { isPrivate: false },
-      { isPrivate: true, assigneeId: userId },
-      { isPrivate: true, reporterId: userId },
-      // people sharing the task (together parts / offered to) can see it too
-      { isPrivate: true, participants: { some: { userId } } },
-    ],
-  };
+export interface TaskViewer { id: string; role: Role; all: boolean; reports: string[]; clients: string[] }
+
+export function taskVisibilityFilter(v: TaskViewer): Pick<Prisma.TaskWhereInput, 'OR'> | Record<string, never> {
+  if (v.role === 'ADMIN') return {};
+  const mine: Prisma.TaskWhereInput[] = [
+    { assigneeId: v.id },
+    { reporterId: v.id },
+    { participants: { some: { userId: v.id } } },
+  ];
+  if (v.all) return { OR: [...mine, { isPrivate: false }] };
+  if (v.reports.length) mine.push({ isPrivate: false, assigneeId: { in: v.reports } });
+  if (v.clients.length) mine.push({ isPrivate: false, clientId: { in: v.clients } });
+  return { OR: mine };
 }
 
-/** Whether a specific task (already fetched) may be seen by this user. */
+/** Whether a specific task (already fetched) may be seen by this viewer. */
 export function canViewTask(
-  task: { isPrivate: boolean; assigneeId: string | null; reporterId: string; participants?: { userId: string }[] },
-  userId: string,
-  role: Role,
+  task: { isPrivate: boolean; assigneeId: string | null; reporterId: string; participants?: { userId: string }[]; clientId?: string | null },
+  v: TaskViewer,
 ): boolean {
-  if (!task.isPrivate) return true;
-  if (role === 'ADMIN') return true;
-  return task.assigneeId === userId || task.reporterId === userId || !!task.participants?.some((p) => p.userId === userId);
+  if (v.role === 'ADMIN') return true;
+  if (task.assigneeId === v.id || task.reporterId === v.id || !!task.participants?.some((p) => p.userId === v.id)) return true;
+  if (task.isPrivate) return false;
+  if (v.all) return true;
+  return (!!task.assigneeId && v.reports.includes(task.assigneeId)) || (!!task.clientId && v.clients.includes(task.clientId));
 }

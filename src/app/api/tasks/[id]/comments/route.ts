@@ -5,6 +5,7 @@ import { requireAuth } from '@/lib/requireAuth';
 import { createNotification } from '@/lib/notifications';
 import { createTaskHistory } from '@/lib/taskHistory';
 import { canViewTask } from '@/lib/taskVisibility';
+import { taskViewer } from '@/lib/taskViewer';
 import type { Prisma } from '@prisma/client';
 import { MAX_RICH_BYTES, richJsonSize, sanitizeRichJson } from '@/lib/richText';
 
@@ -23,7 +24,7 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ id: stri
     where:  { id: params.id },
     select: { isPrivate: true, assigneeId: true, reporterId: true, participants: { select: { userId: true } } },
   });
-  if (!task || !canViewTask(task, user.id, user.role)) {
+  if (!task || !canViewTask(task, await taskViewer(user))) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 
@@ -62,7 +63,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
     where:  { id: params.id },
     select: { id: true, title: true, assigneeId: true, reporterId: true, isPrivate: true, participants: { select: { userId: true } } },
   });
-  if (!task || !canViewTask(task, user.id, user.role)) {
+  if (!task || !canViewTask(task, await taskViewer(user))) {
     return NextResponse.json({ error: 'Task not found' }, { status: 404 });
   }
 

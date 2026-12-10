@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { canManageClient, loadClient } from '@/lib/clientAccess';
 import { taskVisibilityFilter } from '@/lib/taskVisibility';
+import { taskViewer } from '@/lib/taskViewer';
 import { teamOf, workSchema } from '@/lib/clientWork';
 
 /**
@@ -15,7 +16,7 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ id: stri
   const [entries, tasks] = await Promise.all([
     prisma.clientWork.findMany({ where: { clientId: id, status: { not: 'REMOVED' } }, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], take: 500 }),
     prisma.task.findMany({
-      where: { clientId: id, deletedAt: { isSet: false }, isPrivate: false, status: { in: ['DONE', 'VERIFIED', 'CLOSED'] }, ...taskVisibilityFilter(user.id, user.role) },
+      where: { clientId: id, deletedAt: { isSet: false }, isPrivate: false, status: { in: ['DONE', 'VERIFIED', 'CLOSED'] }, ...taskVisibilityFilter(await taskViewer(user)) },
       select: { id: true, humanId: true, title: true, doneAt: true, closedAt: true, updatedAt: true, actualMinutes: true, assignee: { select: { id: true, name: true, department: true } } },
       orderBy: { updatedAt: 'desc' }, take: 60,
     }),

@@ -1005,6 +1005,7 @@ enum NotificationType {
   LEAVE_APPROVED
   LEAVE_REJECTED
   TASK_ASSIGNED
+  TASK_REASSIGN_REQUEST
   TASK_MENTIONED
   TASK_DUE_REMINDER
   TASK_DONE
@@ -1944,4 +1945,23 @@ model WmsMove {
 
   @@index([clientId, skuId])
   @@index([clientId, createdAt])
+}
+
+/// A request from the person a task is assigned to: "this is not mine, give it to someone else". Arun (or an admin)
+/// approves it and picks the new person, or turns it down. Asked for by Vineeth on 10 Dec 2026.
+model TaskReassignRequest {
+  id          String    @id @default(cuid()) @map("_id")
+  taskId      String
+  fromId      String    // who asked (the assignee at the time)
+  suggestedId String?   // who they think should take it, if they know
+  reason      String
+  status      String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  decidedById String?
+  newId       String?   // who the task went to on approval
+  note        String?
+  createdAt   DateTime  @default(now())
+  decidedAt   DateTime?
+
+  @@index([status])
+  @@index([taskId])
 }
