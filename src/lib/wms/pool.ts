@@ -11,6 +11,8 @@
  * A dispatch takes the stock out of the Ledger and out of the platform's allocation in the same step.
  * No network and no database here, so it can be tested on its own.
  */
+import { readDrafts, type Draft } from '@/lib/wms/orderSync';
+
 export const TABS = {
   Items: ['item_code', 'fsn', 'description', 'brand', 'uom', 'reorder_level', 'active'],
   Ledger: ['move_id', 'date', 'item_code', 'type', 'sellable', 'unsellable', 'platform', 'ref_type', 'ref_no', 'note', 'by', 'at'],
@@ -21,11 +23,13 @@ export const TABS = {
   Inward_Lines: ['inward_no', 'item_code', 'qty_invoiced', 'boxes', 'qty_received', 'qty_unsellable'],
   Platforms: ['platform', 'active'],
   Entities: ['entity', 'legal_name', 'gstin'],
-  Dispatches: ['dispatch_id', 'date', 'channel', 'platform', 'entity', 'item_code', 'qty', 'orders', 'note', 'by', 'at'],
+  Dispatches: ['dispatch_id', 'date', 'channel', 'platform', 'entity', 'item_code', 'qty', 'orders', 'note', 'by', 'at', 'reversed_by', 'reversed_at'],
+  Order_Drafts: ['draft_id', 'source', 'channel', 'order_id', 'order_no', 'awb', 'status_src', 'shipped_on', 'sku', 'product', 'qty', 'status', 'dispatch_no', 'pulled_at', 'by', 'at'],
+  Sku_Map: ['sku', 'item_code', 'qty_per', 'by', 'at'],
 } as const;
 /** Added after the first sheets were made: a sheet without them is still read (as empty), and gets them on its next save. */
-export const OPTIONAL_TABS: string[] = ['Dispatches'];
-export const OPTIONAL_COLUMNS: Record<string, string[]> = { Inwards: ['invoice_file', 'created_by'] };
+export const OPTIONAL_TABS: string[] = ['Dispatches', 'Order_Drafts', 'Sku_Map'];
+export const OPTIONAL_COLUMNS: Record<string, string[]> = { Inwards: ['invoice_file', 'created_by'], Dispatches: ['reversed_by', 'reversed_at'] };
 
 /**
  * Daily dispatches that are not shipment plans: single orders going out every day. Each channel uses up the stock of
@@ -67,8 +71,8 @@ export interface Shipment {
   notes: string; createdBy: string; createdAt: string; lines: ShipmentLine[]; units: number;
 }
 export interface Inward { no: string; status: string; supplier: string; invoiceNo: string; invoiceDate: string; ewayBill: string; transporter: string; tracking: string; expectedOn: string; receivedOn: string; grnNo: string; notes: string; file: string; createdBy: string; lines: { code: string; name: string; invoiced: number; received: number; unsellable: number }[] }
-export interface DailyDispatch { id: string; date: string; channel: string; platform: string; entity: string; code: string; name: string; qty: number; orders: number; note: string; by: string }
-export interface Pool { platforms: string[]; entities: string[]; items: ItemStock[]; shipments: Shipment[]; inwards: Inward[]; dispatches: DailyDispatch[] }
+export interface DailyDispatch { id: string; date: string; channel: string; platform: string; entity: string; code: string; name: string; qty: number; orders: number; note: string; by: string; reversed: boolean }
+export interface Pool { platforms: string[]; entities: string[]; items: ItemStock[]; shipments: Shipment[]; inwards: Inward[]; dispatches: DailyDispatch[]; drafts: Draft[]; skuMap: { sku: string; code: string; per: number }[] }
 
 export const platformsOf = (book: Book) => book.Platforms.filter((p) => str(p.platform) && yes(p.active)).map((p) => str(p.platform));
 
@@ -123,9 +127,11 @@ export function buildPool(book: Book): Pool {
     inLines.get(k)!.push({ code: str(l.item_code), name: names.get(str(l.item_code)) ?? '', invoiced: num(l.qty_invoiced), received: num(l.qty_received), unsellable: num(l.qty_unsellable) });
   }
   const inwards = book.Inwards.filter((s) => str(s.inward_no)).map((s): Inward => ({ no: str(s.inward_no), status: str(s.status), supplier: str(s.supplier), invoiceNo: str(s.invoice_no), invoiceDate: str(s.invoice_date), ewayBill: str(s.eway_bill), transporter: str(s.transporter), tracking: str(s.tracking_no), expectedOn: str(s.expected_on), receivedOn: str(s.received_on), grnNo: str(s.grn_no), notes: str(s.notes), file: str(s.invoice_file), createdBy: str(s.created_by), lines: inLines.get(str(s.inward_no)) ?? [] })).reverse();
-  const dispatches = (book.Dispatches ?? []).filter((d) => str(d.dispatch_id)).map((d): DailyDispatch => ({ id: str(d.dispatch_id), date: str(d.date), channel: str(d.channel), platform: str(d.platform), entity: str(d.entity), code: str(d.item_code), name: names.get(str(d.item_code)) ?? '', qty: num(d.qty), orders: num(d.orders), note: str(d.note), by: str(d.by) })).reverse();
+  const dispatches = (book.Dispatches ?? []).filter((d) => str(d.dispatch_id)).map((d): DailyDispatch => ({ id: str(d.dispatch_id), date: str(d.date), channel: str(d.channel), platform: str(d.platform), entity: str(d.entity), code: str(d.item_code), name: names.get(str(d.item_code)) ?? '', qty: num(d.qty), orders: num(d.orders), note: str(d.note), by: str(d.by), reversed: !!str(d.reversed_at) })).reverse();
+  const drafts = readDrafts(book.Order_Drafts ?? []).filter((d) => d.status === 'DRAFT');
+  const skuMap = (book.Sku_Map ?? []).filter((r) => str(r.sku) && str(r.item_code)).map((r) => ({ sku: str(r.sku), code: str(r.item_code), per: Math.max(1, num(r.qty_per) || 1) }));
 
-  return { platforms, entities: book.Entities.map((e) => str(e.entity)).filter(Boolean), items, shipments, inwards, dispatches };
+  return { platforms, entities: book.Entities.map((e) => str(e.entity)).filter(Boolean), items, shipments, inwards, dispatches, drafts, skuMap };
 }
 
 /** What a client POC may see: only their platforms, and of the stock only what is set aside for those. */
@@ -136,7 +142,7 @@ export function forPlatforms(pool: Pool, mine: string[]): Pool {
     const allocated = Object.values(platforms).reduce((t, p) => t + p.allocated, 0), blocked = Object.values(platforms).reduce((t, p) => t + p.blocked, 0);
     return { ...i, platforms, allocated, blocked, onHand: 0, unsellable: 0, unallocated: 0, expected: i.expected };
   }).filter((i) => i.allocated !== 0 || i.blocked !== 0);
-  return { platforms: allowed, entities: pool.entities, items, shipments: pool.shipments.filter((s) => allowed.includes(s.platform)), inwards: pool.inwards, dispatches: pool.dispatches.filter((d) => allowed.includes(d.platform)) };
+  return { platforms: allowed, entities: pool.entities, items, shipments: pool.shipments.filter((s) => allowed.includes(s.platform)), inwards: pool.inwards, dispatches: pool.dispatches.filter((d) => allowed.includes(d.platform) && !d.reversed), drafts: [], skuMap: [] };
 }
 
 export interface LineIn { code: string; qty: number }
@@ -194,6 +200,7 @@ export interface DayRow { date: string; channels: Record<string, { units: number
 export function dailySummary(dispatches: DailyDispatch[]): DayRow[] {
   const days = new Map<string, DayRow>(), seen = new Set<string>();
   for (const d of dispatches) {
+    if (d.reversed) continue;
     if (!days.has(d.date)) days.set(d.date, { date: d.date, channels: {}, units: 0 });
     const row = days.get(d.date)!, c = (row.channels[d.channel] ??= { units: 0, orders: 0 });
     c.units += d.qty; row.units += d.qty;

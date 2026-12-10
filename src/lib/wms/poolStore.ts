@@ -2,6 +2,7 @@
 import { CHANNELS, allocationProblem, bookingLines, bookingProblem, buildPool, dailyProblem, fileRef, inwardProblem, nextId, nextNo, type Book, type LineIn, type Pool, type Row } from '@/lib/wms/pool';
 import { PoolError, appendRows, commit, discard, readBook, saveDocument, updateRows } from '@/lib/wms/poolSheet';
 import { istDayKey } from '@/lib/recurringSchedule';
+import { newLines, planDay, readDrafts, readSkuMap, skuKey, type OrderLine } from '@/lib/wms/orderSync';
 
 let queue: Promise<unknown> = Promise.resolve();
 /** Two saves at the same moment would both see the same free stock, so they take turns (within one server); each ends with one upload of the sheet. */
@@ -170,5 +171,84 @@ export const dailyDispatch = (by: string, a: DailyInput) => inTurn(async () => {
   await appendRows('Dispatches', lines.map((l, i): Row => ({ dispatch_id: `${no}/${i + 1}`, date: a.date, channel: a.channel, platform, entity: a.entity, item_code: l.code, qty: l.qty, orders: a.orders, note: a.note.trim().slice(0, 200), by, at: stamp() })));
   await appendRows('Ledger', lines.map((l, i): Row => ({ move_id: nextId('M', moves, i), date: a.date, item_code: l.code, type: 'DISPATCH', sellable: -l.qty, unsellable: 0, platform, ref_type: 'DAILY', ref_no: no, note: `${a.channel} daily dispatch`, by, at: stamp() })));
   await appendRows('Allocations', lines.map((l, i): Row => ({ alloc_id: nextId('A', allocs, i), date: a.date, item_code: l.code, platform, qty: -l.qty, note: `Used by ${no} (${a.channel})`, by, at: stamp() })));
+  return no;
+});
+
+const draftNo = (book: Book) => {
+  let n = (book.Order_Drafts ?? []).reduce((m, r) => Math.max(m, Number(String(r.draft_id).replace(/\D/g, '')) || 0), 0);
+  return () => `OD${String(++n).padStart(6, '0')}`;
+};
+
+/** Orders pulled from Shiprocket or EasyEcom: the ones not seen before become drafts. Takes no stock. */
+export const addOrderDrafts = (by: string, pulled: OrderLine[]) => inTurn(async () => {
+  const { book } = await fresh();
+  book.Order_Drafts ??= [];
+  const add = newLines(readDrafts(book.Order_Drafts), pulled);
+  const next = draftNo(book), at = stamp();
+  await appendRows('Order_Drafts', add.map((l): Row => ({ draft_id: next(), source: l.source, channel: l.channel, order_id: l.orderId, order_no: l.orderNo, awb: l.awb, status_src: l.statusSrc, shipped_on: l.shippedOn, sku: l.sku, product: l.product, qty: l.qty, status: 'DRAFT', dispatch_no: '', pulled_at: at, by, at })));
+  return { added: add.length, orders: new Set(add.map((l) => `${l.source}|${l.orderId}`)).size };
+});
+
+/** Remembers which warehouse item(s) a marketplace SKU is. A combo lists several items with their units per combo. */
+export const mapSku = (by: string, sku: string, items: { code: string; per: number }[]) => inTurn(async () => {
+  const { book, pool } = await fresh();
+  const k = skuKey(sku);
+  if (!k) throw new PoolError('Which SKU?');
+  const known = new Set(pool.items.map((i) => i.code));
+  const clean = items.filter((i) => i.code);
+  if (!clean.length) throw new PoolError('Choose at least one warehouse product.');
+  for (const i of clean) {
+    if (!known.has(i.code)) throw new PoolError(`${i.code} is not in the item list.`);
+    if (!Number.isInteger(i.per) || i.per < 1 || i.per > 100) throw new PoolError('Units per SKU must be a whole number from 1 to 100.');
+  }
+  book.Sku_Map ??= [];
+  book.Sku_Map = book.Sku_Map.filter((r) => skuKey(String(r.sku)) !== k);
+  await appendRows('Sku_Map', clean.map((i): Row => ({ sku: sku.trim(), item_code: i.code, qty_per: i.per, by, at: stamp() })));
+  // appendRows marks the sheet changed; the filter above already took the old rows out
+});
+
+/** One day of one channel's drafts becomes one Daily dispatch (stock off), once every SKU is matched. */
+export const confirmDay = (by: string, date: string, channel: string, entity: string) => inTurn(async () => {
+  const { book, pool } = await fresh();
+  const drafts = readDrafts(book.Order_Drafts ?? []);
+  const plan = planDay(drafts, date, channel, readSkuMap(book.Sku_Map ?? []), new Set(pool.items.map((i) => i.code)));
+  if (!plan.draftIds.length) throw new PoolError('There are no pulled orders waiting for that day and channel.');
+  if (plan.unmatched.length) throw new PoolError(`Match these SKUs to warehouse products first: ${plan.unmatched.join(', ')}.`);
+  if (entity && !pool.entities.includes(entity)) throw new PoolError('Choose the billing company.');
+  const problem = dailyProblem(pool, channel, plan.lines);
+  if (problem) throw new PoolError(problem);
+  const platform = CHANNELS[channel];
+  const no = nextNo('DD', (book.Dispatches ?? []).map((d) => String(d.dispatch_id).split('/')[0]));
+  const moves = book.Ledger.map((m) => String(m.move_id)), allocs = book.Allocations.map((m) => String(m.alloc_id));
+  book.Dispatches ??= [];
+  const src = channel === 'CRED' ? 'EasyEcom' : 'Shiprocket';
+  await appendRows('Dispatches', plan.lines.map((l, i): Row => ({ dispatch_id: `${no}/${i + 1}`, date, channel, platform, entity, item_code: l.code, qty: l.qty, orders: plan.orders, note: `${plan.orders} ${src} orders, confirmed`, by, at: stamp() })));
+  await appendRows('Ledger', plan.lines.map((l, i): Row => ({ move_id: nextId('M', moves, i), date, item_code: l.code, type: 'DISPATCH', sellable: -l.qty, unsellable: 0, platform, ref_type: 'DAILY', ref_no: no, note: `${channel} daily dispatch (${src})`, by, at: stamp() })));
+  await appendRows('Allocations', plan.lines.map((l, i): Row => ({ alloc_id: nextId('A', allocs, i), date, item_code: l.code, platform, qty: -l.qty, note: `Used by ${no} (${channel})`, by, at: stamp() })));
+  const ids = new Set(plan.draftIds);
+  await updateRows('Order_Drafts', (r) => (ids.has(String(r.draft_id)) ? { ...r, status: 'CONFIRMED', dispatch_no: no, by, at: stamp() } : null));
+  return { no, orders: plan.orders, units: plan.lines.reduce((t, l) => t + l.qty, 0) };
+});
+
+/** Leaves pulled orders out (a test order, a duplicate): they take no stock and are not pulled again. */
+export const skipDrafts = (by: string, ids: string[]) => inTurn(async () => {
+  await fresh();
+  const set = new Set(ids);
+  const n = await updateRows('Order_Drafts', (r) => (set.has(String(r.draft_id)) && String(r.status) === 'DRAFT' ? { ...r, status: 'SKIPPED', by, at: stamp() } : null));
+  if (!n) throw new PoolError('Those orders are no longer waiting.');
+  return n;
+});
+
+/** Takes back a Daily dispatch entered by mistake: the stock returns to the warehouse and to the platform. Orders it confirmed go back to waiting. */
+export const reverseDaily = (by: string, no: string) => inTurn(async () => {
+  const { book } = await fresh();
+  const rows = (book.Dispatches ?? []).filter((d) => String(d.dispatch_id).split('/')[0] === no);
+  if (!rows.length) throw new PoolError('That daily dispatch was not found.');
+  if (rows.some((r) => String(r.reversed_at ?? ''))) throw new PoolError('That daily dispatch has already been taken back.');
+  const moves = book.Ledger.map((m) => String(m.move_id)), allocs = book.Allocations.map((m) => String(m.alloc_id)), d = today();
+  await appendRows('Ledger', rows.map((r, i): Row => ({ move_id: nextId('M', moves, i), date: d, item_code: String(r.item_code), type: 'REVERSAL', sellable: Number(r.qty), unsellable: 0, platform: String(r.platform), ref_type: 'DAILY', ref_no: no, note: `Taken back: ${no}`, by, at: stamp() })));
+  await appendRows('Allocations', rows.map((r, i): Row => ({ alloc_id: nextId('A', allocs, i), date: d, item_code: String(r.item_code), platform: String(r.platform), qty: Number(r.qty), note: `Taken back: ${no}`, by, at: stamp() })));
+  await updateRows('Dispatches', (r) => (String(r.dispatch_id).split('/')[0] === no ? { ...r, reversed_by: by, reversed_at: stamp() } : null));
+  await updateRows('Order_Drafts', (r) => (String(r.dispatch_no) === no ? { ...r, status: 'DRAFT', dispatch_no: '', by, at: stamp() } : null));
   return no;
 });

@@ -15,7 +15,7 @@ const book = (): Book => ({
   Inward_Lines: [{ inward_no: 'IN-2612-0001', item_code: 'B2', qty_invoiced: 60 }],
   Platforms: [{ platform: 'Amazon', active: 'yes' }, { platform: 'Blinkit', active: 'yes' }, { platform: 'Flipkart', active: 'yes' }, { platform: 'Old', active: 'no' }],
   Entities: [{ entity: 'Jins' }, { entity: 'Nibit' }, { entity: 'Brandex' }],
-  Dispatches: [],
+  Dispatches: [], Order_Drafts: [], Sku_Map: [],
 });
 
 describe('warehouse pool', () => {
@@ -77,7 +77,7 @@ describe('warehouse workbook file', () => {
     expect(buildPool(back.book!).items[0]).toMatchObject({ onHand: 400, allocated: 350, blocked: 120 });
     expect(back.book!.Shipments).toHaveLength(3);
     const wb = XLSX.read(file, { type: 'buffer' });
-    expect(wb.SheetNames).toEqual(['Read_me', 'Items', 'Ledger', 'Allocations', 'Shipments', 'Shipment_Lines', 'Inwards', 'Inward_Lines', 'Platforms', 'Entities', 'Dispatches', 'Stock']);
+    expect(wb.SheetNames).toEqual(['Read_me', 'Items', 'Ledger', 'Allocations', 'Shipments', 'Shipment_Lines', 'Inwards', 'Inward_Lines', 'Platforms', 'Entities', 'Dispatches', 'Order_Drafts', 'Sku_Map', 'Stock']);
     expect(wb.Sheets.Stock.D2.f).toBe('SUMIFS(Ledger!E:E,Ledger!C:C,A2)');
     expect(wb.Sheets.Stock.K2.f).toBe('SUM(H2:J2)'); // three platforms switched on
     expect(wb.Sheets.Stock.L2.f).toBe('D2-K2');
@@ -149,5 +149,20 @@ describe('a sheet made before the daily tracker existed', () => {
     const wb = XLSX.read(buildWorkbook(book()), { type: 'buffer' });
     wb.Sheets.Ledger = XLSX.utils.aoa_to_sheet([['move_id', 'date']]);
     expect(parseWorkbook(XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer).missing).toEqual(['Ledger']);
+  });
+});
+
+describe('daily dispatch taken back', () => {
+  it('a taken-back entry is left out of the tracker and the client view', () => {
+    const b = book();
+    b.Dispatches = [
+      { dispatch_id: 'DD-2612-0001/1', date: '2026-12-09', channel: 'Website', platform: 'Amazon', entity: '', item_code: 'A1', qty: 5, orders: 3, note: '', by: 'x', at: '', reversed_by: 'y', reversed_at: '2026-12-10' },
+      { dispatch_id: 'DD-2612-0002/1', date: '2026-12-09', channel: 'Website', platform: 'Amazon', entity: '', item_code: 'A1', qty: 2, orders: 1, note: '', by: 'x', at: '' },
+    ];
+    const pool = buildPool(b);
+    expect(pool.dispatches.find((d) => d.id.startsWith('DD-2612-0001'))!.reversed).toBe(true);
+    expect(dailySummary(pool.dispatches)[0].units).toBe(2);
+    expect(forPlatforms(pool, []).dispatches).toHaveLength(1);
+    expect(forPlatforms(pool, []).drafts).toEqual([]);
   });
 });

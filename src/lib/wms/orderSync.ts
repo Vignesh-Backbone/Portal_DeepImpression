@@ -1,0 +1,118 @@
+/**
+ * Orders shipped through Shiprocket (Website) and EasyEcom (CRED), pulled into the warehouse as drafts.
+ *
+ *   pull     -> one draft row per order and product (no customer name, phone or address is kept)
+ *   match    -> each marketplace SKU points to one or more warehouse item codes (a combo takes several), remembered
+ *   confirm  -> the Warehouse/Operations team confirms one day of one channel: it becomes one Daily dispatch entry,
+ *               which takes the stock off, exactly as a typed entry does
+ * An order already pulled is never pulled again, so a day is never counted twice. No network here.
+ */
+import type { Row } from '@/lib/wms/pool';
+
+export interface OrderLine { source: 'SHIPROCKET' | 'EASYECOM'; channel: string; orderId: string; orderNo: string; awb: string; statusSrc: string; shippedOn: string; sku: string; product: string; qty: number }
+export interface Draft extends OrderLine { id: string; status: 'DRAFT' | 'CONFIRMED' | 'SKIPPED'; dispatchNo: string }
+export type SkuMap = Map<string, { code: string; per: number }[]>;
+
+const s = (v: unknown) => String(v ?? '').trim();
+const n = (v: unknown) => { const x = Number(String(v ?? '').replace(/,/g, '')); return Number.isFinite(x) ? x : 0; };
+export const skuKey = (sku: string) => sku.trim().toUpperCase();
+
+/** Shiprocket statuses that mean the parcel has left the warehouse. */
+const LEFT = /PICKED ?UP|SHIPPED|IN ?TRANSIT|OUT FOR DELIVERY|DELIVERED|REACHED|RTO|UNDELIVERED|DELAYED|LOST|DAMAGED|MISROUTED|DESTROYED/i;
+const NOT_YET = /^(NEW|INVOICED|READY TO SHIP|PICKUP (SCHEDULED|QUEUED|ERROR|RESCHEDULED|EXCEPTION)|OUT FOR PICKUP|CANCEL+ED|CANCELLATION REQUESTED|PICKUP GENERATED)$/i;
+
+/** A date as yyyy-MM-dd, from "2026-12-09 14:02:11", "09 Dec 2026, 02:11 PM", an ISO time, etc. Empty if unreadable. */
+export function dayOf(v: unknown): string {
+  const t = s(v);
+  if (!t) return '';
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const d = new Date(t.replace(/,/g, ''));
+  if (Number.isNaN(d.getTime())) return '';
+  const ist = new Date(d.getTime() + 330 * 60_000);
+  return ist.toISOString().slice(0, 10);
+}
+
+/**
+ * Shiprocket's order list (GET /v1/external/orders) as order lines. Reads defensively: the list may sit at data or
+ * data.data, and product and shipment fields go by a few names. Only parcels that have left the warehouse are kept,
+ * dated by their pickup (or ship) date.
+ */
+export function parseShiprocketOrders(json: unknown): OrderLine[] {
+  const root = json as { data?: unknown };
+  const list = (Array.isArray(root?.data) ? root.data : Array.isArray((root?.data as { data?: unknown })?.data) ? (root.data as { data: unknown[] }).data : []) as Record<string, unknown>[];
+  const out: OrderLine[] = [];
+  for (const o of list) {
+    const status = s(o.status);
+    const ships = (Array.isArray(o.shipments) ? o.shipments : o.shipments ? [o.shipments] : []) as Record<string, unknown>[];
+    const sh = ships[0] ?? {};
+    const picked = dayOf(sh.pickedup_timestamp ?? sh.pickup_date ?? sh.shipped_date ?? o.pickedup_timestamp ?? o.shipped_date);
+    if (NOT_YET.test(status) || !(LEFT.test(status) || picked)) continue;
+    const day = picked || dayOf(o.updated_at) || dayOf(o.created_at);
+    if (!day) continue;
+    const products = (Array.isArray(o.products) ? o.products : []) as Record<string, unknown>[];
+    for (const p of products) {
+      const sku = s(p.channel_sku ?? p.sku ?? p.product_sku);
+      const qty = n(p.quantity ?? p.units ?? p.qty);
+      if (!sku || qty <= 0) continue;
+      out.push({ source: 'SHIPROCKET', channel: 'Website', orderId: s(o.id), orderNo: s(o.channel_order_id ?? o.order_id ?? o.id), awb: s(sh.awb ?? sh.awb_code ?? o.awb_code), statusSrc: status, shippedOn: day, sku, product: s(p.name ?? p.product_name).slice(0, 120), qty: Math.round(qty) });
+    }
+  }
+  return out;
+}
+
+const keyOf = (l: Pick<OrderLine, 'source' | 'orderId' | 'sku'>) => `${l.source}|${l.orderId}|${skuKey(l.sku)}`;
+
+/** The pulled lines not yet in the drafts (by source, order and SKU). Lines of the same order and SKU are added up. */
+export function newLines(existing: Pick<OrderLine, 'source' | 'orderId' | 'sku'>[], pulled: OrderLine[]): OrderLine[] {
+  const had = new Set(existing.map(keyOf));
+  const merged = new Map<string, OrderLine>();
+  for (const l of pulled) {
+    const k = keyOf(l);
+    if (had.has(k)) continue;
+    const m = merged.get(k);
+    if (m) m.qty += l.qty; else merged.set(k, { ...l });
+  }
+  return [...merged.values()];
+}
+
+/** The SKU list from the sheet: one row per SKU and item (a combo has several rows). */
+export function readSkuMap(rows: Row[]): SkuMap {
+  const map: SkuMap = new Map();
+  for (const r of rows) {
+    const k = skuKey(s(r.sku)), code = s(r.item_code), per = Math.max(1, Math.round(n(r.qty_per) || 1));
+    if (!k || !code) continue;
+    if (!map.has(k)) map.set(k, []);
+    map.get(k)!.push({ code, per });
+  }
+  return map;
+}
+
+/** The warehouse items a SKU takes: the remembered match, else the item whose code is the SKU itself. */
+export function itemsFor(sku: string, map: SkuMap, codes: Set<string>): { code: string; per: number }[] | null {
+  const m = map.get(skuKey(sku));
+  if (m?.length) return m;
+  const direct = [...codes].find((c) => skuKey(c) === skuKey(sku));
+  return direct ? [{ code: direct, per: 1 }] : null;
+}
+
+export interface DayPlan { date: string; channel: string; orders: number; lines: { code: string; qty: number }[]; unmatched: string[]; draftIds: string[] }
+/** One day of one channel's drafts as a Daily dispatch: units per warehouse item, orders counted once, SKUs not matched listed. */
+export function planDay(drafts: Draft[], date: string, channel: string, map: SkuMap, codes: Set<string>): DayPlan {
+  const mine = drafts.filter((d) => d.status === 'DRAFT' && d.shippedOn === date && d.channel === channel);
+  const units = new Map<string, number>(), unmatched = new Set<string>();
+  for (const d of mine) {
+    const items = itemsFor(d.sku, map, codes);
+    if (!items) { unmatched.add(d.sku); continue; }
+    for (const i of items) units.set(i.code, (units.get(i.code) ?? 0) + d.qty * i.per);
+  }
+  return { date, channel, orders: new Set(mine.map((d) => `${d.source}|${d.orderId}`)).size, lines: [...units].map(([code, qty]) => ({ code, qty })), unmatched: [...unmatched], draftIds: mine.map((d) => d.id) };
+}
+
+export function readDrafts(rows: Row[]): Draft[] {
+  return rows.filter((r) => s(r.draft_id)).map((r) => ({
+    id: s(r.draft_id), source: (s(r.source) === 'EASYECOM' ? 'EASYECOM' : 'SHIPROCKET'), channel: s(r.channel), orderId: s(r.order_id), orderNo: s(r.order_no), awb: s(r.awb),
+    statusSrc: s(r.status_src), shippedOn: s(r.shipped_on), sku: s(r.sku), product: s(r.product), qty: n(r.qty),
+    status: (s(r.status) === 'CONFIRMED' ? 'CONFIRMED' : s(r.status) === 'SKIPPED' ? 'SKIPPED' : 'DRAFT'), dispatchNo: s(r.dispatch_no),
+  }));
+}

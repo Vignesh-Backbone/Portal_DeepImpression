@@ -7,11 +7,12 @@ import { toast } from 'sonner';
 import { CHANNELS, STATUS_LABEL, type Inward, type ItemStock, type Pool, type Shipment } from '@/lib/wms/pool';
 import { SendStock } from '@/components/wms/SendStock';
 import { DailyTable } from '@/components/wms/DailyTable';
+import { PulledOrders } from '@/components/wms/PulledOrders';
 import { BookShipment, Docs, postForm } from '@/components/wms/BookShipment';
 import { cn } from '@/lib/utils';
 
 interface Poc { id: string; name: string; email: string; isActive: boolean; platforms: string[] }
-interface State { setup: boolean; admin: boolean; manage?: boolean; sheetUrl?: string | null; clientId?: string | null; pool?: Pool; pocs?: Poc[] }
+interface State { setup: boolean; admin: boolean; manage?: boolean; sheetUrl?: string | null; clientId?: string | null; pool?: Pool; pocs?: Poc[]; shiprocket?: boolean }
 
 const API = '/api/wms/pool';
 const input = 'w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-white';
@@ -173,12 +174,13 @@ export default function WarehousePoolPage() {
       {tab === 'daily' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2"><p className={cn('text-sm', muted)}>Orders sent out each day that are not shipment plans. Easy Ship comes off Amazon’s stock; Website and CRED come off D2C &amp; CRED.</p><button className={primary} onClick={() => setDialog({ kind: 'daily' })}><Plus className="h-4 w-4" />Record a dispatch</button></div>
+          <PulledOrders pool={pool!} connected={!!state.shiprocket} admin={state.admin} busy={busy} run={run} />
           <DailyTable dispatches={pool!.dispatches} />
           {pool!.dispatches.length > 0 && (
             <div className={cn(card, 'overflow-x-auto')}>
               <table className="w-full min-w-[720px]">
                 <thead><tr className="border-b border-gray-200 dark:border-violet-900/40"><th className={th}>Date</th><th className={th}>Channel</th><th className={th}>Product</th><th className={cn(th, 'text-right')}>Units</th><th className={th}>Entry</th></tr></thead>
-                <tbody>{pool!.dispatches.slice(0, 200).map((d) => <tr key={d.id} className="border-b border-gray-100 last:border-0 dark:border-violet-900/20"><td className={cn(td, 'whitespace-nowrap')}>{day(d.date)}</td><td className={td}>{d.channel}{d.entity && <span className={cn('block text-xs', muted)}>{d.entity}</span>}</td><td className={td}>{d.name || d.code} <span className={cn('text-xs', muted)}>{d.code}</span></td><td className={cn(td, 'text-right font-medium', strong)}>{n(d.qty)}</td><td className={cn(td, 'text-xs', muted)}>{d.id.split('/')[0]} · {d.by}{d.note && ` · ${d.note}`}</td></tr>)}</tbody>
+                <tbody>{pool!.dispatches.slice(0, 200).map((d) => <tr key={d.id} className="border-b border-gray-100 last:border-0 dark:border-violet-900/20"><td className={cn(td, 'whitespace-nowrap')}>{day(d.date)}</td><td className={td}>{d.channel}{d.entity && <span className={cn('block text-xs', muted)}>{d.entity}</span>}</td><td className={td}>{d.name || d.code} <span className={cn('text-xs', muted)}>{d.code}</span></td><td className={cn(td, 'text-right font-medium', strong)}>{n(d.qty)}</td><td className={cn(td, 'text-xs', muted)}>{d.reversed ? <span className="mr-1 rounded bg-gray-100 px-1.5 py-0.5 text-gray-600">Taken back</span> : null}{d.id.split('/')[0]} · {d.by}{d.note && ` · ${d.note}`}{!d.reversed && d.id.endsWith('/1') && <button className="ml-2 text-red-600 hover:underline" disabled={busy} onClick={() => { const no = d.id.split('/')[0]; if (window.confirm(`Take back ${no}? Its stock returns to the warehouse and to ${d.platform}. Pulled orders it confirmed go back to waiting.`)) run({ action: 'reverse-daily', no }, `${no} taken back.`); }}>Take back</button>}</td></tr>)}</tbody>
               </table>
             </div>
           )}

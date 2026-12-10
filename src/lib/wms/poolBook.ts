@@ -34,6 +34,8 @@ const README: [string, string][] = [
   ['Shipments / Shipment_Lines', 'A shipment plan booked for a platform. PLANNED blocks the stock. DISPATCHED takes it out of the warehouse. DELIVERED when the delivery GRN is entered.'],
   ['Inwards / Inward_Lines', 'Stock coming in: a shipment the client created to the Backbone warehouse. EXPECTED until the warehouse counts it; RECEIVED (the inward GRN) adds it to the Ledger.'],
   ['Dispatches', 'The daily dispatch tracker: Easy Ship, Website and CRED orders sent out each day, one row per product. Each row also has a Ledger row (stock out) and an Allocations row (off the platform).'],
+  ['Order_Drafts', 'Orders pulled from Shiprocket (Website) and EasyEcom (CRED), one row per order and product, with no customer details. DRAFT until the warehouse team confirms the day in the Desk; then CONFIRMED with the Daily dispatch number.'],
+  ['Sku_Map', 'Which warehouse item a Shiprocket or EasyEcom SKU is. A combo has one row per item, qty_per = units of that item in one combo. Set in the Desk when an order\'s SKU is not recognised.'],
   ['Platforms / Entities', 'The platforms stock is split by, and the billing companies. Add a row to add one.'],
   ['Stock', 'Worked out by formulas from the other tabs. Nothing to type.'],
 ];
