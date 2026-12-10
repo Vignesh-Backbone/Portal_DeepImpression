@@ -32,6 +32,10 @@
       "schedule": "30 16 * * *"
     },
     {
+      "path": "/api/cron/monthly-plan-tasks",
+      "schedule": "30 4 25 * *"
+    },
+    {
       "path": "/api/cron/case-mail",
       "schedule": "30 15 * * *"
     }
