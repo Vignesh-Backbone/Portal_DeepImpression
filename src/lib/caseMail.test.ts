@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { casesInMail, cleanBody, statusOf } from './caseMail';
+import { casesInMail, cleanBody, isPortalMail, statusOf } from './caseMail';
 
 const clients = [{ id: 'jins', name: 'Jins Group (Jins · Nibit · Brandex)' }, { id: 'nibit', name: 'Nibit' }, { id: 'boat', name: 'Boat' }, { id: 'brita', name: 'Brita' }];
 
@@ -28,7 +28,8 @@ sent to Noon team Nibit Distribution Noon
 approved , Total AED 2856.56 payment released by Q-Tech Nibit Distribution
 Amazon_Q-Tech
 Followed up on the one disputes raised against PQV IDs - DSPT20711736415
-It is underinvestigation Nibit Distribution Amazon_Q-Tech`;
+It is underinvestigation Nibit Distribution Amazon_Q-Tech
+1 Tax Invoices are not reflecting. We have raised a support ticket (Ticket ID: TKT4XGOMXP) regarding this issue Popular First Trading Noon`;
 
 describe('casesInMail', () => {
   it('reads an India work summary: IDs, brand, platform and closed tickets', () => {
@@ -36,6 +37,7 @@ describe('casesInMail', () => {
     expect(Object.keys(r).sort()).toEqual(['13348758182', '13374941752', '13550027762', '13576932962', '13576981972', 'IN26111210094644801159']);
     expect(r['13576981972']).toMatchObject({ clientId: 'jins', platform: 'Amazon India', status: 'CLOSED' });
     expect(r['13576932962'].status).toBeUndefined();
+    expect(r['13576932962'].text.startsWith('Jins')).toBe(false);
     expect(r.IN26111210094644801159).toMatchObject({ clientId: 'jins', platform: 'Flipkart' });
     expect(r['13348758182']).toMatchObject({ clientId: 'jins', platform: 'Amazon Vendor India' });
     expect(r['13550027762']).toMatchObject({ clientId: 'jins', platform: 'Amazon Vendor India' });
@@ -45,6 +47,7 @@ describe('casesInMail', () => {
     expect(r.TKT4IQBCIQ).toMatchObject({ kind: 'ticket', clientId: 'nibit', platform: 'Noon UAE' });
     expect(r.DSPT21462506079).toMatchObject({ kind: 'dispute', clientId: 'nibit', platform: 'Amazon UAE', status: 'RESOLVED' });
     expect(r.DSPT20711736415.status).toBeUndefined();
+    expect(r.TKT4XGOMXP.clientId).toBeNull();
   });
   it('reads a forwarded marketplace case mail by its subject', () => {
     const r = casesInMail({ subject: 'Fwd: [CASE 13503719192] I have not received my payment', body: 'Brita invoices are ready for payment.\nhttps://www.vendorcentral.in/gp/vendor/members/caselog/case-detail?caseId=13503719192' }, clients);
@@ -62,5 +65,7 @@ describe('helpers', () => {
     expect(statusOf('Amazon rejected ticket 1, citing "Claim Window Closed,"')).toBe('CLOSED');
     expect(statusOf('PQV Claim have been approved')).toBe('RESOLVED');
     expect(statusOf('still showing as Work in Progress')).toBeUndefined();
+    expect(isPortalMail('New case… Open in the portal You can choose which notifications come by email')).toBe(true);
+    expect(isPortalMail('Hi Waseem Bhai')).toBe(false);
   });
 });

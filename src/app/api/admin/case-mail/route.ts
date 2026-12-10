@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/requireAdmin';
 import { disconnectGmail, loadCaseMail, saveCaseMail } from '@/lib/google/gmail';
-import { scanCaseMail } from '@/lib/caseMailSync';
+import { repairCaseMail, scanCaseMail } from '@/lib/caseMailSync';
 import { CASE_MAILBOX } from '@/lib/caseMail';
 
 export const maxDuration = 60;
@@ -19,6 +19,7 @@ export async function POST(req: NextRequest) {
   const { error } = await requireAdmin();
   if (error) return error;
   const b = await req.json().catch(() => ({})) as { days?: number; pageToken?: string | null; clearUnmatched?: boolean };
+  if ((b as { repair?: boolean }).repair) return NextResponse.json({ data: await repairCaseMail() });
   if (b.clearUnmatched) { await saveCaseMail({ unmatched: [] }); return NextResponse.json({ data: { ok: true } }); }
   const days = Math.min(365, Math.max(1, Math.round(Number(b.days) || 2)));
   try { return NextResponse.json({ data: await scanCaseMail(days, b.pageToken, 45_000) }); }

@@ -21,6 +21,9 @@ export const MAIL_ALIASES: [alias: string, client: string][] = [
   ['nibitdistribution', 'nibit'], ['nibitmobile', 'nibit'],
 ];
 
+/** The portal's own notification mails (they quote case lines back) must never be read as new information. */
+export const isPortalMail = (body: string) => /You can choose which notifications come by email|Open in the portal/.test(body);
+
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 /** Plain text of a mail without quoted earlier replies, on one line. */
@@ -112,7 +115,8 @@ export function casesInMail(mail: { subject: string; body: string }, clients: Ma
     if (/^IN\d/.test(id) && !KEYWORD.test(text.slice(Math.max(0, i - 80), i)) && !/flipkart/i.test(text)) continue;
     hits.push({ id, i, end: i + id.length });
   }
-  const fallback = firstClient(subject, names)?.clientId ?? firstClient(text, names)?.clientId ?? null;
+  // A work summary covers several brands, each line closing with its own: there a line with no brand stays unmatched.
+  const fallback = /work summary/i.test(subject) ? null : firstClient(subject, names)?.clientId ?? firstClient(text, names)?.clientId ?? null;
   const byId = new Map<string, MailCase>();
   hits.forEach((h, k) => {
     const prevEnd = k > 0 ? hits[k - 1].end : 0;
@@ -123,7 +127,7 @@ export function casesInMail(mail: { subject: string; body: string }, clients: Ma
     const after = text.slice(h.end, h.end + 260), who = firstClient(after, names);
     const platWin = who ? after.slice(0, who.end + 45) : after.slice(0, 160);
     // The line this ID sits on: back to the last full stop (or the previous ID), on to the brand that closes it.
-    const back = text.slice(Math.max(prevEnd, h.i - 180), h.i), from = Math.max(back.lastIndexOf('. '), back.lastIndexOf(' \n ')) + 1;
+    const back = text.slice(Math.max(prevEnd, h.i - 180), h.i), from = Math.max(back.lastIndexOf('. ') + 1, back.lastIndexOf(' \n ') + 1, lastClientEnd(back, names) + 1, 0);
     const line = `${back.slice(from)}${h.id}${who ? after.slice(0, who.start) : after.slice(0, Math.max(0, after.search(/\.\s/)) || 160)}`.replace(/\s+/g, ' ').trim().replace(/[\s,.;:-]+$/, '');
     const cStart = Math.max(prevEnd, h.i - 120), cut = lastClientEnd(text.slice(cStart, h.i), names);
     const clause = text.slice(cut >= 0 ? cStart + cut : cStart, Math.min(nextStart, hits[last].end + 160)).split(/\bwhile\b|\bwhereas\b|;|\.\s+(?=[A-Z])/).find((s) => s.includes(hits[last].id)) ?? '';

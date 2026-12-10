@@ -4,7 +4,7 @@
  * is used once per case (its Gmail id is kept on the update), so scanning the same days again changes nothing.
  */
 import { prisma } from '@/lib/prisma';
-import { CASE_MAIL_QUERY, casesInMail, type MailCase } from '@/lib/caseMail';
+import { CASE_MAIL_QUERY, casesInMail, isPortalMail, type MailCase } from '@/lib/caseMail';
 import { getMessage, listMessages, loadCaseMail, saveCaseMail } from '@/lib/google/gmail';
 import { caseTask, noteOnTask } from '@/lib/brandCasesServer';
 import { isClosed, type CaseUpdate } from '@/lib/brandCases';
@@ -30,6 +30,7 @@ export async function scanCaseMail(days: number, pageToken?: string | null, budg
     for (const id of page.ids) {
       const mail = await getMessage(id);
       out.scanned++;
+      if (isPortalMail(mail.body)) continue;
       const who = await personFor(mail.fromEmail);
       if (!who) continue;
       for (const c of casesInMail(mail, clients)) {
@@ -67,4 +68,32 @@ async function apply(c: MailCase, mail: { id: string; at: Date; subject: string;
     await prisma.brandCase.update({ where: { id: made.id }, data: { taskId: task.id } });
   }
   return 'created';
+}
+
+/**
+ * Takes back what the portal's own notification mails added before they were skipped: their updates go, and each mail
+ * case's status, title and details are worked out again from the mails that are left.
+ */
+export async function repairCaseMail(): Promise<{ cases: number; removed: number }> {
+  const cases = await prisma.brandCase.findMany({ where: { source: 'MAIL' } });
+  const portal = new Map<string, boolean>();
+  let removed = 0;
+  for (const c of cases) {
+    const ups = (c.updates ?? []) as unknown as Update[];
+    const keep: Update[] = [];
+    for (const u of ups) {
+      if (!u.src) { keep.push(u); continue; }
+      if (!portal.has(u.src)) portal.set(u.src, isPortalMail((await getMessage(u.src).catch(() => ({ body: '' }))).body));
+      if (portal.get(u.src)) removed++; else keep.push(u);
+    }
+    if (keep.length === ups.length) continue;
+    keep.sort((a, b) => a.at.localeCompare(b.at));
+    const first = keep[0], last = [...keep].reverse().find((u) => u.status);
+    const status = last?.status ?? 'WAITING_MARKETPLACE';
+    await prisma.brandCase.update({ where: { id: c.id }, data: {
+      updates: keep as object[], status, resolvedAt: isClosed(status) ? new Date(last!.at) : null,
+      ...(first ? { subject: first.text.length > 140 ? `${first.text.slice(0, 137)}…` : first.text, details: first.text } : {}),
+    } });
+  }
+  return { cases: cases.length, removed };
 }
