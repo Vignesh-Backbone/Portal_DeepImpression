@@ -227,6 +227,12 @@ export default function ClientDetailPage(props: { params: Promise<{ clientId: st
 
       {/* Logins for this brand (everyone: names only; secrets need approval) */}
       {isAdmin && <ClientPortalUsers clientId={client.id} clientName={client.name} />}
+      {!isAdmin && canManage && (
+        <a href={`/client?as=${encodeURIComponent(client.id)}`} target="_blank" rel="noopener" className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white p-4 text-sm hover:border-brand/40 dark:border-violet-900/40 dark:bg-surface-dark-3">
+          <span><span className="font-medium text-gray-900 dark:text-white">See what {client.name} sees</span><span className="block text-xs text-gray-500 dark:text-violet-300/55">Their client page and dashboards, read-only. Only you as their account lead and admins can open this.</span></span>
+          <span className="text-brand">Open ↗</span>
+        </a>
+      )}
 
       <ClientLogins clientId={client.id} clientName={client.name} />
 

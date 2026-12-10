@@ -20,7 +20,7 @@ export default async function ClientDataPage(props: { searchParams: Promise<{ as
   const { as } = await props.searchParams;
   const { viewer, error } = await clientViewer(as);
   if (error === 'signed-out') redirect('/login');
-  if (error === 'forbidden') return <Message title="This page is for clients" text="Staff use the main portal. An admin can preview a client's page from that client's profile." />;
+  if (error === 'forbidden') return <Message title="This page is for clients" text="Staff use the main portal. A client's account lead or an admin can preview it from that client's profile." />;
   if (!viewer) return <Message title="Nothing to show yet" text="This login is not linked to an active client. Please contact your Backbone account manager." />;
 
   const { client } = viewer, q = viewer.preview ? `?as=${encodeURIComponent(client.id)}` : '';

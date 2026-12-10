@@ -3,6 +3,8 @@
  *
  *   A client login: sees its own client, nothing else. It is not a staff account (see ClientUser in the schema).
  *   An admin: may open any client's page with ?as=<client id>, to check what that client sees before inviting them.
+ *   A KAM: may do the same for the clients they are the account lead of (asked for by Vineeth, 10 Dec 2026).
+ *   A preview is read-only: the routes that change anything refuse it.
  *
  * Everyone else is refused.
  */
@@ -10,6 +12,9 @@ import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
 import { clientNames } from '@/lib/commandCentreScope';
+import { mayPreview } from '@/lib/clientPortal/preview';
+
+export { mayPreview };
 
 export interface ClientViewer {
   /** The person: a client login, or the admin previewing. */
@@ -32,9 +37,13 @@ export async function clientViewer(asClientId?: string | null): Promise<ClientVi
   } else {
     const a = await requireAuth();
     if (a.error) return { viewer: null, error: 'signed-out' };
-    if (a.user.role !== 'ADMIN' || a.user.viewingAs) return { viewer: null, error: 'forbidden' };
-    if (!asClientId) return { viewer: null, error: 'no-client' };
+    if (a.user.viewingAs) return { viewer: null, error: 'forbidden' };
+    if (!asClientId) return { viewer: null, error: a.user.role === 'ADMIN' ? 'no-client' : 'forbidden' };
     clientId = asClientId; name = a.user.name; preview = true;
+    if (a.user.role !== 'ADMIN') {
+      const lead = await prisma.client.findUnique({ where: { id: clientId }, select: { accountLeadId: true } });
+      if (!mayPreview(a.user, lead)) return { viewer: null, error: 'forbidden' };
+    }
   }
   const [client, settings] = await Promise.all([
     prisma.client.findUnique({ where: { id: clientId }, select: { id: true, name: true, logoUrl: true, brands: true, status: true } }),
