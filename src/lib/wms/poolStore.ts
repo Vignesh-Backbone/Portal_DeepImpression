@@ -2,7 +2,7 @@
 import { CHANNELS, allocationProblem, bookingLines, bookingProblem, buildPool, dailyProblem, fileRef, inwardProblem, nextId, nextNo, type Book, type LineIn, type Pool, type Row } from '@/lib/wms/pool';
 import { PoolError, appendRows, commit, discard, readBook, saveDocument, updateRows } from '@/lib/wms/poolSheet';
 import { istDayKey } from '@/lib/recurringSchedule';
-import { newLines, planDay, readDrafts, readSkuMap, skuKey, type OrderLine } from '@/lib/wms/orderSync';
+import { newLines, planDay, readDrafts, readSkuMap, skuKey, statusChanges, type OrderLine, type OrderState } from '@/lib/wms/orderSync';
 
 let queue: Promise<unknown> = Promise.resolve();
 /** Two saves at the same moment would both see the same free stock, so they take turns (within one server); each ends with one upload of the sheet. */
@@ -179,14 +179,17 @@ const draftNo = (book: Book) => {
   return () => `OD${String(++n).padStart(6, '0')}`;
 };
 
-/** Orders pulled from Shiprocket or EasyEcom: the ones not seen before become drafts. Takes no stock. */
-export const addOrderDrafts = (by: string, pulled: OrderLine[]) => inTurn(async () => {
+/** Orders pulled from Shiprocket or EasyEcom: the ones not seen before become drafts (takes no stock); the ones seen before get their courier status refreshed. */
+export const addOrderDrafts = (by: string, pulled: OrderLine[], states: OrderState[] = []) => inTurn(async () => {
   const { book } = await fresh();
   book.Order_Drafts ??= [];
-  const add = newLines(readDrafts(book.Order_Drafts), pulled);
+  const had = readDrafts(book.Order_Drafts);
+  const changes = statusChanges(had, states);
+  const updated = changes.size ? await updateRows('Order_Drafts', (r) => { const c = changes.get(String(r.draft_id)); return c ? { ...r, status_src: c.statusSrc, awb: c.awb } : null; }) : 0;
+  const add = newLines(had, pulled);
   const next = draftNo(book), at = stamp();
   await appendRows('Order_Drafts', add.map((l): Row => ({ draft_id: next(), source: l.source, channel: l.channel, order_id: l.orderId, order_no: l.orderNo, awb: l.awb, status_src: l.statusSrc, shipped_on: l.shippedOn, sku: l.sku, product: l.product, qty: l.qty, status: 'DRAFT', dispatch_no: '', pulled_at: at, by, at })));
-  return { added: add.length, orders: new Set(add.map((l) => `${l.source}|${l.orderId}`)).size };
+  return { added: add.length, orders: new Set(add.map((l) => `${l.source}|${l.orderId}`)).size, updated };
 });
 
 /** Remembers which warehouse item(s) a marketplace SKU is. A combo lists several items with their units per combo. */

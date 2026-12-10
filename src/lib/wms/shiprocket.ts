@@ -4,7 +4,7 @@
  * The token lasts 10 days; it is kept for a day here and fetched again after.
  */
 import { PoolError } from '@/lib/wms/poolSheet';
-import { parseShiprocketOrders, type OrderLine } from '@/lib/wms/orderSync';
+import { parseShiprocketOrders, parseShiprocketStatuses, type OrderLine, type OrderState } from '@/lib/wms/orderSync';
 
 const API = 'https://apiv2.shiprocket.in/v1/external';
 let token: { value: string; at: number } | null = null;
@@ -33,17 +33,18 @@ async function page(from: string, to: string, n: number): Promise<{ json: unknow
   return { json, count };
 }
 
-/** Every order created between the two dates (yyyy-MM-dd), as lines of parcels that left. Up to 3,000 orders. */
-export async function shiprocketShipped(from: string, to: string): Promise<{ lines: OrderLine[]; orders: number }> {
-  const lines: OrderLine[] = [];
+/** Every order created between the two dates (yyyy-MM-dd), as lines of parcels that left, and every order's current status. Up to 3,000 orders. */
+export async function shiprocketShipped(from: string, to: string): Promise<{ lines: OrderLine[]; states: OrderState[]; orders: number }> {
+  const lines: OrderLine[] = [], states: OrderState[] = [];
   let orders = 0;
   for (let n = 1; n <= 30; n++) {
     const { json, count } = await page(from, to, n);
     orders += count;
     lines.push(...parseShiprocketOrders(json));
+    states.push(...parseShiprocketStatuses(json));
     if (count < 100) break;
   }
-  return { lines, orders };
+  return { lines, states, orders };
 }
 
 /**

@@ -8,6 +8,7 @@ import { CHANNELS, STATUS_LABEL, type Inward, type ItemStock, type Pool, type Sh
 import { SendStock } from '@/components/wms/SendStock';
 import { DailyTable } from '@/components/wms/DailyTable';
 import { PulledOrders } from '@/components/wms/PulledOrders';
+import { DispatchDashboard, Section } from '@/components/wms/DispatchDashboard';
 import { BookShipment, Docs, postForm } from '@/components/wms/BookShipment';
 import { cn } from '@/lib/utils';
 
@@ -18,10 +19,10 @@ const API = '/api/wms/pool';
 const input = 'w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-white';
 const label = 'mb-1 block text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-violet-300/55';
 const card = 'rounded-xl border border-gray-200 bg-white dark:border-violet-900/40 dark:bg-surface-dark-3';
-const ghost = 'inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-white/10 dark:text-violet-100 dark:hover:bg-white/5';
+const ghost = 'inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-white/10 dark:text-violet-200 dark:hover:bg-white/5';
 const primary = 'inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-50';
 const th = 'px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-violet-300/55';
-const td = 'px-3 py-2.5 text-sm text-gray-700 dark:text-violet-100';
+const td = 'px-3 py-2.5 text-sm text-gray-700 dark:text-violet-200';
 const strong = 'text-gray-900 dark:text-white';
 const muted = 'text-gray-500 dark:text-violet-300/55';
 const n = (v: number) => v.toLocaleString('en-IN');
@@ -165,25 +166,33 @@ export default function WarehousePoolPage() {
                   {w.file && <a href={`${API}/file?no=${encodeURIComponent(w.no)}&kind=inward-invoice`} target="_blank" rel="noopener" className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline dark:text-violet-200"><FileText className="h-3.5 w-3.5" />Invoice copy</a>}</div>
                 {w.status === 'EXPECTED' && <div className="flex flex-wrap gap-2"><button className={ghost} disabled={busy} onClick={() => { if (window.confirm(`Cancel ${w.no}? It will no longer show as on the way.`)) run({ action: 'inward-cancel', no: w.no }, 'Shipment to the warehouse cancelled.'); }}>Cancel</button><button className={primary} onClick={() => setDialog({ kind: 'receive', inward: w })}><PackageCheck className="h-4 w-4" />Receive (enter GRN)</button></div>}
               </div>
-              <ul className="mt-3 divide-y divide-gray-100 text-sm dark:divide-violet-900/20">{w.lines.map((l) => <li key={l.code} className="flex justify-between gap-2 py-1.5"><span className="text-gray-700 dark:text-violet-100">{l.name || l.code} <span className={cn('text-xs', muted)}>{l.code}</span></span><span className={cn('font-medium', strong)}>{n(l.invoiced)} invoiced{w.status === 'RECEIVED' && ` · ${n(l.received)} received${l.unsellable ? ` (${n(l.unsellable)} unsellable)` : ''}`}</span></li>)}</ul>
+              <ul className="mt-3 divide-y divide-gray-100 text-sm dark:divide-violet-900/20">{w.lines.map((l) => <li key={l.code} className="flex justify-between gap-2 py-1.5"><span className="text-gray-700 dark:text-violet-200">{l.name || l.code} <span className={cn('text-xs', muted)}>{l.code}</span></span><span className={cn('font-medium', strong)}>{n(l.invoiced)} invoiced{w.status === 'RECEIVED' && ` · ${n(l.received)} received${l.unsellable ? ` (${n(l.unsellable)} unsellable)` : ''}`}</span></li>)}</ul>
             </div>
           ))}
         </div>
       )}
 
       {tab === 'daily' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2"><p className={cn('text-sm', muted)}>Orders sent out each day that are not shipment plans. Easy Ship comes off Amazon’s stock; Website and CRED come off D2C &amp; CRED.</p><button className={primary} onClick={() => setDialog({ kind: 'daily' })}><Plus className="h-4 w-4" />Record a dispatch</button></div>
-          <PulledOrders pool={pool!} connected={!!state.shiprocket} admin={state.admin} busy={busy} run={run} />
-          <DailyTable dispatches={pool!.dispatches} />
-          {pool!.dispatches.length > 0 && (
-            <div className={cn(card, 'overflow-x-auto')}>
-              <table className="w-full min-w-[720px]">
+        <div className="space-y-8">
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className={cn('max-w-3xl text-sm', muted)}>Orders sent out each day that are not shipment plans. Easy Ship comes off Amazon’s stock; Website and CRED come off D2C &amp; CRED. Website orders arrive from Shiprocket and are confirmed a day at a time below.</p><button className={primary} onClick={() => setDialog({ kind: 'daily' })}><Plus className="h-4 w-4" />Record a dispatch</button></div>
+          <DispatchDashboard pool={pool!} today={today()} connected={!!state.shiprocket} />
+          <Section title="Waiting to confirm" hint="Pulled orders take no stock until their day is confirmed here.">
+            <PulledOrders pool={pool!} connected={!!state.shiprocket} admin={state.admin} busy={busy} run={run} />
+          </Section>
+          <Section title="Day by day" hint="Units and orders per channel for each day with a dispatch (last 31 such days).">
+            <DailyTable dispatches={pool!.dispatches} />
+          </Section>
+          <Section title="Every entry" hint="Each recorded or confirmed dispatch, one line per product, newest first. “Take back” undoes an entry made by mistake: the stock returns.">
+            {pool!.dispatches.length === 0 ? <p className={cn(card, 'p-6 text-center text-sm', muted)}>No entries yet. Use “Record a dispatch”, or confirm a day of pulled orders above.</p> : (
+              <div className={cn(card, 'overflow-x-auto')}>
+                <table className="w-full min-w-[720px]">
                 <thead><tr className="border-b border-gray-200 dark:border-violet-900/40"><th className={th}>Date</th><th className={th}>Channel</th><th className={th}>Product</th><th className={cn(th, 'text-right')}>Units</th><th className={th}>Entry</th></tr></thead>
                 <tbody>{pool!.dispatches.slice(0, 200).map((d) => <tr key={d.id} className="border-b border-gray-100 last:border-0 dark:border-violet-900/20"><td className={cn(td, 'whitespace-nowrap')}>{day(d.date)}</td><td className={td}>{d.channel}{d.entity && <span className={cn('block text-xs', muted)}>{d.entity}</span>}</td><td className={td}>{d.name || d.code} <span className={cn('text-xs', muted)}>{d.code}</span></td><td className={cn(td, 'text-right font-medium', strong)}>{n(d.qty)}</td><td className={cn(td, 'text-xs', muted)}>{d.reversed ? <span className="mr-1 rounded bg-gray-100 px-1.5 py-0.5 text-gray-600">Taken back</span> : null}{d.id.split('/')[0]} · {d.by}{d.note && ` · ${d.note}`}{!d.reversed && d.id.endsWith('/1') && <button className="ml-2 text-red-600 hover:underline" disabled={busy} onClick={() => { const no = d.id.split('/')[0]; if (window.confirm(`Take back ${no}? Its stock returns to the warehouse and to ${d.platform}. Pulled orders it confirmed go back to waiting.`)) run({ action: 'reverse-daily', no }, `${no} taken back.`); }}>Take back</button>}</td></tr>)}</tbody>
               </table>
-            </div>
-          )}
+                {pool!.dispatches.length > 200 && <p className={cn('px-3 py-2 text-xs', muted)}>Showing the newest 200 of {n(pool!.dispatches.length)} lines.</p>}
+              </div>
+            )}
+          </Section>
         </div>
       )}
 
@@ -196,7 +205,7 @@ export default function WarehousePoolPage() {
               {state.pocs!.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div><p className={cn('text-sm font-medium', strong)}>{p.name}{!p.isActive && <span className={cn('ml-2 text-xs font-normal', muted)}>switched off</span>}</p><p className={cn('text-xs', muted)}>{p.email}</p></div>
-                  <div className="flex flex-wrap items-center gap-3">{pool!.platforms.map((pl) => <label key={pl} className="inline-flex items-center gap-1.5 text-sm text-gray-700 dark:text-violet-100"><input type="checkbox" disabled={busy} checked={p.platforms.includes(pl)} onChange={(e) => run({ action: 'poc', id: p.id, platforms: e.target.checked ? [...p.platforms, pl] : p.platforms.filter((x) => x !== pl) }, 'Saved.')} />{pl}</label>)}<button className={ghost} disabled={busy || !p.isActive} onClick={() => run({ action: 'login-invite', id: p.id }, `Invite sent to ${p.email}.`)}>Send invite</button><button className={ghost} disabled={busy} onClick={() => run({ action: 'login-switch', id: p.id, on: !p.isActive }, p.isActive ? 'Login switched off.' : 'Login switched on.')}>{p.isActive ? 'Switch off' : 'Switch on'}</button></div>
+                  <div className="flex flex-wrap items-center gap-3">{pool!.platforms.map((pl) => <label key={pl} className="inline-flex items-center gap-1.5 text-sm text-gray-700 dark:text-violet-200"><input type="checkbox" disabled={busy} checked={p.platforms.includes(pl)} onChange={(e) => run({ action: 'poc', id: p.id, platforms: e.target.checked ? [...p.platforms, pl] : p.platforms.filter((x) => x !== pl) }, 'Saved.')} />{pl}</label>)}<button className={ghost} disabled={busy || !p.isActive} onClick={() => run({ action: 'login-invite', id: p.id }, `Invite sent to ${p.email}.`)}>Send invite</button><button className={ghost} disabled={busy} onClick={() => run({ action: 'login-switch', id: p.id, on: !p.isActive }, p.isActive ? 'Login switched off.' : 'Login switched on.')}>{p.isActive ? 'Switch off' : 'Switch on'}</button></div>
                 </li>
               ))}
             </ul>
@@ -219,7 +228,7 @@ export default function WarehousePoolPage() {
 function Setup({ busy, onGo }: { busy: boolean; onGo: (f: File) => void }) {
   const [file, setFile] = useState<File | null>(null);
   return (
-    <div className="mt-2 space-y-4 text-sm text-gray-700 dark:text-violet-100">
+    <div className="mt-2 space-y-4 text-sm text-gray-700 dark:text-violet-200">
       <p>Upload the starting workbook (<b>Backbone_WMS_Database_Jins_Nibit_Brandex.xlsx</b>). The Desk turns it into a Google Sheet in the connected Google Drive, in the folder “Backbone Desk – Warehouse”, and keeps every movement there from then on.</p>
       <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full text-sm file:mr-2 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-1.5" />
       <button className={primary} disabled={!file || busy} onClick={() => file && onGo(file)}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}Create the database</button>

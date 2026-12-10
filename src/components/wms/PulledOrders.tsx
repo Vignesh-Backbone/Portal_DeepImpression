@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import { postForm } from '@/components/wms/BookShipment';
 
 const card = 'rounded-xl border border-gray-200 bg-white dark:border-violet-900/40 dark:bg-surface-dark-3';
-const ghost = 'inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-white/10 dark:text-violet-100 dark:hover:bg-white/5';
+const ghost = 'inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-white/10 dark:text-violet-200 dark:hover:bg-white/5';
 const primary = 'inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-50';
 const input = 'rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-sm text-gray-900 dark:border-violet-900/40 dark:bg-surface-dark-2 dark:text-white';
 const muted = 'text-gray-500 dark:text-violet-300/55';
@@ -57,7 +57,7 @@ export function PulledOrders({ pool, connected, admin, busy, run }: { pool: Pool
           {connected && <button className={ghost} disabled={busy} onClick={() => run({ action: 'orders-pull' }, 'Orders pulled.')}><Download className="h-4 w-4" />Pull now</button>}
         </div>
       </div>
-      {check && <p className="mt-2 rounded-lg bg-gray-50 p-2 text-xs text-gray-700 dark:bg-white/5 dark:text-violet-100">{check}</p>}
+      {check && <p className="mt-2 rounded-lg bg-gray-50 p-2 text-xs text-gray-700 dark:bg-white/5 dark:text-violet-200">{check}</p>}
 
       {unmatched.length > 0 && (
         <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">

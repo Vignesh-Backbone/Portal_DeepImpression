@@ -18,7 +18,7 @@ export function DailyTable({ dispatches, days = 31, channels = Object.keys(CHANN
           {rows.map((r) => (
             <tr key={r.date} className="border-b border-gray-100 last:border-0 dark:border-violet-900/20">
               <td className="whitespace-nowrap px-4 py-2.5 text-gray-900 dark:text-white">{day(r.date)}</td>
-              {channels.map((c) => { const x = r.channels[c]; return <td key={c} className="px-4 py-2.5 text-right text-gray-700 dark:text-violet-100">{x ? <><span className="font-medium text-gray-900 dark:text-white">{n(x.units)}</span>{x.orders > 0 && <span className="block text-xs text-gray-500 dark:text-violet-300/55">{n(x.orders)} order{x.orders > 1 ? 's' : ''}</span>}</> : '–'}</td>; })}
+              {channels.map((c) => { const x = r.channels[c]; return <td key={c} className="px-4 py-2.5 text-right text-gray-700 dark:text-violet-200">{x ? <><span className="font-medium text-gray-900 dark:text-white">{n(x.units)}</span>{x.orders > 0 && <span className="block text-xs text-gray-500 dark:text-violet-300/55">{n(x.orders)} order{x.orders > 1 ? 's' : ''}</span>}</> : '–'}</td>; })}
               <td className="px-4 py-2.5 text-right font-semibold text-gray-900 dark:text-white">{n(r.units)}</td>
             </tr>
           ))}
