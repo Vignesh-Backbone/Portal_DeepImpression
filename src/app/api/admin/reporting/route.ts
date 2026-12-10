@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
   let tasks: { id: string; assigneeId: string | null }[] = [];
   const moves = new Map<string, number>();
   if (repointFrom) {
-    tasks = await prisma.task.findMany({ where: { reporterId: repointFrom, deletedAt: null, assigneeId: { not: null } }, select: { id: true, assigneeId: true } });
+    tasks = await prisma.task.findMany({ where: { reporterId: repointFrom, deletedAt: { isSet: false }, assigneeId: { not: null } }, select: { id: true, assigneeId: true } });
     tasks = tasks.filter((t) => { const m = managerAfter.get(t.assigneeId!); return !!m && m !== repointFrom && m !== t.assigneeId; });
     for (const t of tasks) { const m = managerAfter.get(t.assigneeId!)!; moves.set(m, (moves.get(m) ?? 0) + 1); }
   }
