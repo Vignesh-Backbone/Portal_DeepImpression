@@ -21,6 +21,8 @@ export interface ClientViewer {
   name: string;
   email: string;
   preview: boolean;
+  /** Countries this login is limited to ("UAE"); empty = every country of the client. A preview sees everything. */
+  regions: string[];
   client: { id: string; name: string; logoUrl: string | null; names: string[]; /** Its logins see the shared warehouse pool. */ warehouse: boolean };
 }
 
@@ -30,10 +32,11 @@ export async function clientViewer(asClientId?: string | null): Promise<ClientVi
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const session = (await auth()) as any;
   const c = session?.client as { id?: string; clientId?: string; name?: string; email?: string } | undefined;
-  let clientId: string | null = null, name = '', email = '', preview = false;
+  let clientId: string | null = null, name = '', email = '', preview = false, regions: string[] = [];
   if (c?.id && c.clientId) {
     // the session callback has already checked the login is still active
     clientId = c.clientId; name = c.name ?? ''; email = c.email ?? '';
+    regions = (await prisma.clientUser.findUnique({ where: { id: c.id }, select: { regions: true } }))?.regions ?? [];
   } else {
     const a = await requireAuth();
     if (a.error) return { viewer: null, error: 'signed-out' };
@@ -50,7 +53,7 @@ export async function clientViewer(asClientId?: string | null): Promise<ClientVi
     prisma.companySettings.findUnique({ where: { id: 'singleton' }, select: { wmsPoolClientId: true, wmsPoolSheetId: true } }),
   ]);
   if (!client || (!preview && client.status !== 'ACTIVE')) return { viewer: null, error: 'no-client' };
-  return { viewer: { name, email, preview, client: { id: client.id, name: client.name, logoUrl: client.logoUrl, names: clientNames(client), warehouse: !!settings?.wmsPoolSheetId && settings.wmsPoolClientId === client.id } }, error: null };
+  return { viewer: { name, email, preview, regions, client: { id: client.id, name: client.name, logoUrl: client.logoUrl, names: clientNames(client), warehouse: !!settings?.wmsPoolSheetId && settings.wmsPoolClientId === client.id } }, error: null };
 }
 
 export { dashboardsFor } from '@/lib/clientPortal/dashboards';

@@ -6,7 +6,7 @@ import { ExternalLink, Loader2, Plus, Send, UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { FIELD } from '@/components/clients/ClientTimeline';
 
-interface Row { id: string; name: string; email: string; isActive: boolean; invitedAt: string | null; lastLoginAt: string | null; hasPassword: boolean }
+interface Row { id: string; name: string; email: string; isActive: boolean; invitedAt: string | null; lastLoginAt: string | null; hasPassword: boolean; regions: string[] }
 
 async function call<T>(url: string, method = 'GET', body?: unknown): Promise<T> {
   const res = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
@@ -26,22 +26,30 @@ export function ClientPortalUsers({ clientId, clientName }: { clientId: string; 
   const qc = useQueryClient();
   const key = ['clients', clientId, 'portal-users'];
   const base = `/api/clients/${clientId}/portal-users`;
-  const { data, isLoading } = useQuery({ queryKey: key, queryFn: () => call<Row[]>(base) });
+  const { data: got, isLoading } = useQuery({
+    queryKey: key,
+    queryFn: async () => {
+      const res = await fetch(base); const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? 'Something went wrong.');
+      return json as { data: Row[]; countries: string[] };
+    },
+  });
+  const data = got?.data, countries = got?.countries ?? [];
   const done = () => qc.invalidateQueries({ queryKey: key });
   const [adding, setAdding] = useState(false);
-  const [f, setF] = useState({ name: '', email: '', sendInvite: false });
+  const [f, setF] = useState<{ name: string; email: string; sendInvite: boolean; regions: string[] }>({ name: '', email: '', sendInvite: false, regions: [] });
 
   const add = useMutation({
     mutationFn: () => call<{ invited: boolean; inviteError: string | null }>(base, 'POST', f),
     onSuccess: (r) => {
-      done(); setAdding(false); setF({ name: '', email: '', sendInvite: false });
+      done(); setAdding(false); setF({ name: '', email: '', sendInvite: false, regions: [] });
       if (r.inviteError) toast.error(r.inviteError); else toast.success(r.invited ? 'Login added and invite sent.' : 'Login added. Send the invite when you are ready.');
     },
     onError: (e: Error) => toast.error(e.message),
   });
   const patch = useMutation({
-    mutationFn: (v: { id: string; body: { isActive?: boolean; sendInvite?: true } }) => call<unknown>(`${base}/${v.id}`, 'PATCH', v.body),
-    onSuccess: (_d, v) => { done(); toast.success(v.body.sendInvite ? 'Invite sent.' : 'Saved.'); },
+    mutationFn: (v: { id: string; body: { isActive?: boolean; sendInvite?: true; regions?: string[] } }) => call<unknown>(`${base}/${v.id}`, 'PATCH', v.body),
+    onSuccess: (_d, v) => { done(); toast.success(v.body.sendInvite ? 'Invite sent.' : v.body.regions ? 'Countries saved.' : 'Saved.'); },
     onError: (e: Error) => toast.error(e.message),
   });
 
@@ -67,6 +75,22 @@ export function ClientPortalUsers({ clientId, clientName }: { clientId: string; 
         <form onSubmit={(e) => { e.preventDefault(); if (f.name.trim() && f.email.trim()) add.mutate(); }} className="rounded-xl border border-brand/30 bg-brand/5 p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
           <div><label className={LABEL}>Name</label><input autoFocus value={f.name} onChange={(e) => setF((p) => ({ ...p, name: e.target.value }))} maxLength={120} className={FIELD} /></div>
           <div><label className={LABEL}>Email</label><input type="email" value={f.email} onChange={(e) => setF((p) => ({ ...p, email: e.target.value }))} maxLength={200} className={FIELD} /></div>
+          {countries.length > 1 && (
+            <div className="sm:col-span-2">
+              <span className={LABEL}>Dashboards this person sees</span>
+              <div className="flex flex-wrap gap-4 text-sm text-gray-700 dark:text-violet-200/80">
+                {countries.map((c) => (
+                  <label key={c} className="flex items-center gap-2">
+                    <input type="checkbox" checked={!f.regions.length || f.regions.includes(c)} onChange={(e) => setF((p) => {
+                      const now = p.regions.length ? p.regions : countries;
+                      const next = e.target.checked ? [...now, c] : now.filter((x) => x !== c);
+                      return { ...p, regions: next.length === countries.length ? [] : next };
+                    })} /> {c}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
           <label className="sm:col-span-2 flex items-center gap-2 text-sm text-gray-600 dark:text-violet-200/70">
             <input type="checkbox" checked={f.sendInvite} onChange={(e) => setF((p) => ({ ...p, sendInvite: e.target.checked }))} />
             Email the invite now (a link to choose a password, good for 72 hours)
@@ -87,7 +111,9 @@ export function ClientPortalUsers({ clientId, clientName }: { clientId: string; 
           {data.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div className="min-w-0">
-                <p className="text-sm font-medium text-gray-900 dark:text-white">{r.name} <span className="font-normal text-gray-500">· {r.email}</span></p>
+                <p className="text-sm font-medium text-gray-900 dark:text-white">{r.name} <span className="font-normal text-gray-500">· {r.email}</span>
+                  {countries.length > 1 && <span className="ml-2 rounded bg-brand/10 px-1.5 py-0.5 text-[11px] font-normal text-brand">{r.regions.length ? `${r.regions.join(' · ')} only` : countries.join(' + ')}</span>}
+                </p>
                 <p className="text-xs text-gray-500 dark:text-violet-200/50">
                   {!r.isActive ? 'Switched off' : r.lastLoginAt ? `Last signed in ${day(r.lastLoginAt)}` : r.hasPassword ? 'Password set, not signed in yet' : r.invitedAt ? `Invited ${day(r.invitedAt)}, password not set yet` : 'Not invited yet'}
                 </p>
@@ -97,6 +123,14 @@ export function ClientPortalUsers({ clientId, clientName }: { clientId: string; 
                   <button onClick={() => { if (window.confirm(`Email ${r.email} a link to choose a password?`)) patch.mutate({ id: r.id, body: { sendInvite: true } }); }} disabled={patch.isPending} className="flex items-center gap-1 text-sm text-brand hover:underline disabled:opacity-50">
                     <Send className="w-3.5 h-3.5" /> {r.invitedAt ? 'Send invite again' : 'Send invite'}
                   </button>
+                )}
+                {countries.length > 1 && (
+                  <select aria-label={`Dashboards ${r.name} sees`} value={r.regions.length === 1 ? r.regions[0] : ''} disabled={patch.isPending}
+                    onChange={(e) => patch.mutate({ id: r.id, body: { regions: e.target.value ? [e.target.value] : countries } })}
+                    className="rounded-md border border-gray-200 bg-white px-2 py-1 text-xs text-gray-700 dark:border-violet-900/40 dark:bg-surface-dark-2 dark:text-violet-200">
+                    <option value="">{countries.join(' + ')}</option>
+                    {countries.map((c) => <option key={c} value={c}>{c} only</option>)}
+                  </select>
                 )}
                 <button onClick={() => patch.mutate({ id: r.id, body: { isActive: !r.isActive } })} disabled={patch.isPending} className="text-sm text-gray-500 hover:text-gray-800 dark:hover:text-white disabled:opacity-50">
                   {r.isActive ? 'Switch off' : 'Switch on'}

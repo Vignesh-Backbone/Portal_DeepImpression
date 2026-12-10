@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { clientViewer, dashboardsFor } from '@/lib/clientPortal/access';
+import { inRegions, regionOfCurrency } from '@/lib/clientPortal/dashboards';
 import { loadKamHome } from '@/lib/kamHomeData';
 import { money } from '@/lib/clientWork';
 import { Frame, Message } from '../Frame';
@@ -24,9 +25,9 @@ export default async function ClientDataPage(props: { searchParams: Promise<{ as
   if (!viewer) return <Message title="Nothing to show yet" text="This login is not linked to an active client. Please contact your Backbone account manager." />;
 
   const { client } = viewer, q = viewer.preview ? `?as=${encodeURIComponent(client.id)}` : '';
-  const reports = dashboardsFor(client.names);
+  const reports = inRegions(dashboardsFor(client.names), viewer.regions);
   const home = client.names.length ? await loadKamHome({ all: false, names: client.names }).catch(() => null) : null;
-  const brands = home?.brands ?? [];
+  const brands = inRegions((home?.brands ?? []).map((b) => ({ ...b, region: regionOfCurrency(b.currency) })), viewer.regions);
   return (
     <Frame viewer={viewer} at="data">
       <h1 className="text-2xl font-semibold text-[#2B246D]">Sales and ads</h1>

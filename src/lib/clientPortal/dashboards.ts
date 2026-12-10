@@ -18,3 +18,21 @@ export function dashboardsFor(names: string[]): { key: string; label: string; ab
     ...Object.entries(DASHBOARDS).filter(([, d]) => slugMatches(d.brand, names)).map(([key, d]) => ({ key, label: d.clientLabel ?? d.label, about: d.about, region: d.region })),
   ];
 }
+
+/** The country a brand's daily figures are for, from their currency. */
+const CURRENCY_REGION: Record<string, string> = { INR: 'India', AED: 'UAE', SAR: 'KSA' };
+export const regionOfCurrency = (currency?: string | null) => (currency ? CURRENCY_REGION[currency.toUpperCase()] ?? null : null);
+
+/**
+ * What a login limited to some countries may see. No limit (empty list): everything. With a limit: only the pages and
+ * figures of those countries; anything whose country is not known is left out, so a limit never shows too much.
+ */
+export function inRegions<T extends { region?: string | null }>(list: T[], regions: string[]): T[] {
+  if (!regions.length) return list;
+  return list.filter((d) => !!d.region && regions.includes(d.region));
+}
+
+/** The countries a client's dashboards cover ("India", "UAE"): the choices for limiting one of its logins. */
+export function regionsOf(names: string[]): string[] {
+  return [...new Set(dashboardsFor(names).map((d) => d.region).filter((r): r is string => !!r))];
+}

@@ -334,6 +334,7 @@ model ClientUser {
   clientId     String
   isActive     Boolean   @default(true)
   platforms    String[]  @default([]) // warehouse pool: the platforms this person may see and book for; empty = all
+  regions      String[]  @default([]) // countries whose dashboards this person sees ("India", "UAE"); empty = all
   invitedAt    DateTime?
   lastLoginAt  DateTime?
   createdById  String?

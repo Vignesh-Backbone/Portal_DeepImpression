@@ -4,8 +4,10 @@ import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
 import { createAuditLog } from '@/lib/audit';
 import { sendClientInvite } from '@/lib/clientPortal/invite';
+import { clientNames } from '@/lib/commandCentreScope';
+import { regionsOf } from '@/lib/clientPortal/dashboards';
 
-const body = z.object({ isActive: z.boolean().optional(), sendInvite: z.literal(true).optional() });
+const body = z.object({ isActive: z.boolean().optional(), sendInvite: z.literal(true).optional(), regions: z.array(z.string().trim().min(1).max(40)).max(10).optional() });
 
 /** Switch a client login off or on, or email its "choose your password" link again. Admins only. */
 export async function PATCH(req: NextRequest, props: { params: Promise<{ id: string; userId: string }> }) {
@@ -15,9 +17,18 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
   if (user.role !== 'ADMIN') return NextResponse.json({ error: 'Only an admin can manage client logins.' }, { status: 403 });
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Nothing to change.' }, { status: 400 });
-  const row = await prisma.clientUser.findFirst({ where: { id: userId, clientId: id }, select: { id: true, email: true, isActive: true } });
+  const row = await prisma.clientUser.findFirst({ where: { id: userId, clientId: id }, select: { id: true, email: true, isActive: true, regions: true } });
   if (!row) return NextResponse.json({ error: 'Client login not found' }, { status: 404 });
 
+  if (parsed.data.regions) {
+    const c = await prisma.client.findUnique({ where: { id }, select: { name: true, brands: true } });
+    const countries = c ? regionsOf(clientNames(c)) : [];
+    const regions = [...new Set(parsed.data.regions)];
+    if (!regions.length || regions.some((r) => !countries.includes(r))) return NextResponse.json({ error: `Choose at least one of ${countries.join(' and ')}.` }, { status: 400 });
+    const limit = regions.length < countries.length ? regions : [];
+    await prisma.clientUser.update({ where: { id: row.id }, data: { regions: limit } });
+    await createAuditLog(user.id, 'CLIENT_LOGIN_COUNTRIES', id, 'Client', { [row.email]: { before: row.regions.join(', ') || 'all', after: limit.join(', ') || 'all' } });
+  }
   if (typeof parsed.data.isActive === 'boolean') {
     await prisma.clientUser.update({ where: { id: row.id }, data: { isActive: parsed.data.isActive } });
     await createAuditLog(user.id, parsed.data.isActive ? 'CLIENT_LOGIN_ENABLED' : 'CLIENT_LOGIN_DISABLED', id, 'Client', { email: { before: null, after: row.email } });

@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { ArrowRight, ArrowUpRight, BarChart3, LineChart, Trophy } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { clientViewer, dashboardsFor } from '@/lib/clientPortal/access';
-import { byRegion } from '@/lib/clientPortal/dashboards';
+import { byRegion, inRegions, regionOfCurrency } from '@/lib/clientPortal/dashboards';
 import { loadKamHome } from '@/lib/kamHomeData';
 import { KINDS, dayName, money, summarise, type Kind } from '@/lib/clientWork';
 import { SignOutButton } from './SignOutButton';
@@ -29,7 +29,7 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
   if (!viewer) return <Message title="Nothing to show yet" text="This login is not linked to an active client. Please contact your Backbone account manager." />;
 
   const { client } = viewer;
-  const all = dashboardsFor(client.names);
+  const all = inRegions(dashboardsFor(client.names), viewer.regions);
   // the brand's own full dashboard takes the second card; any other report is listed further down
   const full = all.find((d) => d.key.startsWith('market-')) ?? null;
   const dashboards = all.filter((d) => d !== full);
@@ -43,7 +43,7 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
       select: { id: true, date: true, title: true, team: true, job: true, count: true, minutes: true, kind: true, amount: true, currency: true, how: true, proofUrl: true, doneByName: true } }),
     prisma.client.findUnique({ where: { id: client.id }, select: { accountLead: { select: { name: true } } } }),
   ]);
-  const brands = home?.brands ?? [], s = summarise(wins);
+  const brands = inRegions((home?.brands ?? []).map((b) => ({ ...b, region: regionOfCurrency(b.currency) })), viewer.regions), s = summarise(wins);
   // one currency only: adding rupees to dirhams would be a wrong number
   const cur = brands[0]?.currency, same = brands.filter((b) => b.currency === cur);
   const sales = same.reduce((n, b) => n + b.revenue, 0), spark = same.length ? same[0].spark.map((_, i) => same.reduce((n, b) => n + (b.spark[i] ?? 0), 0)) : [];

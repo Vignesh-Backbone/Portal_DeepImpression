@@ -1,6 +1,7 @@
 import { gzipSync } from 'zlib';
 import { NextRequest, NextResponse } from 'next/server';
 import { clientViewer, dashboardsFor } from '@/lib/clientPortal/access';
+import { inRegions } from '@/lib/clientPortal/dashboards';
 import { commandCentreAccount, loadDashboardPage, loadMarketDashboard } from '@/lib/commandCentreDrive';
 import { MARKET_KEY } from '@/lib/marketDashboard';
 
@@ -16,7 +17,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ key: stri
   const { viewer, error } = await clientViewer(req.nextUrl.searchParams.get('as'));
   if (error === 'signed-out') return NextResponse.redirect(new URL('/login', req.url));
   // An address that is not this client's gets the same answer as one that does not exist.
-  if (!viewer || !dashboardsFor(viewer.client.names).some((d) => d.key === key)) return note('There is no dashboard at this address.', 404);
+  if (!viewer || !inRegions(dashboardsFor(viewer.client.names), viewer.regions).some((d) => d.key === key)) return note('There is no dashboard at this address.', 404);
   if (!commandCentreAccount()) return note('This dashboard is not available just now. Please try again later.', 503);
   try {
     const page = key.startsWith(MARKET_KEY) ? await loadMarketDashboard(key.slice(MARKET_KEY.length)) : await loadDashboardPage(key);

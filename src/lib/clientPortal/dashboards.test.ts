@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { clientNames } from '@/lib/commandCentreScope';
-import { byRegion, dashboardsFor } from '@/lib/clientPortal/dashboards';
+import { byRegion, dashboardsFor, inRegions, regionOfCurrency, regionsOf } from '@/lib/clientPortal/dashboards';
 
 const keys = (c: { name: string; brands?: unknown }) => dashboardsFor(clientNames(c)).map((d) => d.key);
 
@@ -14,4 +14,13 @@ describe('which dashboards a client login may open', () => {
   it('Exint & Kyont sees the dashboard of its parent company, Arabgraph, and nothing else', () => expect(keys({ name: 'Exint & Kyont', brands: [{ name: 'Exint' }, { name: 'Kyont' }] })).toEqual(['market-arabgraph']));
   it('a joint client does not pick up another client by a shared word', () => expect(keys({ name: 'BSY & Malano' })).toEqual(['market-bsy-noni']));
   it('no names, no dashboards', () => expect(dashboardsFor([])).toEqual([]));
+});
+
+describe('logins limited to some countries', () => {
+  const dh = dashboardsFor(['doublehorse']);
+  it('no limit: everything', () => expect(inRegions(dh, []).map((d) => d.key)).toEqual(['dh-ads', 'dh-qc', 'dh-noon']));
+  it('UAE only: just Noon', () => expect(inRegions(dh, ['UAE']).map((d) => d.key)).toEqual(['dh-noon']));
+  it('a page with no country is left out of a limited login', () => expect(inRegions([{ region: undefined }, { region: 'UAE' }], ['UAE'])).toEqual([{ region: 'UAE' }]));
+  it('the choices for Double Horse', () => expect(regionsOf(['doublehorse'])).toEqual(['India', 'UAE']));
+  it('figures by currency', () => { expect(regionOfCurrency('AED')).toBe('UAE'); expect(regionOfCurrency('INR')).toBe('India'); expect(regionOfCurrency('USD')).toBeNull(); });
 });
