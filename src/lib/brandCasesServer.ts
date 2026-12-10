@@ -1,0 +1,54 @@
+/** Server side of brand cases: who sees which clients' cases, and the task each case makes for the KAM. */
+import { Prisma } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
+import { SEES_ALL_PEOPLE } from '@/lib/commandCentreAccess';
+import { generateHumanId } from '@/lib/taskIds';
+import { createTaskHistory } from '@/lib/taskHistory';
+import { createNotification } from '@/lib/notifications';
+import { isOpsLike } from '@/lib/brandCases';
+
+/** null = every client (Ops, admins, Arun); otherwise the clients this person is the account lead of. */
+export async function caseClients(user: { id: string; role: string; department?: string | null }): Promise<string[] | null> {
+  if (isOpsLike(user, SEES_ALL_PEOPLE.has(user.id))) return null;
+  return (await prisma.client.findMany({ where: { accountLeadId: user.id }, select: { id: true } })).map((c) => c.id);
+}
+
+export const opsPeople = async () => (await prisma.user.findMany({ where: { isActive: true, department: { in: ['Operations', 'operations', 'Ops', 'OPS'] } }, select: { id: true } })).map((u) => u.id);
+
+const doc = (text: string) => ({ type: 'doc', content: text.split('\n').map((line) => ({ type: 'paragraph', content: line ? [{ type: 'text', text: line }] : [] })) });
+
+/** The task for the brand's KAM. Reported by whoever raised the case, so they (Ops) follow it too. */
+export async function caseTask(c: { id: string; clientId: string; caseId: string; platform: string; subject: string; details: string | null; priority: string }, raisedById: string, raisedByName: string) {
+  const client = await prisma.client.findUnique({ where: { id: c.clientId }, select: { name: true, accountLeadId: true, accountLead: { select: { isActive: true } } } });
+  const assigneeId = client?.accountLeadId && client.accountLead?.isActive ? client.accountLeadId : raisedById;
+  const due = new Date(Date.now() + 3 * 86_400_000); due.setUTCHours(6, 30, 0, 0);
+  let task: { id: string; humanId: string; title: string } | undefined;
+  for (let attempt = 1; attempt <= 5 && !task; attempt++) {
+    try {
+      task = await prisma.task.create({
+        data: {
+          humanId: await generateHumanId(null), title: `Case ${c.caseId} · ${c.platform}: ${c.subject}`.slice(0, 200),
+          description: [`Marketplace case raised by ${raisedByName} for ${client?.name ?? 'the brand'}.`, c.details ?? '', `Follow it in Cases: /cases?case=${c.id}`].filter(Boolean).join('\n\n'),
+          status: 'TO_DO', priority: c.priority === 'HIGH' ? 'P1' : 'P2', clientId: c.clientId, assigneeId, reporterId: raisedById,
+          dueDate: due, estimatedMinutes: 30, itemType: 'TASK',
+        },
+        select: { id: true, humanId: true, title: true },
+      });
+    } catch (e) {
+      const collision = e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
+      if (!collision || attempt === 5) throw e;
+    }
+  }
+  if (!task) throw new Error('could not make the task');
+  await createTaskHistory({ taskId: task.id, actorId: raisedById, action: 'TASK_CREATED', metadata: { title: task.title, itemType: 'TASK', caseId: c.id } }, prisma);
+  if (assigneeId !== raisedById) await createNotification(assigneeId, 'TASK_ASSIGNED', `New case for ${client?.name ?? 'your brand'}`, task.title, `/tasks?task=${task.id}`);
+  return task;
+}
+
+/** A case update also lands on its task as a comment, so the KAM sees it where they work. */
+export async function noteOnTask(taskId: string | null, authorId: string, text: string) {
+  if (!taskId) return;
+  const t = await prisma.task.findUnique({ where: { id: taskId }, select: { id: true, deletedAt: true } });
+  if (!t || t.deletedAt) return;
+  await prisma.comment.create({ data: { taskId, authorId, body: doc(text), bodyText: text } });
+}

@@ -1,5 +1,6 @@
 'use client';
 
+import { CasesBoard } from '@/components/cases/CasesBoard';
 import { useState, use } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -32,10 +33,10 @@ const HEALTH_CONFIG: Record<string, { label: string; className: string }> = {
   blocked:  { label: 'Blocked',  className: 'bg-status-absent/10 text-status-absent border-status-absent/20' },
 };
 
-type Tab = 'overview' | 'timeline' | 'brand' | 'work' | 'value' | 'approvals' | 'files';
+type Tab = 'overview' | 'timeline' | 'brand' | 'work' | 'value' | 'cases' | 'approvals' | 'files';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'overview', label: 'Overview' }, { id: 'timeline', label: 'Timeline' }, { id: 'brand', label: 'Brand kit' },
-  { id: 'work', label: 'Monthly work' }, { id: 'value', label: 'Work for the brand' }, { id: 'approvals', label: 'Approvals' }, { id: 'files', label: 'Files' },
+  { id: 'work', label: 'Monthly work' }, { id: 'value', label: 'Work for the brand' }, { id: 'cases', label: 'Cases' }, { id: 'approvals', label: 'Approvals' }, { id: 'files', label: 'Files' },
 ];
 
 // ── Delete confirm ────────────────────────────────────────────────────────────
@@ -187,6 +188,7 @@ export default function ClientDetailPage(props: { params: Promise<{ clientId: st
       {tab === 'brand' && <ClientBrandKit client={client} canManage={canManage} />}
       {tab === 'work' && <ClientDeliverables clientId={client.id} canManage={canManage} />}
       {tab === 'value' && <ClientWork clientId={client.id} />}
+      {tab === 'cases' && <CasesBoard clientId={client.id} />}
       {tab === 'approvals' && <ClientApprovals clientId={client.id} clientName={client.name} canManage={canManage} />}
       {tab === 'files' && <ClientFiles client={client} canManage={canManage} isAdmin={isAdmin} />}
 

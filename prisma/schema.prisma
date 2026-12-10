@@ -1965,3 +1965,28 @@ model TaskReassignRequest {
   @@index([status])
   @@index([taskId])
 }
+
+/// A marketplace case (Amazon Seller Central / Vendor Central, Noon, Flipkart support ticket) raised for a brand,
+/// usually by the Operations team (Waseem and team). Shown to the brand's KAM, Operations and the brand's own logins,
+/// and turned into a task for the KAM. Asked for by Vineeth on 10 Dec 2026.
+model BrandCase {
+  id          String    @id @default(cuid()) @map("_id")
+  clientId    String
+  brand       String?   // which of the client's brands, when it has several
+  platform    String    // Amazon India, Amazon UAE, Noon, Flipkart...
+  caseId      String    // the case number the marketplace gave
+  subject     String
+  details     String?
+  status      String    @default("OPEN") // OPEN | WAITING_MARKETPLACE | WAITING_BRAND | RESOLVED | CLOSED
+  priority    String    @default("NORMAL") // NORMAL | HIGH
+  showClient  Boolean   @default(true) // the brand's own logins see it
+  raisedById  String
+  taskId      String?   // the task made for the KAM
+  updates     Json      @default("[]") // [{ at, byId, byName, text, status? }]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  resolvedAt  DateTime?
+
+  @@index([clientId])
+  @@index([status])
+}
