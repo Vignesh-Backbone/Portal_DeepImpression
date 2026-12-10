@@ -272,7 +272,7 @@ export default function ReportsListPage() {
           <select
             value={selectedProjectId}
             onChange={(e) => setSelectedProjectId(e.target.value)}
-            className="w-44 h-9 rounded-lg border border-slate-200 bg-white py-1.5 px-3 text-sm font-medium text-slate-700 cursor-pointer focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-violet-100/80"
+            className="w-44 h-9 rounded-lg border border-slate-200 bg-white py-1.5 px-3 text-sm font-medium text-slate-700 cursor-pointer focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-gray-100/80"
           >
             <option value="all">All Projects</option>
             {projects.map((project) => (
@@ -289,7 +289,7 @@ export default function ReportsListPage() {
           <select
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(Number(e.target.value))}
-            className="w-36 h-9 rounded-lg border border-slate-200 bg-white py-1.5 px-3 text-sm font-medium text-slate-700 cursor-pointer focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-violet-100/80"
+            className="w-36 h-9 rounded-lg border border-slate-200 bg-white py-1.5 px-3 text-sm font-medium text-slate-700 cursor-pointer focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-gray-100/80"
           >
             {MONTHS.map((m) => (
               <option key={m.value} value={m.value}>
@@ -305,7 +305,7 @@ export default function ReportsListPage() {
           <select
             value={selectedYear}
             onChange={(e) => setSelectedYear(Number(e.target.value))}
-            className="w-28 h-9 rounded-lg border border-slate-200 bg-white py-1.5 px-3 text-sm font-medium text-slate-700 cursor-pointer focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-violet-100/80"
+            className="w-28 h-9 rounded-lg border border-slate-200 bg-white py-1.5 px-3 text-sm font-medium text-slate-700 cursor-pointer focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-gray-100/80"
           >
             {YEARS.map((y) => (
               <option key={y} value={y}>
@@ -471,7 +471,7 @@ export default function ReportsListPage() {
                     <button
                       onClick={(e) => handleDownloadPDF(e, rep)}
                       title="Download PDF"
-                      className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-surface-dark-3 dark:hover:text-violet-100/80"
+                      className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-surface-dark-3 dark:hover:text-gray-100/80"
                     >
                       <Download className="h-3.5 w-3.5" />
                     </button>

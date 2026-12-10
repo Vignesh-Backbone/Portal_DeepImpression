@@ -192,7 +192,7 @@ function Row({ t, onEdit }: { t: RecurringItem; onEdit: () => void }) {
         <div className="flex items-center gap-2">
           {t.assignee && (
             <span className="flex items-center gap-1.5 text-xs text-gray-600 dark:text-violet-200">
-              <span className="flex size-6 items-center justify-center overflow-hidden rounded-full bg-violet-100 text-[10px] font-semibold text-violet-700">{t.assignee.avatarUrl ? <img src={t.assignee.avatarUrl} alt="" className="size-full object-cover" /> : getInitials(t.assignee.name)}</span>
+              <span className="flex size-6 items-center justify-center overflow-hidden rounded-full bg-violet-100 text-[10px] font-semibold text-violet-700 dark:text-violet-300">{t.assignee.avatarUrl ? <img src={t.assignee.avatarUrl} alt="" className="size-full object-cover" /> : getInitials(t.assignee.name)}</span>
               {t.assignee.name.split(' ')[0]}
             </span>
           )}
@@ -208,7 +208,7 @@ function Row({ t, onEdit }: { t: RecurringItem; onEdit: () => void }) {
 
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
         {t.openTask ? (
-          <Link href={`/tasks?task=${t.openTask.id}`} className="inline-flex items-center gap-1.5 rounded-lg bg-gray-50 px-2.5 py-1 text-gray-700 hover:bg-gray-100 dark:bg-white/5 dark:text-violet-100">
+          <Link href={`/tasks?task=${t.openTask.id}`} className="inline-flex items-center gap-1.5 rounded-lg bg-gray-50 px-2.5 py-1 text-gray-700 hover:bg-gray-100 dark:bg-white/5 dark:text-gray-100">
             <span className="font-mono text-gray-400">{t.openTask.humanId}</span> open now
           </Link>
         ) : <span className="text-gray-400">Nothing open right now</span>}

@@ -33,13 +33,13 @@ const day = (d: string | null | undefined) => (d ? new Date(`${d}T00:00:00`).toL
 
 const card = 'rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-white/5';
 const th = 'px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-violet-300/55 whitespace-nowrap';
-const td = 'px-3 py-2 text-sm text-gray-800 dark:text-violet-100';
+const td = 'px-3 py-2 text-sm text-gray-800 dark:text-gray-100';
 const muted = 'text-xs text-gray-500 dark:text-violet-300/55';
 const h2 = 'text-sm font-semibold text-gray-900 dark:text-white';
 const tone = { good: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', warn: 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300', bad: 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300', plain: 'bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-violet-200' };
 type Tone = keyof typeof tone;
 const Chip = ({ t, children }: { t: Tone; children: React.ReactNode }) => <span className={cn('inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium', tone[t])}>{children}</span>;
-const btn = 'rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-white/10 dark:text-violet-100 dark:hover:bg-white/5';
+const btn = 'rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-white/10 dark:text-gray-100 dark:hover:bg-white/5';
 const input = 'w-28 rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm text-gray-900 dark:border-white/15 dark:bg-white/5 dark:text-white';
 
 const PLAN_TEXT: Record<PlanView['status'], [Tone, string]> = { no_sheet: ['plain', 'No plan sheet'], not_entered: ['warn', 'Plan not entered'], ahead: ['good', 'Ahead'], on_track: ['good', 'On track'], behind: ['warn', 'Behind'], far_behind: ['bad', 'Far behind'] };
@@ -306,7 +306,7 @@ export default function MyBrandsPage() {
                   ))}
                 </tbody>
               </table></div>
-            ) : <div className="mt-2 text-sm text-gray-700 dark:text-violet-100">{brands.some((b) => b.stock.tracked > 0) ? `No product with a stock figure is out of stock or under ${LOW_COVER_DAYS} days.` : 'No stock figures reach the portal for these brands yet.'}</div>}
+            ) : <div className="mt-2 text-sm text-gray-700 dark:text-gray-100">{brands.some((b) => b.stock.tracked > 0) ? `No product with a stock figure is out of stock or under ${LOW_COVER_DAYS} days.` : 'No stock figures reach the portal for these brands yet.'}</div>}
             {noStock.length ? <div className={cn(muted, 'mt-3')}>No stock figures yet for: {noStock.map((b) => b.name).join(', ')}.</div> : null}
           </div>
         </>

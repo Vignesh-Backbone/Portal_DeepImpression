@@ -52,7 +52,7 @@ export default function LeavesPage() {
                 'px-4 py-4 text-sm font-medium transition-colors duration-150 border-b-2 -mb-px',
                 activeTab === tab.id
                   ? 'border-brand text-brand'
-                  : 'border-transparent text-gray-500 dark:text-violet-300/55 hover:text-gray-700 dark:hover:text-violet-100/80',
+                  : 'border-transparent text-gray-500 dark:text-violet-300/55 hover:text-gray-700 dark:hover:text-gray-100/80',
               )}
             >
               {tab.label}

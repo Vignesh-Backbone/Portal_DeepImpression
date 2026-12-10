@@ -390,7 +390,7 @@ export function ReportSections({ reportData }: { reportData: ProjectReportData }
                         <td className="py-3.5 px-3 text-xs text-slate-500">
                           {t.startStage}
                         </td>
-                        <td className="py-3.5 px-3 text-xs font-semibold text-slate-800 dark:text-violet-100/80">
+                        <td className="py-3.5 px-3 text-xs font-semibold text-slate-800 dark:text-gray-100/80">
                           {t.endStage}
                         </td>
                         <td className="py-3.5 px-3 text-xs">
@@ -598,7 +598,7 @@ export function ReportSections({ reportData }: { reportData: ProjectReportData }
                     key={me.userId}
                     className="flex items-center justify-between pb-1.5 border-b border-slate-200 dark:border-violet-900/40"
                   >
-                    <span className="font-semibold text-slate-800 dark:text-violet-100/80 truncate w-24">
+                    <span className="font-semibold text-slate-800 dark:text-gray-100/80 truncate w-24">
                       {me.name}
                     </span>
                     <span className="text-slate-500">Est: {formatEffort(me.estimatedMinutes)}</span>

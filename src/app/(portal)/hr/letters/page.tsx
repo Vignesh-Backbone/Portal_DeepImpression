@@ -21,13 +21,13 @@ interface Mailbox { address: string | null; canSend: boolean }
 const input = 'w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-white';
 const label = 'mb-1 block text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-violet-300/55';
 const card = 'rounded-xl border border-gray-200 bg-white dark:border-violet-900/40 dark:bg-surface-dark-3';
-const ghost = 'inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-white/10 dark:text-violet-100 dark:hover:bg-white/5';
+const ghost = 'inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-white/10 dark:text-gray-100 dark:hover:bg-white/5';
 const primary = 'inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-hover disabled:opacity-50';
 const inr = (v: number) => `₹${v.toLocaleString('en-IN')}`;
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 const STATUS: Record<LetterStatus, { text: string; cls: string }> = {
-  DRAFT: { text: 'Draft', cls: 'bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-violet-100' },
+  DRAFT: { text: 'Draft', cls: 'bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-gray-100' },
   ISSUED: { text: 'Issued', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200' },
   SENT: { text: 'Emailed', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200' },
 };
@@ -154,7 +154,7 @@ function Editor({ row, start, onClose, onSaved }: { row: LetterRow | null; start
         {pay ? <Field id="location" text="Location">{txt('location', 'location')}</Field> : null}
         {k === 'OFFER' ? (
           <div className="sm:col-span-2">
-            <label className="flex items-center gap-2 text-sm text-gray-800 dark:text-violet-100">
+            <label className="flex items-center gap-2 text-sm text-gray-800 dark:text-gray-100">
               <input type="checkbox" checked={d.contract} onChange={(e) => set('contract', e.target.checked)} className="h-4 w-4 rounded border-gray-300 text-brand focus:ring-brand" />
               First two months are on contract (as in the standard offer letter)
             </label>
@@ -280,7 +280,7 @@ export default function HrLettersPage() {
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td className="px-4 py-3 text-sm font-medium text-gray-900 dark:text-white">{KIND_LABEL[r.kind]}</td>
-                  <td className="px-4 py-3 text-sm text-gray-700 dark:text-violet-100">{r.personName}</td>
+                  <td className="px-4 py-3 text-sm text-gray-700 dark:text-gray-100">{r.personName}</td>
                   <td className="px-4 py-3 text-sm">
                     <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', STATUS[r.status].cls)}>{STATUS[r.status].text}</span>
                     {r.status === 'SENT' && r.sentTo ? <span className="mt-1 block text-xs text-gray-500 dark:text-violet-300/55">to {r.sentTo}{r.sentAt ? `, ${day(r.sentAt)}` : ''}</span> : null}
@@ -313,7 +313,7 @@ export default function HrLettersPage() {
       {confirmDelete ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Delete this letter">
           <div className={cn(card, 'w-full max-w-sm p-5')}>
-            <p className="text-sm text-gray-800 dark:text-violet-100">Delete the {KIND_LABEL[confirmDelete.kind].toLowerCase()} for {confirmDelete.personName}? This cannot be undone.</p>
+            <p className="text-sm text-gray-800 dark:text-gray-100">Delete the {KIND_LABEL[confirmDelete.kind].toLowerCase()} for {confirmDelete.personName}? This cannot be undone.</p>
             <div className="mt-4 flex justify-end gap-2">
               <button className={ghost} onClick={() => setConfirmDelete(null)}>Keep it</button>
               <button className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700" onClick={() => { const r = confirmDelete; setConfirmDelete(null); void act(() => api(`/api/hr/letters/${r.id}`, { method: 'DELETE' }), 'Deleted.'); }}>Delete</button>

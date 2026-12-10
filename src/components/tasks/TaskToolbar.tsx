@@ -143,7 +143,7 @@ export function TaskToolbar({ view, onViewChange, filters, onFilters, groupBy, o
               'flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-150',
               filters.itemType === type
                 ? 'bg-white dark:bg-violet-500/15 text-gray-900 dark:text-white shadow-sm'
-                : 'text-gray-500 dark:text-violet-300/80 hover:text-gray-700 dark:hover:text-violet-100',
+                : 'text-gray-500 dark:text-violet-300/80 hover:text-gray-700 dark:hover:text-gray-100',
             )}
           >
             {type === 'BUG'  && <Bug className="w-3 h-3 text-red-500" />}
@@ -403,7 +403,7 @@ export function TaskToolbar({ view, onViewChange, filters, onFilters, groupBy, o
               'flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-150',
               view === v
                 ? 'bg-white dark:bg-violet-500/15 text-gray-900 dark:text-white shadow-sm'
-                : 'text-gray-500 dark:text-violet-300/80 hover:text-gray-700 dark:hover:text-violet-100',
+                : 'text-gray-500 dark:text-violet-300/80 hover:text-gray-700 dark:hover:text-gray-100',
             )}
           >
             {v === 'board' ? <LayoutGrid className="w-3.5 h-3.5" /> : v === 'team' ? <Users className="w-3.5 h-3.5" /> : <List className="w-3.5 h-3.5" />}

@@ -30,7 +30,7 @@ function Block({ title, text }: { title: string; text: string }) {
   return text ? (
     <div>
       <p className="text-xs font-medium text-gray-400 dark:text-violet-300/45 uppercase tracking-wider mb-1">{title}</p>
-      <p className="text-sm text-gray-800 dark:text-violet-100/90 whitespace-pre-wrap">{text}</p>
+      <p className="text-sm text-gray-800 dark:text-gray-100/90 whitespace-pre-wrap">{text}</p>
     </div>
   ) : null;
 }
@@ -112,11 +112,11 @@ export function ClientBrandKit({ client, canManage }: { client: Client; canManag
         <p className="text-xs font-medium text-gray-400 dark:text-violet-300/45 uppercase tracking-wider flex items-center gap-1.5"><Palette className="w-3.5 h-3.5" /> Brand kit</p>
         <div className="flex items-center gap-2">
           {client.driveFolderId && (
-            <a href={folderUrl(client.driveFolderId)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border border-gray-200 dark:border-violet-900/40 text-gray-800 dark:text-violet-100 hover:bg-gray-50 dark:hover:bg-white/5">
+            <a href={folderUrl(client.driveFolderId)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border border-gray-200 dark:border-violet-900/40 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-white/5">
               <FolderOpen className="w-3.5 h-3.5" /> Logos and brand files in Drive
             </a>
           )}
-          {canManage && !editing && <button type="button" onClick={() => setEditing(true)} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border border-gray-200 dark:border-violet-900/40 text-gray-800 dark:text-violet-100 hover:bg-gray-50 dark:hover:bg-white/5"><Pencil className="w-3.5 h-3.5" /> {empty ? 'Set up' : 'Edit'}</button>}
+          {canManage && !editing && <button type="button" onClick={() => setEditing(true)} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border border-gray-200 dark:border-violet-900/40 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-white/5"><Pencil className="w-3.5 h-3.5" /> {empty ? 'Set up' : 'Edit'}</button>}
         </div>
       </div>
 

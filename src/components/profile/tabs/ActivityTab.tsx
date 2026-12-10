@@ -64,7 +64,7 @@ function TaskRow({ task }: { task: RecentTask }) {
     <div className="flex items-center gap-3 py-3 border-b border-gray-50 dark:border-violet-900/50 last:border-0 hover:bg-gray-50 dark:hover:bg-surface-dark-3/30 rounded-lg px-2 -mx-2 transition-colors duration-150">
       <PriorityDot priority={task.priority} />
       <span className="text-xs text-gray-400 dark:text-violet-300/45 font-mono w-16 shrink-0 truncate">{task.humanId}</span>
-      <span className="text-sm text-gray-800 dark:text-violet-100/80 flex-1 truncate">{task.title}</span>
+      <span className="text-sm text-gray-800 dark:text-gray-100/80 flex-1 truncate">{task.title}</span>
       {task.project && (
         <span className="text-xs px-1.5 py-0.5 rounded bg-violet-50 dark:bg-violet-900/30 text-violet-600 dark:text-violet-400 shrink-0 hidden sm:inline">
           {task.project.name}

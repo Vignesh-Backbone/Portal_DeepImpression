@@ -229,7 +229,7 @@ export default function ReportPreviewPage() {
             <span>Reports</span>
           </button>
           <span>/</span>
-          <span className="font-semibold text-slate-800 dark:text-violet-100/80">
+          <span className="font-semibold text-slate-800 dark:text-gray-100/80">
             {projectName}
           </span>
           <span>/</span>
@@ -332,7 +332,7 @@ export default function ReportPreviewPage() {
                       setNotesText('');
                       setShowNotesEditor(false);
                     }}
-                    className="px-3 py-1 text-xs text-slate-600 hover:text-slate-800"
+                    className="px-3 py-1 text-xs text-slate-600 hover:text-slate-800 dark:text-gray-400"
                   >
                     Discard
                   </button>
@@ -401,7 +401,7 @@ export default function ReportPreviewPage() {
               <StickyNote className="h-4 w-4 text-amber-600" />
               <span>Notes & Observations</span>
             </h2>
-            <p className="text-sm text-slate-800 dark:text-violet-100/80 whitespace-pre-wrap leading-relaxed">
+            <p className="text-sm text-slate-800 dark:text-gray-100/80 whitespace-pre-wrap leading-relaxed">
               {notesText}
             </p>
             <p className="mt-4 text-xs font-semibold text-slate-500">

@@ -40,7 +40,7 @@ export function LoginRow({ c, access, isAdmin, onOpen, onEdit, onDelete, deletin
       <PlatformTile service={c.service} domain={c.domain} label={c.label} />
       <div className="flex-1 min-w-[200px]">
         <p className="text-[15px] font-semibold leading-snug text-gray-900 dark:text-white">{c.service}</p>
-        {c.label && <p className="text-sm leading-snug text-gray-700 dark:text-violet-100/85">{c.label}</p>}
+        {c.label && <p className="text-sm leading-snug text-gray-700 dark:text-gray-100/85">{c.label}</p>}
         <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-gray-500 dark:text-violet-300/75">
           <span>{c.domain ?? 'No website'}</span>
           {c.twoFactor && <span className="inline-flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5" /> 2FA: {c.twoFactor}</span>}

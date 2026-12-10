@@ -80,7 +80,7 @@ export function BookShipment({ items, platforms, entities, endpoint, onDone, onC
       <div className="grid gap-3 sm:grid-cols-3">
         {([['plan', 'Shipment plan *'], ['invoice', 'Invoice *'], ['eway', 'E-way bill *']] as const).map(([k, name]) => (
           <label key={k} className="block"><span className={label}>{name}</span>
-            <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv" className="block w-full text-sm text-gray-700 file:mr-2 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-1.5 file:text-sm dark:text-violet-100" onChange={(e) => setFiles((p) => ({ ...p, [k]: e.target.files?.[0] ?? null }))} /></label>
+            <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.csv" className="block w-full text-sm text-gray-700 file:mr-2 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-1.5 file:text-sm dark:text-gray-100" onChange={(e) => setFiles((p) => ({ ...p, [k]: e.target.files?.[0] ?? null }))} /></label>
         ))}
       </div>
       <label className="block"><span className={label}>Notes</span><input className={input} value={f.notes} onChange={set('notes')} /></label>
@@ -89,7 +89,7 @@ export function BookShipment({ items, platforms, entities, endpoint, onDone, onC
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-gray-600 dark:text-violet-200/70">{total > 0 ? `${total.toLocaleString('en-IN')} units will be blocked for this shipment as soon as you book.` : 'PDF, image, Excel or CSV, up to 10 MB each.'}</p>
         <div className="flex gap-2">
-          {onCancel && <button type="button" onClick={onCancel} className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-violet-100">Close</button>}
+          {onCancel && <button type="button" onClick={onCancel} className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-gray-100">Close</button>}
           <button type="button" disabled={busy} onClick={submit} className="inline-flex items-center gap-1.5 rounded-lg bg-[#2B246D] px-4 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50">{busy && <Loader2 className="h-4 w-4 animate-spin" />}Book shipment</button>
         </div>
       </div>

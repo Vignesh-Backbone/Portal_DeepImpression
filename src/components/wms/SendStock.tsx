@@ -58,7 +58,7 @@ export function SendStock({ items, entities, endpoint, needInvoice, onDone, onCa
       {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       <div className="mt-4 flex items-center justify-end gap-2">
         <span className="mr-auto text-sm text-gray-600 dark:text-violet-200">{total.toLocaleString('en-IN')} units</span>
-        {onCancel && <button type="button" onClick={onCancel} className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-violet-100">Close</button>}
+        {onCancel && <button type="button" onClick={onCancel} className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-gray-100">Close</button>}
         <button type="button" disabled={busy || total < 1} onClick={submit} className="inline-flex items-center gap-1.5 rounded-lg bg-[#2B246D] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50">{busy && <Loader2 className="h-4 w-4 animate-spin" />}Create shipment to warehouse</button>
       </div>
     </div>

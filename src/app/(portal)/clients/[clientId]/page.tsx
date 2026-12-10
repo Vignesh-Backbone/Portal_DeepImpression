@@ -178,7 +178,7 @@ export default function ClientDetailPage(props: { params: Promise<{ clientId: st
       <div className="flex gap-1 my-5 border-b border-gray-200 dark:border-violet-900/40 overflow-x-auto" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-            className={cn('px-4 py-3 text-sm font-medium border-b-2 -mb-px whitespace-nowrap transition-colors', tab === t.id ? 'border-brand text-brand' : 'border-transparent text-gray-500 dark:text-violet-300/60 hover:text-gray-800 dark:hover:text-violet-100')}>
+            className={cn('px-4 py-3 text-sm font-medium border-b-2 -mb-px whitespace-nowrap transition-colors', tab === t.id ? 'border-brand text-brand' : 'border-transparent text-gray-500 dark:text-violet-300/60 hover:text-gray-800 dark:hover:text-gray-100')}>
             {t.label}
           </button>
         ))}

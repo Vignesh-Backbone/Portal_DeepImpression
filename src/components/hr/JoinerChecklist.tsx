@@ -77,7 +77,7 @@ export function JoinerChecklist({ userId, compact = false }: { userId: string; c
                     >
                       {i.done && <Check className="size-3.5" />}
                     </button>
-                    <span className={cn('min-w-0 flex-1 text-sm', i.done ? 'text-gray-400 line-through dark:text-violet-300/40' : 'text-gray-800 dark:text-violet-100')}>
+                    <span className={cn('min-w-0 flex-1 text-sm', i.done ? 'text-gray-400 line-through dark:text-violet-300/40' : 'text-gray-800 dark:text-gray-100')}>
                       {i.label}
                       {i.done && i.doneBy && !compact && <span className="ml-1 text-[11px] no-underline text-gray-400">· {i.doneBy}</span>}
                     </span>

@@ -101,7 +101,7 @@ function NotifItem({ notif, onRead }: { notif: Notification; onRead: (id: string
     >
       <NotifIcon type={notif.type} />
       <div className="flex-1 min-w-0">
-        <p className={cn('text-sm leading-snug', notif.isRead ? 'text-gray-700 dark:text-violet-100/70' : 'font-semibold text-gray-900 dark:text-white')}>
+        <p className={cn('text-sm leading-snug', notif.isRead ? 'text-gray-700 dark:text-gray-100/70' : 'font-semibold text-gray-900 dark:text-white')}>
           {notif.title}
         </p>
         <p className="text-xs text-gray-500 dark:text-violet-300/60 mt-0.5 line-clamp-2">{notif.body}</p>

@@ -105,13 +105,13 @@ function RequestRow({ r, expanded, onToggle, clientId }: { r: ApprovalRequestRow
 
       {expanded && (
         <div className="space-y-4 border-t border-gray-100 bg-gray-50/60 px-5 py-4 text-sm dark:border-violet-900/25 dark:bg-white/[0.02]">
-          <p className="whitespace-pre-line text-gray-700 dark:text-violet-100/80">{r.details}</p>
+          <p className="whitespace-pre-line text-gray-700 dark:text-gray-100/80">{r.details}</p>
 
           {r.files.length > 0 && (
             <ul className="flex flex-wrap gap-2">
               {r.files.map((f) => (
                 <li key={f.i}>
-                  <a href={`/api/approval-requests/${r.id}/files/${f.i}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:border-brand dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-violet-100">
+                  <a href={`/api/approval-requests/${r.id}/files/${f.i}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:border-brand dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-gray-100">
                     <FileText className="h-3.5 w-3.5" />{f.name}<span className="text-gray-400">{formatBytes(f.size)}</span>
                   </a>
                 </li>
@@ -214,7 +214,7 @@ function CreateModal({ clientId, onClose, onMade }: { clientId: string; onClose:
             {files.length > 0 && (
               <ul className="mt-2 space-y-1">
                 {files.map((f, i) => (
-                  <li key={i} className="flex items-center gap-2 text-xs text-gray-700 dark:text-violet-100/80">
+                  <li key={i} className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-100/80">
                     <FileText className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 flex-1 truncate">{f.name}</span><span className="text-gray-400">{formatBytes(f.size)}</span>
                     <button type="button" onClick={() => setFiles(files.filter((_, j) => j !== i))} className="text-gray-400 hover:text-rose-600" aria-label={`Remove ${f.name}`}><X className="h-3.5 w-3.5" /></button>
                   </li>
@@ -271,12 +271,12 @@ function ShareModal({ made, onClose }: { made: ApprovalRequestRow & { url: strin
         <p className="text-base font-semibold text-gray-900 dark:text-white">Link ready</p>
         <p className="mt-1 text-sm text-gray-500 dark:text-violet-300/60">{made.emailed ? `Emailed to ${made.sentToEmail}. ` : ''}Copy it now: for safety it is shown only this once.</p>
         <div className="mt-4 flex gap-2">
-          <input readOnly value={made.url} onFocus={(e) => e.target.select()} className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-violet-100" />
+          <input readOnly value={made.url} onFocus={(e) => e.target.select()} className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-gray-100" />
           <button type="button" onClick={copy} className="inline-flex items-center gap-1 rounded-lg bg-brand px-3 text-sm font-medium text-white hover:bg-brand-hover"><Copy className="h-4 w-4" />Copy</button>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <a href={waLink(made.sentToPhone, text)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700"><MessageCircle className="h-4 w-4" />Send on WhatsApp</a>
-          <a href={`mailto:${made.sentToEmail ?? ''}?subject=${encodeURIComponent(`Approval needed: ${made.title}`)}&body=${encodeURIComponent(text)}`} className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-violet-900/40 dark:text-violet-100"><Mail className="h-4 w-4" />Open in mail</a>
+          <a href={`mailto:${made.sentToEmail ?? ''}?subject=${encodeURIComponent(`Approval needed: ${made.title}`)}&body=${encodeURIComponent(text)}`} className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-violet-900/40 dark:text-gray-100"><Mail className="h-4 w-4" />Open in mail</a>
         </div>
         <button type="button" onClick={onClose} className="mt-4 w-full rounded-lg px-3 py-2 text-sm text-gray-500 hover:bg-gray-100 dark:hover:bg-white/5">Done</button>
       </div>

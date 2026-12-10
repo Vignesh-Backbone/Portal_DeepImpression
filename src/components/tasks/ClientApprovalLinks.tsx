@@ -63,7 +63,7 @@ export function ClientApprovalLinks({ taskId, closed }: { taskId: string; closed
         <div className="mb-2 rounded-lg border border-brand/30 bg-brand/5 p-2">
           <p className="mb-1 text-[11px] font-medium text-brand">New link (shown only now, copy it):</p>
           <div className="flex items-center gap-1.5">
-            <input readOnly value={fresh} onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 rounded-md bg-white px-2 py-1 font-mono text-[11px] text-gray-700 dark:bg-surface-dark-3 dark:text-violet-100" />
+            <input readOnly value={fresh} onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 rounded-md bg-white px-2 py-1 font-mono text-[11px] text-gray-700 dark:bg-surface-dark-3 dark:text-gray-100" />
             <button onClick={copy} className="flex items-center gap-1 rounded-md bg-brand px-2 py-1 text-xs font-medium text-white hover:bg-brand-hover">{copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}{copied ? 'Copied' : 'Copy'}</button>
           </div>
         </div>

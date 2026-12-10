@@ -69,7 +69,7 @@ function DecisionsPanel() {
                 </p>
                 <p className="mt-0.5 text-sm font-medium text-gray-900 dark:text-white">{d.title}</p>
                 <p className="mt-0.5 line-clamp-2 text-xs text-gray-600 dark:text-violet-200/65">{d.detail}</p>
-                {d.action && <p className="mt-1 text-xs font-medium text-gray-800 dark:text-violet-100">→ {d.action}</p>}
+                {d.action && <p className="mt-1 text-xs font-medium text-gray-800 dark:text-gray-100">→ {d.action}</p>}
               </Link>
             </li>
           ))}

@@ -80,7 +80,7 @@ function Box({ kind, mine }: { kind: UploadKind; mine: Mine }) {
       <p className="mt-1 flex items-start gap-1.5 text-xs text-gray-500 dark:text-violet-200/60">
         {through ? <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" /> : null}
         <span>
-          {through ? <>The Desk has it up to <b className="font-semibold text-gray-700 dark:text-violet-100">{day(through)}</b>.</> : 'Nothing uploaded yet.'}
+          {through ? <>The Desk has it up to <b className="font-semibold text-gray-700 dark:text-gray-100">{day(through)}</b>.</> : 'Nothing uploaded yet.'}
           {last ? <> Last file: {last.fileName}{last.account ? ` (${last.account})` : ''}, by {last.by} on {day(last.at)}.</> : null}
         </span>
       </p>

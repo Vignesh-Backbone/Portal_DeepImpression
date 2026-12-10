@@ -121,7 +121,7 @@ function DropTarget({ status, laneKey, current }: { status: TaskStatus; laneKey:
         'flex min-w-[96px] flex-col items-center gap-1 rounded-xl border-2 border-dashed px-3 py-2.5 text-xs font-semibold transition-all duration-150',
         current
           ? 'border-transparent text-zinc-400 opacity-50 dark:text-violet-300/40'
-          : 'border-zinc-200 text-zinc-700 dark:border-white/15 dark:text-violet-100',
+          : 'border-zinc-200 text-zinc-700 dark:border-white/15 dark:text-gray-100',
         isOver && 'scale-105 border-solid border-brand bg-brand/10 text-brand dark:text-white',
       )}
     >
@@ -161,7 +161,7 @@ function StageChips({ tasks }: { tasks: Task[] }) {
           key={st}
           type="button"
           onClick={() => jump(st)}
-          className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 transition-colors hover:border-brand/40 hover:text-brand dark:border-white/10 dark:bg-white/[0.04] dark:text-violet-100 dark:hover:text-white"
+          className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 transition-colors hover:border-brand/40 hover:text-brand dark:border-white/10 dark:bg-white/[0.04] dark:text-gray-100 dark:hover:text-white"
         >
           <span className={cn('size-2 rounded-full', DOT[st])} />
           {TASK_STATUS_CONFIG[st]?.label ?? st}
@@ -626,7 +626,7 @@ export function KanbanBoard({ tasks, filters, groupBy = 'none', onOpen, onAddTas
           <div key={lane.key} className="mb-6 last:mb-0">
             {groupBy !== 'none' && (
               <div className="flex items-center gap-2 mb-2 px-0.5">
-                <h3 className="text-sm font-semibold text-gray-700 dark:text-violet-100">{lane.label}</h3>
+                <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-100">{lane.label}</h3>
                 <span className="text-xs text-gray-400 dark:text-violet-400/60">({lane.tasks.length})</span>
               </div>
             )}

@@ -100,7 +100,7 @@ export function SwipeToClockIn({ name, avatarUrl, onComplete, label = 'Swipe to 
           onDragEnd={() => { if (x.get() >= max * 0.85) void finish(); else back(); }}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void finish(); } }}
           aria-label={`${label}. Drag the card to the reader, or press Enter.`}
-          className="absolute bottom-1 left-1 top-1 z-10 flex cursor-grab touch-none items-center gap-2 rounded-lg border-t-[7px] border-brand bg-white px-2 text-left text-zinc-900 shadow-md ring-1 ring-black/5 active:cursor-grabbing"
+          className="absolute bottom-1 left-1 top-1 z-10 flex cursor-grab touch-none items-center gap-2 rounded-lg border-t-[7px] border-brand bg-white px-2 text-left text-zinc-900 shadow-md ring-1 ring-black/5 active:cursor-grabbing dark:text-gray-100"
         >
           <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-gradient-to-br from-brand to-violet-700 text-[11px] font-semibold text-white">
             {avatarUrl ? <img src={avatarUrl} alt="" className="size-full object-cover" /> : getInitials(name)}

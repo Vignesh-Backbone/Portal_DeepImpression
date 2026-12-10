@@ -39,7 +39,7 @@ export function TeamTimeTabs() {
               'flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors duration-150',
               active
                 ? 'bg-white dark:bg-surface-dark-2 text-gray-900 dark:text-white shadow-sm'
-                : 'text-gray-500 dark:text-violet-300/55 hover:text-gray-700 dark:hover:text-violet-100/80',
+                : 'text-gray-500 dark:text-violet-300/55 hover:text-gray-700 dark:hover:text-gray-100/80',
             )}
           >
             <Icon className="w-3.5 h-3.5" />

@@ -71,7 +71,7 @@ export function AssignPeople({ mode, onModeChange, people, onPeopleChange, singl
               onClick={() => switchMode(id)}
               className={cn(
                 'flex items-center justify-center gap-1.5 py-2 rounded-md text-xs font-medium transition-colors duration-150',
-                mode === id ? 'bg-white dark:bg-surface-dark-3 text-brand shadow-sm' : 'text-gray-500 dark:text-violet-300/55 hover:text-gray-700 dark:hover:text-violet-100/80',
+                mode === id ? 'bg-white dark:bg-surface-dark-3 text-brand shadow-sm' : 'text-gray-500 dark:text-violet-300/55 hover:text-gray-700 dark:hover:text-gray-100/80',
               )}
             >
               <Icon className="w-3.5 h-3.5" /> {label}

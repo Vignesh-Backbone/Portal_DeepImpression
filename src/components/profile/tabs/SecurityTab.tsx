@@ -333,7 +333,7 @@ function AccountSection({ user }: { user: MyProfile }) {
         </div>
         <div>
           <p className="text-xs font-medium text-gray-400 dark:text-violet-300/45 uppercase tracking-wider mb-1">Role</p>
-          <span className={cn('text-xs font-medium px-2.5 py-1 rounded-full', roleMap[user.role] ?? 'bg-gray-100 text-gray-600')}>
+          <span className={cn('text-xs font-medium px-2.5 py-1 rounded-full', roleMap[user.role] ?? 'bg-gray-100 text-gray-600 dark:text-gray-400')}>
             {roleLabel[user.role] ?? user.role}
           </span>
         </div>

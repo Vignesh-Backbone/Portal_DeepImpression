@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useEmployeeList } from '@/hooks/useTasks';
 
-const field = 'w-full rounded-md border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-800 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-violet-100';
+const field = 'w-full rounded-md border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-800 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-gray-100';
 
 export function ReassignRequest({ taskId }: { taskId: string }) {
   const qc = useQueryClient();

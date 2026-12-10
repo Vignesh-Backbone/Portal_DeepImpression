@@ -58,7 +58,7 @@ export function CredentialPreview({ c, access, isAdmin, onClose, onEdit, onDelet
           </div>
 
           {c.loginUrl && (
-            <a href={c.loginUrl} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 h-10 rounded-lg border border-gray-200 dark:border-violet-900/40 text-sm font-medium text-gray-800 dark:text-violet-100 hover:bg-gray-50 dark:hover:bg-white/5">
+            <a href={c.loginUrl} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 h-10 rounded-lg border border-gray-200 dark:border-violet-900/40 text-sm font-medium text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-white/5">
               <ExternalLink className="w-4 h-4" /> Open the login page
             </a>
           )}

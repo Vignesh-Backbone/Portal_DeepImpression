@@ -78,14 +78,14 @@ export default function SalaryCalculatorPage() {
         <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-violet-900/40 dark:bg-surface-dark-3">
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4">
             <p className="text-sm font-semibold text-gray-900 dark:text-white">{name.trim() ? `Salary structure: ${name.trim()}` : 'Salary structure'}</p>
-            <button onClick={copy} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-violet-100 dark:hover:bg-white/5"><Copy className="h-4 w-4" /> Copy table</button>
+            <button onClick={copy} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-gray-100 dark:hover:bg-white/5"><Copy className="h-4 w-4" /> Copy table</button>
           </div>
           <table className="mt-2 w-full">
             <thead><tr>{['Component', 'Annual', 'Monthly'].map((h, i) => <th key={h} className={cn('px-4 py-2 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-violet-300/55', i ? 'text-right' : 'text-left')}>{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-gray-100 dark:divide-white/5">
               {rows.map((r) => (
                 <tr key={r.key} className={cn(r.total && 'bg-gray-50 font-semibold dark:bg-white/5', r.key === 'takeHome' && 'text-emerald-700 dark:text-emerald-300')}>
-                  <td className="px-4 py-2 text-sm text-gray-800 dark:text-violet-100">{r.label}{r.note ? <span className="ml-2 text-xs font-normal text-gray-500 dark:text-violet-300/55">{r.note}</span> : null}</td>
+                  <td className="px-4 py-2 text-sm text-gray-800 dark:text-gray-100">{r.label}{r.note ? <span className="ml-2 text-xs font-normal text-gray-500 dark:text-violet-300/55">{r.note}</span> : null}</td>
                   <td className="px-4 py-2 text-right text-sm tabular-nums text-gray-900 dark:text-white">{inr(r.annual)}</td>
                   <td className="px-4 py-2 text-right text-sm tabular-nums text-gray-900 dark:text-white">{inr(r.monthly)}</td>
                 </tr>

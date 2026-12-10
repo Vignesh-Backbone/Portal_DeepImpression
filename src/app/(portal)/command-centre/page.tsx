@@ -15,7 +15,7 @@ const day = (d: string) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('en
 
 const card = 'rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-white/5';
 const th = 'px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-violet-300/55';
-const td = 'px-3 py-2 text-sm text-gray-800 dark:text-violet-100';
+const td = 'px-3 py-2 text-sm text-gray-800 dark:text-gray-100';
 const tone = { good: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', warn: 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300', bad: 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300', plain: 'bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-violet-200' };
 const Chip = ({ t, children }: { t: keyof typeof tone; children: React.ReactNode }) => <span className={cn('inline-block rounded-full px-2 py-0.5 text-xs font-medium', tone[t])}>{children}</span>;
 const changeTone = (v: number | null): keyof typeof tone => (v == null ? 'plain' : v <= -0.4 ? 'bad' : v <= -0.2 ? 'warn' : 'good');
@@ -164,14 +164,14 @@ export default function CommandCentrePage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {!brand ? (data?.dashboards ?? []).map((d) => <a key={d.key} className="rounded-lg bg-[#2B236C] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90" href={`/api/command-centre/dashboard/${d.key}`} target="_blank" rel="noreferrer">{d.label} ↗</a>) : brand.slug.startsWith('boat-') && data?.dashboards?.some((d) => d.key === 'boat') ? <a className="rounded-lg bg-[#2B236C] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90" href="/api/command-centre/dashboard/boat" target="_blank" rel="noreferrer">boAt full dashboard ↗</a> : null}
-          {brand ? <button className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-violet-100 dark:hover:bg-white/5" onClick={() => setOpen(null)}>← All brands</button> : null}
+          {brand ? <button className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-gray-100 dark:hover:bg-white/5" onClick={() => setOpen(null)}>← All brands</button> : null}
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Period">
         {PRESETS.map(([k, label]) => (
           <button key={k} aria-pressed={preset === k} onClick={() => { setPreset(k); if (k === 'custom' && !range && data?.today) setDraft({ from: `${data.today.slice(0, 8)}01`, to: data.today }); }}
-            className={cn('rounded-lg border px-3 py-1.5 text-sm font-medium', preset === k ? 'border-[#2B236C] bg-[#2B236C] text-white' : 'border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-violet-100 dark:hover:bg-white/5')}>{label}</button>
+            className={cn('rounded-lg border px-3 py-1.5 text-sm font-medium', preset === k ? 'border-[#2B236C] bg-[#2B236C] text-white' : 'border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-gray-100 dark:hover:bg-white/5')}>{label}</button>
         ))}
         {preset === 'custom' ? (
           <span className="flex flex-wrap items-center gap-2 text-sm text-gray-600 dark:text-violet-200/70">

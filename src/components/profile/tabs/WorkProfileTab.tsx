@@ -263,7 +263,7 @@ function TagPicker({ label, value, onChange, suggestions, placeholder }: {
             placeholder={placeholder}
             className="flex-1 min-w-0 px-3 py-1.5 text-sm bg-white border border-gray-200 rounded-lg text-gray-900 placeholder-gray-400 focus:ring-2 focus:ring-brand focus:outline-none dark:bg-white/5 dark:border-white/10 dark:text-white dark:placeholder-violet-300/40"
           />
-          <button type="submit" disabled={!draft.trim()} className="px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 disabled:opacity-40 dark:border-white/10 dark:text-violet-100 dark:hover:bg-white/10">
+          <button type="submit" disabled={!draft.trim()} className="px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 disabled:opacity-40 dark:border-white/10 dark:text-gray-100 dark:hover:bg-white/10">
             Add
           </button>
         </form>

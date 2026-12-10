@@ -62,7 +62,7 @@ function Flyby({ text, onDone }: { text: string; onDone: () => void }) {
   return createPortal(
     <div aria-hidden className="pointer-events-none fixed inset-x-0 top-16 z-[75] h-16 overflow-hidden">
       <div className="absolute left-0 top-2 flex items-center whitespace-nowrap animate-[flyby_7s_linear_forwards]">
-        <span className="rounded-l bg-amber-300 px-4 py-2 text-sm font-bold text-zinc-900 shadow-md">{text}</span>
+        <span className="rounded-l bg-amber-300 px-4 py-2 text-sm font-bold text-zinc-900 shadow-md dark:text-gray-100">{text}</span>
         <span className="w-6 border-t-2 border-zinc-500" />
         <Plane className="size-10 rotate-45 fill-brand text-brand" />
       </div>
@@ -117,7 +117,7 @@ export function FlightChip() {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-80 overflow-hidden rounded-2xl bg-[#FFFDF8] text-zinc-900 shadow-2xl ring-1 ring-black/10">
+        <div className="absolute right-0 top-full z-50 mt-2 w-80 overflow-hidden rounded-2xl bg-[#FFFDF8] text-zinc-900 shadow-2xl ring-1 ring-black/10 dark:text-gray-100">
           <div className="flex items-center justify-between bg-gradient-to-r from-brand to-fuchsia-600 px-4 py-2 text-[10px] font-bold tracking-[0.16em] text-white">
             <span>BOARDING PASS</span><span className={cn('rounded px-1.5 py-0.5 text-[10px]', STATUS_STYLE[status])}>{STATUS_LABEL[status].toUpperCase()}</span>
           </div>
@@ -187,7 +187,7 @@ export function DeparturesBoard() {
         <div className="rounded-xl border border-white/10 bg-white/5 p-4 text-sm text-zinc-200">
           <p className="font-semibold text-white">Turn your meetings into flights ✈</p>
           <p className="mt-1 text-xs text-zinc-400">{data.ready ? 'Connect your Google Calendar (read-only) and your meetings board here, with a boarding pass and a "Board now" button 10 minutes before.' : 'An admin needs to finish the Google sign-in setup first.'}</p>
-          {data.ready && <Link href="/settings?tab=calendar" className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#FFE9A8] px-3 py-1.5 text-xs font-semibold text-zinc-900"><CalendarPlus className="size-3.5" /> Connect Google Calendar</Link>}
+          {data.ready && <Link href="/settings?tab=calendar" className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#FFE9A8] px-3 py-1.5 text-xs font-semibold text-zinc-900 dark:text-gray-100"><CalendarPlus className="size-3.5" /> Connect Google Calendar</Link>}
         </div>
       ) : data.error ? (
         <p className="text-sm text-zinc-300">{data.error}</p>

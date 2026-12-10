@@ -138,10 +138,10 @@ function TallyFrom({ data }: { data: PnlData }) {
 }
 
 const DOC_STATE: Record<string, { label: string; tone: string; hint: string }> = {
-  COUNTED: { label: 'Counted', tone: 'bg-violet-100 text-violet-800', hint: 'No Tally upload covers this date yet, so it is in the numbers for now' },
+  COUNTED: { label: 'Counted', tone: 'bg-violet-100 text-violet-800 dark:text-violet-300', hint: 'No Tally upload covers this date yet, so it is in the numbers for now' },
   IN_TALLY: { label: 'In Tally', tone: 'bg-emerald-100 text-emerald-800', hint: 'Tally has it, so only the Tally voucher is counted' },
   NOT_IN_TALLY: { label: 'Not in Tally', tone: 'bg-amber-100 text-amber-900', hint: 'Tally covers this date but has no matching voucher. Not counted: check why it was not booked' },
-  WORKBOOK: { label: 'Workbook month', tone: 'bg-gray-100 text-gray-600', hint: 'This month takes its actuals from the cashflow workbook' },
+  WORKBOOK: { label: 'Workbook month', tone: 'bg-gray-100 text-gray-600 dark:text-gray-400', hint: 'This month takes its actuals from the cashflow workbook' },
   IGNORED: { label: 'Left out', tone: 'bg-gray-100 text-gray-500', hint: 'Left out by an admin' },
 };
 

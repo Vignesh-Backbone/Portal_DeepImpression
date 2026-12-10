@@ -140,7 +140,7 @@ function LeadModal({ id, today, isAdmin, onClose }: { id: string; today: string;
             <ul className="max-h-72 space-y-2 overflow-y-auto pr-1">
               {lead.activities.map((a) => (
                 <li key={a.id} className="rounded-lg bg-gray-50 px-3 py-2 text-sm dark:bg-surface-dark-3/50">
-                  <p className="text-gray-800 dark:text-violet-100">{a.text}</p>
+                  <p className="text-gray-800 dark:text-gray-100">{a.text}</p>
                   <p className="mt-0.5 text-[11px] text-gray-400">{a.kind === 'STAGE' ? 'Stage' : a.kind.charAt(0) + a.kind.slice(1).toLowerCase()} · {new Date(a.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</p>
                 </li>
               ))}
@@ -209,7 +209,7 @@ export function SalesBoard() {
                     <p className="text-sm font-medium text-gray-900 dark:text-white">{l.name}</p>
                     {l.company && <p className="text-xs text-gray-500">{l.company}</p>}
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      {l.valueInr != null && <span className="text-xs font-semibold tabular-nums text-gray-700 dark:text-violet-100">{inr(l.valueInr)}</span>}
+                      {l.valueInr != null && <span className="text-xs font-semibold tabular-nums text-gray-700 dark:text-gray-100">{inr(l.valueInr)}</span>}
                       <FollowChip lead={l} today={today} />
                     </div>
                     <select

@@ -61,11 +61,11 @@ export default function HRPage() {
 
       <div className="mb-4 flex flex-wrap gap-2">
         {isAdmin && (
-          <Link href="/hr/salary-calculator" className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-violet-100">
+          <Link href="/hr/salary-calculator" className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-gray-100">
             <Calculator className="h-4 w-4" /> Salary calculator (CTC split)
           </Link>
         )}
-        <Link href="/hr/letters" className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-violet-100">
+        <Link href="/hr/letters" className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-gray-100">
           <FileText className="h-4 w-4" /> {isAdmin ? 'HR letters (offer, appointment, NDA, relieving)' : 'My letters'}
         </Link>
       </div>

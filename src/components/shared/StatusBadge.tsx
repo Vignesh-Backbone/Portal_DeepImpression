@@ -72,7 +72,7 @@ export function StatusBadge({ status, size = 'md', showIcon = false, className }
 
   // Legacy path
   const key = (status as string).toLowerCase() as LegacyStatus;
-  const cfg = LEGACY_MAP[key] ?? { label: status as string, className: 'bg-slate-100 text-slate-600 border-slate-200' };
+  const cfg = LEGACY_MAP[key] ?? { label: status as string, className: 'bg-slate-100 text-slate-600 border-slate-200 dark:text-gray-400' };
 
   return (
     <span className={cn(

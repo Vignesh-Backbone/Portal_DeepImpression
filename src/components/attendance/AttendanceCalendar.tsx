@@ -220,10 +220,10 @@ export function AttendanceCalendar({ onRaiseRegularization }: AttendanceCalendar
                   <p className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Away · {format(date, 'd MMM')}</p>
                   {awayList.map((p) => (
                     <div key={p.userId} className="flex items-center gap-2 rounded-lg px-1 py-1">
-                      <span className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-violet-100 text-[9px] font-semibold text-violet-700">
+                      <span className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-violet-100 text-[9px] font-semibold text-violet-700 dark:text-violet-300">
                         {p.avatarUrl ? <img src={p.avatarUrl} alt="" className="size-full object-cover" /> : p.name.charAt(0)}
                       </span>
-                      <span className="truncate text-xs text-gray-800 dark:text-violet-100">{p.name}</span>
+                      <span className="truncate text-xs text-gray-800 dark:text-gray-100">{p.name}</span>
                       {p.half && <span className="ml-auto shrink-0 text-[10px] text-gray-400">½ day</span>}
                     </div>
                   ))}
@@ -283,7 +283,7 @@ function AwayThisWeek({ away, today }: { away: Record<string, AwayPerson[]>; tod
           {[...people.values()].map(({ p, days }) => (
             <span key={p.userId} className={cn('inline-flex items-center gap-1.5 rounded-full border bg-white py-0.5 pl-0.5 pr-2.5 text-xs dark:bg-surface-dark-2',
               days.includes(today) ? 'border-violet-400 text-violet-800 dark:text-violet-200' : 'border-gray-200 text-gray-700 dark:border-violet-900/40 dark:text-violet-200/80')}>
-              <span className="flex size-5 items-center justify-center overflow-hidden rounded-full bg-violet-100 text-[9px] font-semibold text-violet-700">
+              <span className="flex size-5 items-center justify-center overflow-hidden rounded-full bg-violet-100 text-[9px] font-semibold text-violet-700 dark:text-violet-300">
                 {p.avatarUrl ? <img src={p.avatarUrl} alt="" className="size-full object-cover" /> : p.name.charAt(0)}
               </span>
               <b className="font-medium">{p.name.split(' ')[0]}</b>

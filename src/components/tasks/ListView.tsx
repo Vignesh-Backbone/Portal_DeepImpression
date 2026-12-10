@@ -63,7 +63,7 @@ export function ListView({ tasks, onOpen }: ListViewProps) {
       <th className="px-4 py-3 text-left">
         <button
           onClick={() => toggleSort(col)}
-          className="flex items-center gap-1 text-xs font-medium text-gray-500 dark:text-violet-300/55 uppercase tracking-wider hover:text-gray-700 dark:hover:text-violet-100/80 transition-colors duration-150"
+          className="flex items-center gap-1 text-xs font-medium text-gray-500 dark:text-violet-300/55 uppercase tracking-wider hover:text-gray-700 dark:hover:text-gray-100/80 transition-colors duration-150"
         >
           {label} <SortIcon col={col} />
         </button>

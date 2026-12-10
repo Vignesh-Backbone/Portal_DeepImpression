@@ -301,4 +301,5 @@ textarea:disabled,
   --color-violet-600:  #7A71CF;
   --color-violet-700:  #A9A3DC;
   --color-violet-800:  #CCC8EB;
+  --color-violet-900:  #6B6B76; /* borders at /30-/40 alpha: lighter so lines show on the black canvas */
 }

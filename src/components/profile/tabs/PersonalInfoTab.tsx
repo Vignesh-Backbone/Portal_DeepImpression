@@ -227,7 +227,7 @@ export function PersonalInfoTab({ user, onDirtyChange, formRef }: PersonalInfoTa
             <button
               type="button"
               onClick={() => reset(defaultValues)}
-              className="px-3 py-2 text-sm font-medium text-gray-500 dark:text-violet-300/55 hover:text-gray-700 dark:hover:text-violet-100/80 transition-colors duration-150"
+              className="px-3 py-2 text-sm font-medium text-gray-500 dark:text-violet-300/55 hover:text-gray-700 dark:hover:text-gray-100/80 transition-colors duration-150"
             >
               Discard changes
             </button>

@@ -102,7 +102,7 @@ export function WfhApprovalsTab() {
   return (
     <div className="space-y-6">
       <section>
-        <h2 className="text-sm font-semibold text-gray-800 dark:text-violet-100 mb-2">Needs a decision <span className="font-normal text-gray-400">· {waiting}</span></h2>
+        <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-100 mb-2">Needs a decision <span className="font-normal text-gray-400">· {waiting}</span></h2>
         {waiting === 0 ? (
           <div className="rounded-2xl border border-gray-200 dark:border-violet-900/40 p-8 text-center text-sm text-gray-400 dark:text-violet-300/50">Nothing is waiting.</div>
         ) : (
@@ -114,7 +114,7 @@ export function WfhApprovalsTab() {
       </section>
       {recent.length > 0 && (
         <section>
-          <h2 className="text-sm font-semibold text-gray-800 dark:text-violet-100 mb-2">Recently decided</h2>
+          <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-100 mb-2">Recently decided</h2>
           <div className={box}>{recent.map((x) => x.node)}</div>
         </section>
       )}

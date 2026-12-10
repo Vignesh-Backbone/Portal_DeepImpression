@@ -91,7 +91,7 @@ export function ConnectLLMTab() {
           You&apos;ll be sent here to log in and approve access — no token to copy or manage.
         </p>
         <div className="flex items-center gap-2">
-          <code className="flex-1 text-xs font-mono bg-white dark:bg-surface-dark-2 border border-gray-200 dark:border-violet-900/40 rounded-lg px-3 py-2 overflow-x-auto whitespace-nowrap text-gray-800 dark:text-violet-100">
+          <code className="flex-1 text-xs font-mono bg-white dark:bg-surface-dark-2 border border-gray-200 dark:border-violet-900/40 rounded-lg px-3 py-2 overflow-x-auto whitespace-nowrap text-gray-800 dark:text-gray-100">
             {mcpUrl}
           </code>
           <CopyButton value={mcpUrl} label="Copy URL" />
@@ -132,7 +132,7 @@ export function ConnectLLMTab() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <code className="flex-1 text-xs font-mono bg-white dark:bg-surface-dark-2 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2 overflow-x-auto whitespace-nowrap text-gray-800 dark:text-violet-100">
+                  <code className="flex-1 text-xs font-mono bg-white dark:bg-surface-dark-2 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2 overflow-x-auto whitespace-nowrap text-gray-800 dark:text-gray-100">
                     {freshToken}
                   </code>
                   <CopyButton value={freshToken} label="Copy token" />

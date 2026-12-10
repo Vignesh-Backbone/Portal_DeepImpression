@@ -613,7 +613,7 @@ export function TaskDetailPanel({ taskId, onClose }: TaskDetailPanelProps) {
                       <p className={cn(
                         'text-sm font-semibold',
                         task.estimatedMinutes
-                          ? 'text-gray-800 dark:text-violet-100/80'
+                          ? 'text-gray-800 dark:text-gray-100/80'
                           : 'text-status-absent italic font-normal',
                       )}>
                         {task.estimatedMinutes ? formatEffort(task.estimatedMinutes) : 'Not set'}
@@ -654,7 +654,7 @@ export function TaskDetailPanel({ taskId, onClose }: TaskDetailPanelProps) {
                       </div>
                     ) : task.status === 'CLOSED' && task.actualMinutes ? (
                       <div className="space-y-1">
-                        <p className="text-sm font-semibold text-gray-800 dark:text-violet-100/80">
+                        <p className="text-sm font-semibold text-gray-800 dark:text-gray-100/80">
                           {formatEffort(task.actualMinutes)}
                         </p>
                         {task.estimatedMinutes && (() => {

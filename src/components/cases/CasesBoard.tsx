@@ -21,7 +21,7 @@ interface Data { canRaise: boolean; clients: { id: string; name: string }[]; ite
 const card = 'rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-white/5';
 const muted = 'text-xs text-gray-500 dark:text-violet-300/60';
 const field = 'rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900 placeholder:text-gray-400 dark:border-white/15 dark:bg-surface-dark-3 dark:text-white dark:placeholder:text-violet-300/40';
-const btn = 'rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-white/15 dark:text-violet-100 dark:hover:bg-white/5';
+const btn = 'rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-white/15 dark:text-gray-100 dark:hover:bg-white/5';
 const primary = 'rounded-lg bg-violet-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-violet-700 disabled:opacity-50';
 const TONE: Record<CaseStatus, string> = {
   OPEN: 'bg-sky-50 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300', WAITING_MARKETPLACE: 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
@@ -56,7 +56,7 @@ function RaiseForm({ clients, fixedClient, onDone }: { clients: Data['clients'];
       <textarea className={cn(field, 'md:col-span-3')} rows={2} placeholder="Details: ASINs, what was asked, what the marketplace said" value={f.details} onChange={(e) => set('details', e.target.value)} aria-label="Details" />
       <div className="flex flex-wrap items-center gap-3 md:col-span-3">
         <select className={field} value={f.priority} onChange={(e) => set('priority', e.target.value)} aria-label="Priority"><option value="NORMAL">Normal priority</option><option value="HIGH">High priority</option></select>
-        <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-violet-100"><input type="checkbox" checked={f.showClient} onChange={(e) => set('showClient', e.target.checked)} /> Brand can see it</label>
+        <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-100"><input type="checkbox" checked={f.showClient} onChange={(e) => set('showClient', e.target.checked)} /> Brand can see it</label>
         <button className={primary} disabled={busy || !f.clientId || f.caseId.trim().length < 2 || f.subject.trim().length < 3} onClick={go}>Log case</button>
       </div>
     </div>
@@ -74,7 +74,7 @@ function UpdateForm({ c, onDone }: { c: Case; onDone: () => void }) {
     <div className="mt-2 flex flex-wrap items-center gap-2">
       <input className={cn(field, 'min-w-64 flex-1')} placeholder="Add an update" value={text} onChange={(e) => setText(e.target.value)} aria-label="Update" />
       <select className={field} value={status} onChange={(e) => setStatus(e.target.value as CaseStatus)} aria-label="Status">{CASE_STATUSES.map((s) => <option key={s} value={s}>{CASE_STATUS_TEXT[s]}</option>)}</select>
-      {c.showClient ? <label className="flex items-center gap-1.5 text-xs text-gray-700 dark:text-violet-100"><input type="checkbox" checked={forClient} onChange={(e) => setForClient(e.target.checked)} /> Brand sees this update</label> : null}
+      {c.showClient ? <label className="flex items-center gap-1.5 text-xs text-gray-700 dark:text-gray-100"><input type="checkbox" checked={forClient} onChange={(e) => setForClient(e.target.checked)} /> Brand sees this update</label> : null}
       <button className={primary} disabled={busy || (!text.trim() && status === c.status)} onClick={go}>Save</button>
     </div>
   );
@@ -106,14 +106,14 @@ export function CasesBoard({ clientId, focus }: { clientId?: string; focus?: str
       {raise && data ? <RaiseForm clients={data.clients} fixedClient={clientId} onDone={() => { setRaise(false); refresh(); }} /> : null}
       {error ? <div className={cn(card, 'text-sm text-red-700 dark:text-red-300')}>{(error as Error).message}</div> : null}
       {isLoading ? <div className={cn(card, muted)}>Loading cases…</div> : null}
-      {data && !items.length ? <div className={cn(card, 'text-sm text-gray-700 dark:text-violet-100')}>{show === 'open' ? 'No open cases.' : 'No cases logged yet.'}</div> : null}
+      {data && !items.length ? <div className={cn(card, 'text-sm text-gray-700 dark:text-gray-100')}>{show === 'open' ? 'No open cases.' : 'No cases logged yet.'}</div> : null}
       {items.map((c) => (
         <div key={c.id} className={cn(card, c.priority === 'HIGH' && !isClosed(c.status) ? 'border-l-4 border-l-red-500' : '')}>
           <button type="button" className="flex w-full flex-wrap items-center gap-2 text-left" onClick={() => setOpen(open === c.id ? null : c.id)} aria-expanded={open === c.id}>
             <span className="font-mono text-sm font-semibold text-gray-900 dark:text-white">{c.caseId}</span>
             <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700 dark:bg-white/10 dark:text-violet-200">{c.platform}</span>
-            {!clientId ? <span className="text-sm font-medium text-gray-800 dark:text-violet-100">{c.client}{c.brand ? ` · ${c.brand}` : ''}</span> : c.brand ? <span className="text-sm text-gray-800 dark:text-violet-100">{c.brand}</span> : null}
-            <span className="min-w-0 flex-1 truncate text-sm text-gray-700 dark:text-violet-100">{c.subject}</span>
+            {!clientId ? <span className="text-sm font-medium text-gray-800 dark:text-gray-100">{c.client}{c.brand ? ` · ${c.brand}` : ''}</span> : c.brand ? <span className="text-sm text-gray-800 dark:text-gray-100">{c.brand}</span> : null}
+            <span className="min-w-0 flex-1 truncate text-sm text-gray-700 dark:text-gray-100">{c.subject}</span>
             <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', TONE[c.status])}>{CASE_STATUS_TEXT[c.status]}</span>
             <span className={muted}>{c.age}d</span>
           </button>
@@ -121,10 +121,10 @@ export function CasesBoard({ clientId, focus }: { clientId?: string; focus?: str
             <div className="mt-3 border-t border-gray-100 pt-3 dark:border-white/10">
               <div className={muted}>Raised by {c.raisedBy} on {when(c.createdAt)} · KAM {c.kam ?? 'not set'} · {c.showClient ? 'brand can see it' : 'hidden from the brand'}
                 {c.task ? <> · task <Link className="text-violet-700 underline dark:text-violet-300" href={`/tasks?task=${c.task.id}`}>{c.task.humanId}</Link></> : null}</div>
-              {c.details ? <p className="mt-2 whitespace-pre-wrap text-sm text-gray-800 dark:text-violet-100">{c.details}</p> : null}
+              {c.details ? <p className="mt-2 whitespace-pre-wrap text-sm text-gray-800 dark:text-gray-100">{c.details}</p> : null}
               <ol className="mt-3 flex flex-col gap-1.5 border-l-2 border-gray-200 pl-3 dark:border-white/15">
                 {c.updates.map((u, i) => (
-                  <li key={i} className="text-sm text-gray-800 dark:text-violet-100"><span className={muted}>{when(u.at)} · {u.byName}{u.client ? ' · shared with brand' : ''}</span><br />{u.text}</li>
+                  <li key={i} className="text-sm text-gray-800 dark:text-gray-100"><span className={muted}>{when(u.at)} · {u.byName}{u.client ? ' · shared with brand' : ''}</span><br />{u.text}</li>
                 ))}
               </ol>
               <UpdateForm c={c} onDone={refresh} />

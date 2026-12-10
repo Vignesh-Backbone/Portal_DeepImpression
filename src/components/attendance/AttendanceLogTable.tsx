@@ -142,7 +142,7 @@ export function AttendanceLogTable({ logs, regularizations = [], onRegularize }:
               <thead className="text-xs font-medium text-gray-500 dark:text-violet-300/55 uppercase tracking-wider bg-gray-50 dark:bg-surface-dark-3/50 border-b border-gray-100 dark:border-violet-900/40">
                 <tr>
                   <th className="px-5 py-3 text-left">
-                    <button onClick={() => setSortDir((d) => d === 'desc' ? 'asc' : 'desc')} className="flex items-center gap-1 hover:text-gray-700 dark:hover:text-violet-100/80 transition-colors duration-150">
+                    <button onClick={() => setSortDir((d) => d === 'desc' ? 'asc' : 'desc')} className="flex items-center gap-1 hover:text-gray-700 dark:hover:text-gray-100/80 transition-colors duration-150">
                       Date {sortDir === 'desc' ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
                     </button>
                   </th>

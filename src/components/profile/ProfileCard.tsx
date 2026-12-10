@@ -65,7 +65,7 @@ function EmploymentBadge({ type }: { type: string | null }) {
   };
   const label: Record<string, string> = { FULL_TIME: 'Full Time', PART_TIME: 'Part Time', CONTRACT: 'Contract' };
   return (
-    <span className={cn('text-xs font-medium px-2 py-0.5 rounded-full', map[type] ?? 'bg-gray-100 text-gray-600')}>
+    <span className={cn('text-xs font-medium px-2 py-0.5 rounded-full', map[type] ?? 'bg-gray-100 text-gray-600 dark:text-gray-400')}>
       {label[type] ?? type}
     </span>
   );

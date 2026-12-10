@@ -295,7 +295,7 @@ function CardStage({ anchorX, onClose, name, role, designation, avatarUrl, canPr
           )}
 
           {/* FRONT */}
-          <div className={cn(face, 'flex flex-col bg-[#FFFDF8] text-zinc-900 shadow-[0_24px_60px_-12px_rgba(40,10,90,0.45)] ring-1 ring-black/10', flipped && 'pointer-events-none')} style={{ fontSize: `${fs}rem` }}>
+          <div className={cn(face, 'flex flex-col bg-[#FFFDF8] text-zinc-900 shadow-[0_24px_60px_-12px_rgba(40,10,90,0.45)] ring-1 ring-black/10 dark:text-gray-100', flipped && 'pointer-events-none')} style={{ fontSize: `${fs}rem` }}>
             <div className="relative h-[31%] shrink-0 overflow-hidden bg-gradient-to-br from-brand via-violet-600 to-fuchsia-600">
               <div aria-hidden className="absolute inset-0 text-white opacity-25 [background-image:repeating-radial-gradient(circle_at_100%_0%,transparent_0_18px,currentColor_18px_19px)]" />
               <div aria-hidden className="absolute -bottom-12 -left-8 size-36 rounded-full bg-cyan-300/40 blur-2xl" />
@@ -320,7 +320,7 @@ function CardStage({ anchorX, onClose, name, role, designation, avatarUrl, canPr
               </div>
               <p className="mt-3 line-clamp-2 text-[1.35em] font-semibold leading-tight tracking-tight">{name}</p>
               <p className="mt-0.5 truncate text-[0.85em] text-zinc-500">{designation || <span className="capitalize">{role.toLowerCase()}</span>}</p>
-              {p?.department && <span className="mt-2 rounded-full bg-violet-100 px-2.5 py-0.5 text-[0.72em] font-semibold text-violet-700">{p.department}</span>}
+              {p?.department && <span className="mt-2 rounded-full bg-violet-100 px-2.5 py-0.5 text-[0.72em] font-semibold text-violet-700 dark:text-violet-300">{p.department}</span>}
               <span className={cn('mt-3 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[0.75em] font-medium',
                 active ? 'border-emerald-500/30 bg-emerald-50 text-emerald-700' : 'border-zinc-200 bg-zinc-50 text-zinc-500')}>
                 <span className={cn('size-1.5 rounded-full', active ? 'animate-pulse bg-emerald-500' : 'bg-zinc-400')} />
@@ -330,7 +330,7 @@ function CardStage({ anchorX, onClose, name, role, designation, avatarUrl, canPr
 
             <div className="mt-auto px-5 pb-4">
               <div className="mb-2 flex items-end justify-between text-[0.68em] text-zinc-500">
-                <span>{p?.joiningDate ? <>Since <b className="text-zinc-800">{new Date(p.joiningDate).getFullYear()}</b></> : 'Staff ID'}</span>
+                <span>{p?.joiningDate ? <>Since <b className="text-zinc-800 dark:text-gray-200">{new Date(p.joiningDate).getFullYear()}</b></> : 'Staff ID'}</span>
                 <span className="font-medium text-brand">Tap to flip ↻</span>
               </div>
               <div aria-hidden className="h-8 rounded-sm bg-[repeating-linear-gradient(90deg,#18181b_0_2px,transparent_2px_5px,#18181b_5px_6px,transparent_6px_10px,#18181b_10px_13px,transparent_13px_15px)] opacity-90" />

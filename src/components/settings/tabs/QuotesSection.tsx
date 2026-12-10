@@ -211,7 +211,7 @@ export function QuotesSection() {
           <p className={cn(
             'text-sm leading-snug line-clamp-2',
             quote.isActive
-              ? 'text-gray-800 dark:text-violet-100/80 italic'
+              ? 'text-gray-800 dark:text-gray-100/80 italic'
               : 'text-gray-400 dark:text-violet-300/45 line-through',
           )}>
             {quote.text}

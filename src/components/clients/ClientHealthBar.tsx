@@ -48,16 +48,16 @@ export function ClientHealthBar({ client, canManage, isAdmin }: { client: Client
         </span>
         <span className="ml-auto flex flex-wrap items-center gap-2">
           {client.driveFolderId ? (
-            <a href={folderUrl(client.driveFolderId)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border border-gray-200 dark:border-violet-900/40 text-gray-800 dark:text-violet-100 hover:bg-gray-50 dark:hover:bg-white/5">
+            <a href={folderUrl(client.driveFolderId)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border border-gray-200 dark:border-violet-900/40 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-white/5">
               <FolderOpen className="w-3.5 h-3.5" /> Open Drive folder
             </a>
           ) : canManage ? (
-            <button type="button" disabled={makeFolder.isPending} onClick={() => makeFolder.mutate()} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border border-dashed border-gray-300 dark:border-violet-900/60 text-gray-700 dark:text-violet-100 hover:bg-gray-50 dark:hover:bg-white/5 disabled:opacity-60">
+            <button type="button" disabled={makeFolder.isPending} onClick={() => makeFolder.mutate()} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border border-dashed border-gray-300 dark:border-violet-900/60 text-gray-700 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-white/5 disabled:opacity-60">
               {makeFolder.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FolderPlus className="w-3.5 h-3.5" />} Create Drive folder
             </button>
           ) : null}
           {isAdmin && (
-            <Link href="/finance" className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border border-gray-200 dark:border-violet-900/40 text-gray-800 dark:text-violet-100 hover:bg-gray-50 dark:hover:bg-white/5">
+            <Link href="/finance" className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium border border-gray-200 dark:border-violet-900/40 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-white/5">
               <Banknote className="w-3.5 h-3.5" /> Finance
             </Link>
           )}

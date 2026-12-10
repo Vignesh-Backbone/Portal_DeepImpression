@@ -234,7 +234,7 @@ export default function TaskTemplatesPage() {
                 </ol>
                 <div className="mt-4 flex items-center gap-2">
                   <button onClick={() => setUsing(t)} className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-hover"><Play className="size-3.5" /> Use</button>
-                  {canEdit && <button onClick={() => setEditing(t)} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-violet-900/40 dark:text-violet-100 dark:hover:bg-white/5"><Pencil className="size-3.5" /> Edit</button>}
+                  {canEdit && <button onClick={() => setEditing(t)} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-violet-900/40 dark:text-gray-100 dark:hover:bg-white/5"><Pencil className="size-3.5" /> Edit</button>}
                   {canEdit && <button onClick={() => { if (confirm(`Remove the “${t.name}” template? Tasks already made from it stay.`)) del.mutate(t.id); }} className="ml-auto rounded-lg p-1.5 text-gray-400 hover:text-status-absent" title="Remove"><Trash2 className="size-4" /></button>}
                 </div>
                 {t.createdBy && <p className="mt-2 text-[11px] text-gray-400">Made by {t.createdBy}</p>}

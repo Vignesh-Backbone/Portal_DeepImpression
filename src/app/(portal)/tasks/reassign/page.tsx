@@ -39,7 +39,7 @@ function Decide({ it, onDone }: { it: Item; onDone: () => void }) {
       </select>
       <input className={cn(field, 'min-w-56 flex-1')} placeholder="Note (needed to turn it down)" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Note" />
       <button disabled={busy || !to} onClick={() => act('approve')} className="rounded-lg bg-violet-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">Approve and reassign</button>
-      <button disabled={busy || note.trim().length < 3} onClick={() => act('reject')} className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 disabled:opacity-50 dark:border-white/10 dark:text-violet-100">Turn down</button>
+      <button disabled={busy || note.trim().length < 3} onClick={() => act('reject')} className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 disabled:opacity-50 dark:border-white/10 dark:text-gray-100">Turn down</button>
     </div>
   );
 }
@@ -62,10 +62,10 @@ export default function ReassignPage() {
           <div className="text-base font-semibold text-gray-900 dark:text-white">Task reassignment</div>
           <div className={muted}>{data?.decider ? 'Tasks people say are not theirs. Pick who should take each one, or turn it down with a note.' : 'Your requests to move a task to someone else. Arun decides them.'}</div>
         </div>
-        <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-violet-100"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Show decided ones</label>
+        <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-100"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Show decided ones</label>
       </div>
       {isLoading ? <div className={cn(card, muted)}>Loading…</div> : null}
-      {data && !data.items.length ? <div className={cn(card, 'text-sm text-gray-700 dark:text-violet-100')}>Nothing waiting.</div> : null}
+      {data && !data.items.length ? <div className={cn(card, 'text-sm text-gray-700 dark:text-gray-100')}>Nothing waiting.</div> : null}
       {data?.items.map((it) => (
         <div key={it.id} className={card}>
           <div className="flex flex-wrap items-center gap-2">
@@ -74,7 +74,7 @@ export default function ReassignPage() {
             {it.task?.client ? <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700 dark:bg-white/10 dark:text-violet-200">{it.task.client}</span> : null}
             <span className={cn('ml-auto rounded-full px-2 py-0.5 text-xs font-medium', it.status === 'PENDING' ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' : it.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300')}>{it.status === 'PENDING' ? 'Waiting' : it.status === 'APPROVED' ? `Moved to ${it.newPerson ?? '—'}` : 'Turned down'}</span>
           </div>
-          <div className="mt-1 text-sm text-gray-700 dark:text-violet-100"><b>{it.from.name}</b>: {it.reason}</div>
+          <div className="mt-1 text-sm text-gray-700 dark:text-gray-100"><b>{it.from.name}</b>: {it.reason}</div>
           <div className={cn(muted, 'mt-1')}>Asked {when(it.createdAt)}{it.suggested ? ` · suggests ${it.suggested.name}` : ''}{it.task?.dueDate ? ` · due ${when(it.task.dueDate)}` : ''}{it.decidedBy ? ` · decided by ${it.decidedBy} ${when(it.decidedAt)}` : ''}{it.note ? ` · note: ${it.note}` : ''}</div>
           {data.decider && it.status === 'PENDING' ? <Decide it={it} onDone={done} /> : null}
         </div>

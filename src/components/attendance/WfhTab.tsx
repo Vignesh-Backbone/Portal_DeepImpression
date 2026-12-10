@@ -84,7 +84,7 @@ export function WfhTab() {
     <div className="space-y-8">
       <RequestForm />
       <section>
-        <h3 className="text-sm font-semibold text-gray-800 dark:text-violet-100 mb-2">Your requests</h3>
+        <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100 mb-2">Your requests</h3>
         {isError ? (
           <p className="text-sm text-gray-500">Could not load them. <button type="button" className="text-brand underline" onClick={() => void refetch()}>Try again</button></p>
         ) : isLoading ? (

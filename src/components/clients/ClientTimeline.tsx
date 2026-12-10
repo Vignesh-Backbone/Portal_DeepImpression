@@ -71,7 +71,7 @@ function Item({ e, clientId, canDelete, onDelete }: { e: TimelineEvent; clientId
       <span className={cn('mt-0.5 size-8 shrink-0 rounded-full grid place-items-center', look.tone)}><Icon className="w-4 h-4" /></span>
       <div className="min-w-0 flex-1">
         {e.href ? <Link href={e.href} className="hover:text-brand hover:underline">{title}</Link> : title}
-        {e.detail && <p className="text-sm text-gray-700 dark:text-violet-100/80 whitespace-pre-wrap mt-0.5">{e.detail}</p>}
+        {e.detail && <p className="text-sm text-gray-700 dark:text-gray-100/80 whitespace-pre-wrap mt-0.5">{e.detail}</p>}
         <p className="text-xs text-gray-500 dark:text-violet-300/60 mt-0.5">
           {format(parseISO(e.at), 'd MMM yyyy, h:mm a')}{e.actor ? ` · ${e.actor}` : ''}
         </p>
@@ -105,7 +105,7 @@ export function ClientTimeline({ clientId }: { clientId: string }) {
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filter the timeline">
         {([['', 'Everything'], ...FILTERS.map((g) => [g, LOOK[g].label])] as [string, string][]).map(([id, label]) => (
           <button key={id || 'all'} type="button" aria-pressed={only === id} onClick={() => setOnly(id as TimelineGroup | '')}
-            className={cn('h-8 px-3 rounded-full text-[13px] font-medium border transition-colors', only === id ? 'bg-brand text-white border-brand' : 'border-gray-200 dark:border-violet-900/40 text-gray-700 dark:text-violet-100/85 hover:bg-gray-50 dark:hover:bg-white/5')}>
+            className={cn('h-8 px-3 rounded-full text-[13px] font-medium border transition-colors', only === id ? 'bg-brand text-white border-brand' : 'border-gray-200 dark:border-violet-900/40 text-gray-700 dark:text-gray-100/85 hover:bg-gray-50 dark:hover:bg-white/5')}>
             {label}
           </button>
         ))}
@@ -124,7 +124,7 @@ export function ClientTimeline({ clientId }: { clientId: string }) {
         <div className="space-y-5">
           {months.map(([m, list]) => (
             <section key={m}>
-              <h3 className="text-sm font-semibold text-gray-800 dark:text-violet-100 mb-1 sticky top-0 bg-[var(--background,transparent)] py-1">{format(parseISO(`${m}-01`), 'MMMM yyyy')}</h3>
+              <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100 mb-1 sticky top-0 bg-[var(--background,transparent)] py-1">{format(parseISO(`${m}-01`), 'MMMM yyyy')}</h3>
               <ul className="rounded-xl border border-gray-200 dark:border-violet-900/40 bg-white dark:bg-surface-dark-3 divide-y divide-gray-100 dark:divide-violet-900/25 px-4">
                 {list.map((e) => <Item key={e.id} e={e} clientId={clientId} canDelete onDelete={(id) => del.mutate(id)} />)}
               </ul>
@@ -132,7 +132,7 @@ export function ClientTimeline({ clientId }: { clientId: string }) {
           ))}
           {hasNextPage && (
             <div className="text-center">
-              <button type="button" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()} className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium border border-gray-200 dark:border-violet-900/40 rounded-lg text-gray-700 dark:text-violet-100 hover:bg-gray-50 dark:hover:bg-white/5">
+              <button type="button" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()} className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium border border-gray-200 dark:border-violet-900/40 rounded-lg text-gray-700 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-white/5">
                 {isFetchingNextPage ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageSquare className="w-4 h-4" />} Show older
               </button>
             </div>

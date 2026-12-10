@@ -78,7 +78,7 @@ function ReceiptsModal({ row, onClose }: { row: LedgerRow; onClose: () => void }
             {files.map((a) => (
               <li key={a.fileId} className="flex items-center gap-3 px-4 py-2.5 text-sm">
                 <Paperclip className="h-4 w-4 text-gray-400" />
-                <span className="flex-1 truncate text-gray-800 dark:text-violet-100">{a.name}</span>
+                <span className="flex-1 truncate text-gray-800 dark:text-gray-100">{a.name}</span>
                 <span className="text-xs text-gray-400">{Math.max(1, Math.round(a.size / 1024))} KB</span>
                 <a href={`/api/finance/ledger/${row.id}/file?fileId=${encodeURIComponent(a.fileId)}`} target="_blank" rel="noreferrer" className="text-brand" aria-label="Open"><ExternalLink className="h-4 w-4" /></a>
                 <button className="text-gray-400 hover:text-red-600" aria-label="Remove" disabled={remove.isPending} onClick={() => { if (confirm(`Remove ${a.name}? It goes to the Drive bin.`)) remove.mutate({ id: row.id, fileId: a.fileId }, { onSuccess: onClose }); }}><X className="h-4 w-4" /></button>
@@ -161,7 +161,7 @@ export function LedgerTab() {
             <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-violet-900/40 dark:bg-surface-dark-3">
               <p className="mb-2 text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-violet-300/55">Biggest categories</p>
               <div className="space-y-1.5">{data.byCategory.slice(0, 3).map((c) => (
-                <div key={c.category} className="grid grid-cols-[6rem_1fr_4.5rem] items-center gap-2 text-xs"><span className="truncate text-gray-600 dark:text-violet-200/70">{c.category}</span><Bar value={c.amount} max={data.byCategory[0].amount} color="#2B246D" /><span className="text-right tabular-nums">{inr(c.amount)}</span></div>
+                <div key={c.category} className="grid grid-cols-[6rem_1fr_4.5rem] items-center gap-2 text-xs"><span className="truncate text-gray-600 dark:text-violet-200/70">{c.category}</span><Bar value={c.amount} max={data.byCategory[0].amount} color="var(--color-brand)" /><span className="text-right tabular-nums">{inr(c.amount)}</span></div>
               ))}{data.byCategory.length === 0 && <p className="text-xs text-gray-400">Nothing yet.</p>}</div>
             </div>
           </div>

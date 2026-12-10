@@ -157,7 +157,7 @@ export function WrappedStory({ open, onClose, period, firstName }: { open: boole
                 <p className="text-xs text-white/80">Personality</p>
                 <p className="text-lg font-bold">{data.personality.name}</p>
               </div>
-              <button onClick={copy} className="relative z-20 mt-1 inline-flex items-center justify-center gap-2 rounded-full bg-white py-2.5 text-sm font-semibold text-zinc-900"><Copy className="size-4" /> Copy to share in Slack</button>
+              <button onClick={copy} className="relative z-20 mt-1 inline-flex items-center justify-center gap-2 rounded-full bg-white py-2.5 text-sm font-semibold text-zinc-900 dark:text-gray-100"><Copy className="size-4" /> Copy to share in Slack</button>
             </>
           )}
         </div>
@@ -186,7 +186,7 @@ export function WrappedCard({ firstName }: { firstName: string }) {
           <p className="text-sm text-white/80">{month.data ? `${month.data.finished} tasks, ${month.data.daysIn} days in, and your work personality.` : 'Tasks, power day, top client and more.'}</p>
         </div>
         <div className="flex gap-2">
-          <button onClick={() => setOpen('month')} className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-semibold text-violet-700 shadow-sm active:scale-[0.97]"><Play className="size-4" /> Last month</button>
+          <button onClick={() => setOpen('month')} className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-semibold text-violet-700 shadow-sm active:scale-[0.97] dark:text-violet-300"><Play className="size-4" /> Last month</button>
           <button onClick={() => setOpen('year')} className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-4 py-2 text-sm font-semibold backdrop-blur-sm hover:bg-white/25">This year</button>
         </div>
       </div>

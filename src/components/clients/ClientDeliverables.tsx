@@ -65,7 +65,7 @@ function Line({ clientId, l, canManage, onEdit }: { clientId: string; l: Deliver
       {open && (
         <ul className="mt-3 ml-1 space-y-1 text-[13px]">
           {l.matches.length === 0 ? <li className="text-gray-500 dark:text-violet-300/60">No finished tasks match yet this month.</li>
-            : l.matches.map((m) => <li key={m.id}><Link href={`/tasks?task=${m.id}`} className="text-gray-700 dark:text-violet-100/85 hover:text-brand hover:underline"><span className="font-mono text-xs text-gray-400 mr-1.5">{m.humanId}</span>{m.title}</Link></li>)}
+            : l.matches.map((m) => <li key={m.id}><Link href={`/tasks?task=${m.id}`} className="text-gray-700 dark:text-gray-100/85 hover:text-brand hover:underline"><span className="font-mono text-xs text-gray-400 mr-1.5">{m.humanId}</span>{m.title}</Link></li>)}
           {l.delivered > l.matches.length && <li className="text-xs text-gray-500">…and {l.delivered - l.matches.length} more</li>}
         </ul>
       )}

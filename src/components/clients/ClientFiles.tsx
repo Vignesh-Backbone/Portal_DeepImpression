@@ -82,7 +82,7 @@ export function ClientFiles({ client, canManage, isAdmin }: { client: Client; ca
             {shared && <span className="block mt-1 text-emerald-700 dark:text-emerald-400">{shared}</span>}
           </p>
           <button type="button" disabled={share.isPending} onClick={() => share.mutate(undefined, { onSuccess: (r) => setShared(`${r.added} added, ${r.already} already had access${r.failed.length ? `, ${r.failed.length} could not be added (${r.failed.map((x) => x.email).join(', ')})` : ''}.`) })}
-            className="inline-flex items-center gap-2 h-9 px-3 rounded-lg text-xs font-medium border border-gray-200 dark:border-violet-900/40 text-gray-800 dark:text-violet-100 hover:bg-gray-50 dark:hover:bg-white/5 disabled:opacity-60">
+            className="inline-flex items-center gap-2 h-9 px-3 rounded-lg text-xs font-medium border border-gray-200 dark:border-violet-900/40 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-white/5 disabled:opacity-60">
             {share.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Give the team access
           </button>
         </div>

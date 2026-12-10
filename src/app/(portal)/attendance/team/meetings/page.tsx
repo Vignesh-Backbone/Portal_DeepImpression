@@ -18,7 +18,7 @@ const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: 
 
 const PHASE: Record<MeetingPhase, { label: string; chip: string }> = {
   now:  { label: 'Now',  chip: 'border-sky-500/50 bg-sky-500/10 text-sky-700 dark:text-sky-300' },
-  next: { label: 'Next', chip: 'border-gray-200 bg-white text-gray-800 dark:border-violet-900/40 dark:bg-surface-dark-2 dark:text-violet-100' },
+  next: { label: 'Next', chip: 'border-gray-200 bg-white text-gray-800 dark:border-violet-900/40 dark:bg-surface-dark-2 dark:text-gray-100' },
   done: { label: 'Done', chip: 'border-gray-200 bg-gray-50 text-gray-400 dark:border-violet-900/30 dark:bg-surface-dark-2 dark:text-violet-300/40' },
 };
 

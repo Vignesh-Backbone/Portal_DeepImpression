@@ -40,7 +40,7 @@ export function TeamGrid({ tasks, onOpen }: { tasks: Task[]; onOpen: (t: Task) =
               {grid.people.map((p) => (
                 <th key={p.id} className="sticky top-0 z-20 w-[230px] min-w-[230px] border-b border-r border-gray-200 bg-gray-50 px-3 py-2 align-top dark:border-violet-900/40 dark:bg-[#131317]">
                   <div className="flex items-center gap-2">
-                    <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold', p.id === NOBODY ? 'bg-gray-200 text-gray-500 dark:bg-white/10 dark:text-violet-200/60' : 'bg-violet-100 text-brand dark:bg-violet-500/20 dark:text-violet-100')}>{p.id === NOBODY ? '?' : initials(p.name)}</span>
+                    <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold', p.id === NOBODY ? 'bg-gray-200 text-gray-500 dark:bg-white/10 dark:text-violet-200/60' : 'bg-violet-100 text-brand dark:bg-violet-500/20 dark:text-gray-100')}>{p.id === NOBODY ? '?' : initials(p.name)}</span>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-gray-900 dark:text-white">{p.name}</p>
                       <p className="text-[11px] font-normal text-gray-500 dark:text-violet-300/55">{p.open} open{p.overdue ? <span className="font-medium text-rose-600 dark:text-rose-400"> · {p.overdue} overdue</span> : null}</p>

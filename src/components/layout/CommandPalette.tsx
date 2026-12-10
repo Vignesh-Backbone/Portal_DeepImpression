@@ -168,7 +168,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       <button key={it.key} type="button" onMouseEnter={() => setActive(i)} onClick={() => go(it.href)}
         className={cn('flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm', i === active ? 'bg-brand/10 text-zinc-950 dark:bg-white/10 dark:text-white' : 'text-zinc-700 dark:text-zinc-300')}>
         {it.avatar
-          ? <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-violet-100 text-[10px] font-semibold text-violet-700">{it.avatar.url ? <img src={it.avatar.url} alt="" className="size-full object-cover" /> : getInitials(it.avatar.name)}</span>
+          ? <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-violet-100 text-[10px] font-semibold text-violet-700 dark:text-violet-300">{it.avatar.url ? <img src={it.avatar.url} alt="" className="size-full object-cover" /> : getInitials(it.avatar.name)}</span>
           : Icon && <Icon className="size-4 shrink-0 text-zinc-400" />}
         <span className="min-w-0 flex-1 truncate">{it.label}</span>
         {it.sub && <span className="shrink-0 truncate font-mono text-[11px] text-zinc-400">{it.sub}</span>}

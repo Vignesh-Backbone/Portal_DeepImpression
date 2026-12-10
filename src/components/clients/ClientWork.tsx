@@ -127,7 +127,7 @@ export function ClientWork({ clientId }: { clientId: string }) {
         <div className={cn(CARD, 'p-6')}>
           <p className="text-xs font-medium text-gray-400 dark:text-violet-300/45 uppercase tracking-wider">Finished tasks not in the record yet</p>
           <ul className="mt-2 divide-y divide-gray-100 dark:divide-white/5">
-            {log.unlogged.map((t) => <li key={t.id} className="py-2 flex items-center justify-between gap-3 text-sm"><span className="min-w-0 truncate text-gray-800 dark:text-violet-100/85"><span className="font-mono text-xs text-gray-400 mr-1.5">{t.humanId}</span>{t.title}<span className="text-gray-500"> · {t.doneByName ?? 'nobody assigned'} · {dayName(t.date)}</span></span>
+            {log.unlogged.map((t) => <li key={t.id} className="py-2 flex items-center justify-between gap-3 text-sm"><span className="min-w-0 truncate text-gray-800 dark:text-gray-100/85"><span className="font-mono text-xs text-gray-400 mr-1.5">{t.humanId}</span>{t.title}<span className="text-gray-500"> · {t.doneByName ?? 'nobody assigned'} · {dayName(t.date)}</span></span>
               <button type="button" onClick={() => { setFromTask(t); setEditing('new'); }} className="shrink-0 text-brand hover:underline">Log it</button></li>)}
           </ul>
         </div>

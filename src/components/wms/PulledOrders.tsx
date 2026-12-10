@@ -64,7 +64,7 @@ export function PulledOrders({ pool, connected, admin, busy, run }: { pool: Pool
           <p className="font-medium">{unmatched.length} SKU{unmatched.length > 1 ? 's are' : ' is'} not matched to a warehouse product yet</p>
           <div className="mt-2 flex flex-wrap gap-2">{unmatched.map((s) => <button key={s} className="rounded-md border border-amber-300 bg-white px-2 py-1 text-xs hover:bg-amber-100" onClick={() => { setMatching(s); setPick([{ code: '', per: 1 }]); }}>{s}{productOf(s) && ` · ${productOf(s).slice(0, 40)}`}</button>)}</div>
           {matching && (
-            <div className="mt-3 space-y-2 rounded-lg bg-white p-3 text-gray-900">
+            <div className="mt-3 space-y-2 rounded-lg bg-white p-3 text-gray-900 dark:text-gray-100">
               <p className="text-xs">One <b>{matching}</b> is (a combo: add each product):</p>
               {pick.map((p, i) => (
                 <div key={i} className="flex gap-2">

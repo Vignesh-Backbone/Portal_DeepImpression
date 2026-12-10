@@ -9,7 +9,7 @@ import type { DashboardOverview } from '@/hooks/useDashboard';
 
 const STAGES = [
   { key: 'TO_DO' as const,            label: 'To do',           color: '#A1A1AA' },
-  { key: 'IN_PROGRESS' as const,      label: 'In progress',     color: '#2B246D' },
+  { key: 'IN_PROGRESS' as const,      label: 'In progress',     color: 'var(--color-brand)' },
   { key: 'INTERNAL_REVIEW' as const,  label: 'Internal review', color: '#F59E0B' },
   { key: 'CLIENT_REVIEW' as const,    label: 'Client review',   color: '#06B6D4' },
   { key: 'DONE' as const,             label: 'Done',            color: '#10B981' },

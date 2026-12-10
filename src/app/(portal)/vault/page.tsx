@@ -78,7 +78,7 @@ function PasswordsTab() {
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by platform type">
           {([['', 'All', matches.length], ...PLATFORM_GROUPS.filter((g) => groupCounts.get(g)).map((g) => [g, g, groupCounts.get(g) ?? 0] as const)] as const).map(([id, label, n]) => (
             <button key={id || 'all'} type="button" onClick={() => setGroup(id as PlatformGroup | '')} aria-pressed={group === id}
-              className={cn('h-8 px-3 rounded-full text-[13px] font-medium border transition-colors', group === id ? 'bg-brand text-white border-brand' : 'border-gray-200 dark:border-violet-900/40 text-gray-700 dark:text-violet-100/85 hover:bg-gray-50 dark:hover:bg-white/5')}>
+              className={cn('h-8 px-3 rounded-full text-[13px] font-medium border transition-colors', group === id ? 'bg-brand text-white border-brand' : 'border-gray-200 dark:border-violet-900/40 text-gray-700 dark:text-gray-100/85 hover:bg-gray-50 dark:hover:bg-white/5')}>
               {label} <span className={group === id ? 'text-white/80' : 'text-gray-400 dark:text-violet-300/55'}>{n}</span>
             </button>
           ))}
@@ -104,7 +104,7 @@ function PasswordsTab() {
         <div className="space-y-6">
           {groups.map(([name, list]) => (
             <section key={name}>
-              <h2 className="text-sm font-semibold text-gray-800 dark:text-violet-100 mb-2">{name} <span className="font-normal text-gray-400 dark:text-violet-300/55">· {list.length}</span></h2>
+              <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-100 mb-2">{name} <span className="font-normal text-gray-400 dark:text-violet-300/55">· {list.length}</span></h2>
               <div className="rounded-2xl border border-black/10 dark:border-white/10 bg-white dark:bg-surface-dark-3 divide-y divide-gray-100 dark:divide-violet-900/25 overflow-hidden">
                 {list.map((c) => (
                   <LoginRow key={c.id} c={c} access={data?.access[c.id]} isAdmin={isAdmin} deleting={del.isPending}

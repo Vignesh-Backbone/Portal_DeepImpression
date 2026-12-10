@@ -41,7 +41,7 @@ export function ClientAccounts({ client, canManage = false }: { client: Client; 
             {a.platforms.length > 0 && (
               <ul className="mt-2 flex flex-wrap gap-1.5">
                 {a.platforms.map((p, j) => (
-                  <li key={j} className="inline-flex items-center gap-2 rounded-md border border-gray-200 bg-white px-2 py-1 text-xs text-gray-700 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-violet-100">
+                  <li key={j} className="inline-flex items-center gap-2 rounded-md border border-gray-200 bg-white px-2 py-1 text-xs text-gray-700 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-gray-100">
                     {platformLogo(p.name) && <img src={platformLogo(p.name)!} alt="" className="h-6 w-auto max-w-[72px] rounded-sm bg-white object-contain" />}
                     <span>
                     <span className="font-medium">{p.name}</span>
@@ -117,7 +117,7 @@ function BrandAsins({ clientId, clientName, brands, markets, canManage }: { clie
                 {perMarket.map((m) => {
                   const n = b.asins.filter((a) => a.market === m).length;
                   return (
-                    <li key={m} className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2 py-1 text-xs text-gray-700 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-violet-100">
+                    <li key={m} className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2 py-1 text-xs text-gray-700 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-gray-100">
                       <span className="font-medium">{m}</span> · {n} ASIN{n === 1 ? '' : 's'}
                       {canManage && <button type="button" onClick={() => startEdit(b, m)} aria-label={`Edit ${b.name} ASINs for ${m}`} className="text-brand hover:opacity-70"><Pencil className="h-3 w-3" /></button>}
                     </li>
@@ -142,7 +142,7 @@ function BrandAsins({ clientId, clientName, brands, markets, canManage }: { clie
       {canManage && (
         <div className="mt-3 flex gap-2">
           <input value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addBrand(); }} placeholder="Add a brand" maxLength={80} aria-label="New brand name" className={`${field} w-48`} />
-          <button type="button" onClick={addBrand} disabled={!newName.trim() || save.isPending} className="inline-flex items-center gap-1 rounded-md border border-gray-200 px-2.5 py-1.5 text-xs font-medium text-gray-700 disabled:opacity-50 dark:border-violet-900/40 dark:text-violet-100"><Plus className="h-3.5 w-3.5" /> Add</button>
+          <button type="button" onClick={addBrand} disabled={!newName.trim() || save.isPending} className="inline-flex items-center gap-1 rounded-md border border-gray-200 px-2.5 py-1.5 text-xs font-medium text-gray-700 disabled:opacity-50 dark:border-violet-900/40 dark:text-gray-100"><Plus className="h-3.5 w-3.5" /> Add</button>
         </div>
       )}
     </div>

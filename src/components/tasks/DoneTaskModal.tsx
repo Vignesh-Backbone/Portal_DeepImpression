@@ -86,7 +86,7 @@ export function DoneTaskModal({
             <div className="grid grid-cols-[1fr_1px_1fr] gap-0 bg-gray-50 dark:bg-surface-dark-3 rounded-lg p-4">
               <div className="pr-4">
                 <p className="text-xs font-medium text-gray-500 dark:text-violet-300/55 uppercase tracking-wider mb-1">Estimated</p>
-                <p className="text-lg font-semibold text-gray-700 dark:text-violet-100/80">
+                <p className="text-lg font-semibold text-gray-700 dark:text-gray-100/80">
                   {estimatedMinutes ? formatEffort(estimatedMinutes) : '—'}
                 </p>
               </div>
