@@ -6,6 +6,7 @@ import { parseBankStatement } from './bank';
 import { readPlanWorkbook } from './plan';
 import { computePnl, type LineLike } from './compute';
 import { reviewDocs, sameDoc, type DocLike } from './docs';
+import { periodLabel, rollup } from './periods';
 
 const book = (sheets: Record<string, unknown[][]>) => {
   const wb = XLSX.utils.book_new();
@@ -267,5 +268,41 @@ describe('weekly upload reminders', () => {
     expect(b.title).toBe('Monday upload: bank statements');
     expect(b.body).toContain('nothing uploaded yet');
     expect(reminderFor(['TALLY', 'BANK'], {})!.title).toBe('Monday upload: Tally Day Book and bank statements');
+  });
+});
+
+describe('P&L by month, quarter and year', () => {
+  const tax = (n: number) => ({ gstCharged: n, tdsByClients: 0, gstOnBills: 0, tdsOnVendors: 0 });
+  const months = ['2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12', '2027-01', '2027-02', '2027-03'];
+  const done = (i: number) => i < 8;   // actuals to November
+  const data = {
+    fy: 2026, months,
+    monthly: months.map((month, i) => ({ month, incomePlan: 100, incomeActual: done(i) ? 90 : null, expensePlan: 50, expenseActual: done(i) ? 60 : null,
+      taxPlan: tax(18), taxActual: done(i) ? tax(16) : null, receipts: null, payments: null, bankIn: null, bankOut: null })),
+    lines: [{ id: 'a', plan: Object.fromEntries(months.map((m) => [m, 100])), actual: Object.fromEntries(months.filter((_, i) => done(i)).map((m) => [m, 90])) }],
+    actualSource: months.map((_, i) => (i < 8 ? 'WORKBOOK' : 'TALLY')),
+  };
+
+  it('leaves months as they are', () => expect(rollup(data, 'month').months).toEqual(months));
+  it('adds up quarters, with Q3 partial (Oct and Nov in, Dec not)', () => {
+    const r = rollup(data, 'quarter');
+    expect(r.months).toEqual(['2026-Q1', '2026-Q2', '2026-Q3', '2026-Q4']);
+    expect(r.monthly.map((m) => [m.incomePlan, m.incomeActual, m.expenseActual])).toEqual([[300, 270, 180], [300, 270, 180], [300, 180, 120], [300, null, null]]);
+    expect(r.coverage['2026-Q3']).toEqual([2, 3]);
+    expect(r.monthly[2].taxActual).toEqual(tax(32));
+    expect(r.monthly[3].taxActual).toBeNull();
+    expect(r.lines[0].plan).toEqual({ '2026-Q1': 300, '2026-Q2': 300, '2026-Q3': 300, '2026-Q4': 300 });
+    expect(r.lines[0].actual).toEqual({ '2026-Q1': 270, '2026-Q2': 270, '2026-Q3': 180 });
+    expect(r.actualSource).toEqual(['WORKBOOK', 'WORKBOOK', 'TALLY', 'TALLY']);
+  });
+  it('adds up the year: full plan, actuals to date', () => {
+    const r = rollup(data, 'fy');
+    expect(r.months).toEqual(['2026-FY']);
+    expect([r.monthly[0].incomePlan, r.monthly[0].incomeActual, r.coverage['2026-FY']]).toEqual([1200, 720, [8, 12]]);
+  });
+  it('names the periods', () => {
+    expect(periodLabel('2026-Q3')).toBe('Q3 · Oct–Dec');
+    expect(periodLabel('2026-FY')).toBe('FY 26-27');
+    expect(periodLabel('2026-11')).toBeNull();
   });
 });

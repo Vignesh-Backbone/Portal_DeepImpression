@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { financeFetch } from '@/hooks/useFinance';
 import type { PnlData } from '@/lib/finance/pnl/server';
+import { periodLabel } from '@/lib/finance/pnl/periods';
 
 export type { PnlData };
 export type PnlLineRow = PnlData['lines'][number];
@@ -28,7 +29,7 @@ export function usePnlAction() {
   });
 }
 
-export const monthName = (m: string) => new Date(`${m}-01T12:00:00Z`).toLocaleDateString('en-IN', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+export const monthName = (m: string) => periodLabel(m) ?? new Date(`${m}-01T12:00:00Z`).toLocaleDateString('en-IN', { month: 'short', year: '2-digit', timeZone: 'UTC' });
 export const dayName = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—');
 /** ₹12.3L / ₹1.2Cr style for tight cells. */
 export const lakh = (n: number | null | undefined) => {

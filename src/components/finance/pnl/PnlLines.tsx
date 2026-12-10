@@ -7,7 +7,8 @@ import { BTN, BTN_GHOST, Field, INPUT, Modal, inr } from '@/components/finance/u
 import { lakh, monthName, usePnlAction, type PnlData, type PnlLineRow } from './usePnl';
 
 /** One side of the P&L (clients or costs): a row per line, a column per month. Actual on top, plan under it (click to change). */
-export function PnlLines({ data, kind }: { data: PnlData; kind: 'INCOME' | 'EXPENSE' }) {
+export function PnlLines({ data, kind, coverage = {}, editable = true }: { data: PnlData; kind: 'INCOME' | 'EXPENSE'; coverage?: Record<string, [number, number]>; editable?: boolean }) {
+  const partial = (k: string) => !!coverage[k] && coverage[k][0] > 0 && coverage[k][0] < coverage[k][1];
   const lines = data.lines.filter((l) => l.kind === kind);
   const sections = [...new Set(lines.map((l) => l.section))];
   const [edit, setEdit] = useState<PnlLineRow | 'new' | null>(null);
@@ -31,8 +32,8 @@ export function PnlLines({ data, kind }: { data: PnlData; kind: 'INCOME' | 'EXPE
           <thead className="bg-gray-50 text-left uppercase tracking-wider text-gray-500 dark:bg-white/[0.03] dark:text-violet-300/55">
             <tr>
               <th className="sticky left-0 z-10 bg-gray-50 px-3 py-2.5 dark:bg-surface-dark-3">{kind === 'INCOME' ? 'Client' : 'Cost'}</th>
-              {data.months.map((m) => <th key={m} className="px-2 py-2.5 text-right">{monthName(m)}</th>)}
-              <th className="px-3 py-2.5 text-right">Year</th>
+              {data.months.map((m) => <th key={m} className="px-2 py-2.5 text-right">{monthName(m)}{partial(m) && <span className="block text-[10px] font-normal normal-case text-amber-700">{coverage[m][0]} of {coverage[m][1]} months in</span>}</th>)}
+              {data.months.length > 1 && <th className="px-3 py-2.5 text-right">Year</th>}
             </tr>
           </thead>
           <tbody>
@@ -47,7 +48,7 @@ export function PnlLines({ data, kind }: { data: PnlData; kind: 'INCOME' | 'EXPE
                     const p = all.reduce((n, l) => n + (l.plan[m] ?? 0), 0), a = all.reduce((n, l) => n + (l.actual[m] ?? 0), 0);
                     return <td key={m} className="px-2 py-2 text-right tabular-nums"><span className="font-semibold text-gray-900 dark:text-white">{covered.has(m) ? lakh(a) : '—'}</span><br /><span className="text-gray-400">{lakh(p)}</span></td>;
                   })}
-                  <td className="px-3 py-2 text-right font-semibold tabular-nums text-gray-900 dark:text-white">{lakh(all.reduce((n, l) => n + l.actualTotal, 0))}<br /><span className="font-normal text-gray-400">{lakh(all.reduce((n, l) => n + l.planTotal, 0))}</span></td>
+                  {data.months.length > 1 && <td className="px-3 py-2 text-right font-semibold tabular-nums text-gray-900 dark:text-white">{lakh(all.reduce((n, l) => n + l.actualTotal, 0))}<br /><span className="font-normal text-gray-400">{lakh(all.reduce((n, l) => n + l.planTotal, 0))}</span></td>}
                 </tr>,
                 ...rows.map((l) => (
                   <tr key={l.id} className="group border-t border-gray-100 hover:bg-gray-50/60 dark:border-violet-900/30 dark:hover:bg-white/[0.02]">
@@ -57,10 +58,10 @@ export function PnlLines({ data, kind }: { data: PnlData; kind: 'INCOME' | 'EXPE
                       </button>
                       <p className="truncate text-[11px] text-gray-400">{[l.kam, l.aliases.length ? `${l.aliases.length} Tally name${l.aliases.length > 1 ? 's' : ''}` : 'No Tally name yet'].filter(Boolean).join(' · ')}</p>
                     </td>
-                    {data.months.map((m) => <PlanCell key={m} line={l} month={m} covered={covered.has(m)} good={good} />)}
-                    <td className="px-3 py-2 text-right tabular-nums">
+                    {data.months.map((m) => <PlanCell key={m} line={l} month={m} covered={covered.has(m)} good={good} editable={editable} judged={!partial(m)} />)}
+                    {data.months.length > 1 && <td className="px-3 py-2 text-right tabular-nums">
                       <span className="font-medium text-gray-900 dark:text-white">{lakh(l.actualTotal)}</span><br /><span className="text-gray-400">{lakh(l.planTotal)}</span>
-                    </td>
+                    </td>}
                   </tr>
                 )),
               ];
@@ -75,7 +76,7 @@ export function PnlLines({ data, kind }: { data: PnlData; kind: 'INCOME' | 'EXPE
   );
 }
 
-function PlanCell({ line, month, covered, good }: { line: PnlLineRow; month: string; covered: boolean; good: (p: number, a: number) => boolean }) {
+function PlanCell({ line, month, covered, good, editable = true, judged = true }: { line: PnlLineRow; month: string; covered: boolean; good: (p: number, a: number) => boolean; editable?: boolean; judged?: boolean }) {
   const act = usePnlAction();
   const [editing, setEditing] = useState(false);
   const [val, setVal] = useState('');
@@ -88,8 +89,8 @@ function PlanCell({ line, month, covered, good }: { line: PnlLineRow; month: str
   };
   return (
     <td className="px-2 py-2 text-right tabular-nums">
-      <span className={cn('font-medium', !covered ? 'text-gray-300 dark:text-violet-300/30' : !p && !a ? 'text-gray-300' : good(p, a) ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400')}>{covered ? lakh(a) : '—'}</span><br />
-      {editing ? (
+      <span className={cn('font-medium', !covered ? 'text-gray-300 dark:text-violet-300/30' : !p && !a ? 'text-gray-300' : !judged ? 'text-gray-900 dark:text-white' : good(p, a) ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400')}>{covered ? lakh(a) : '—'}</span><br />
+      {!editable ? <span className="text-gray-400" title={`Plan ${inr(p)} · switch to Month to change it`}>{lakh(p)}</span> : editing ? (
         <input autoFocus className="w-20 rounded border border-brand px-1 py-0.5 text-right text-xs dark:bg-surface-dark-2 dark:text-white" value={val}
           onChange={(e) => setVal(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEditing(false); }} />
       ) : (

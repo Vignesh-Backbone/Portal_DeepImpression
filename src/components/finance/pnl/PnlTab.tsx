@@ -9,6 +9,7 @@ import { PnlLines } from './PnlLines';
 import { Cashflow, CashflowCards } from './Cashflow';
 import { PNL_FOLDERS } from './folders';
 import { dayName, lakh, monthName, usePnl, usePnlAction, type PnlData } from './usePnl';
+import { PERIODS, rollup, type Period } from '@/lib/finance/pnl/periods';
 
 type View = 'cashflow' | 'months' | 'income' | 'expense' | 'receivables' | 'bank' | 'match' | 'docs' | 'uploads';
 type UploadKind = 'TALLY' | 'BANK' | 'PLAN';
@@ -21,6 +22,7 @@ const TD = 'px-3 py-2 text-right tabular-nums';
 export function PnlTab() {
   const [fy, setFy] = useState<number | null>(null);
   const [view, setView] = useState<View>('cashflow');
+  const [period, setPeriod] = useState<Period>('month');
   const [upload, setUpload] = useState<UploadKind | null>(null);
   const { data, isLoading, error } = usePnl(fy);
 
@@ -28,6 +30,9 @@ export function PnlTab() {
   if (error || !data) return <p className="py-10 text-center text-sm text-gray-500">{(error as Error | null)?.message ?? 'Could not load P&L & Cashflow.'}</p>;
 
   const noPlan = data.lines.length === 0;
+  // the tables below show months, quarters or the whole year; the cards above always add up the months with actuals
+  const shown = rollup(data, period);
+  const periodic = view === 'cashflow' || view === 'months' || view === 'income' || view === 'expense';
   const done = data.monthly.filter((m) => m.incomeActual != null);
   const sum = (f: (m: PnlData['monthly'][number]) => number | null) => done.reduce((n, m) => n + (f(m) ?? 0), 0);
   const incA = sum((m) => m.incomeActual), incP = sum((m) => m.incomePlan), expA = sum((m) => m.expenseActual), expP = sum((m) => m.expensePlan);
@@ -89,10 +94,22 @@ export function PnlTab() {
         ))}
       </div>
 
-      {view === 'cashflow' && <Cashflow data={data} />}
-      {view === 'months' && <Months data={data} />}
-      {view === 'income' && <PnlLines data={data} kind="INCOME" />}
-      {view === 'expense' && <PnlLines data={data} kind="EXPENSE" />}
+      {periodic && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-gray-500 dark:text-violet-300/55">Show by</span>
+          <div className="flex gap-1 rounded-lg bg-gray-100 p-1 dark:bg-surface-dark-3" role="group" aria-label="Show by month, quarter or financial year">
+            {PERIODS.map(([p, label]) => (
+              <button key={p} onClick={() => setPeriod(p)} aria-pressed={period === p} className={cn('rounded-md px-3 py-1 text-xs font-medium transition-colors', period === p ? 'bg-white text-gray-900 shadow-sm dark:bg-surface-dark-2 dark:text-white' : 'text-gray-500 hover:text-gray-700 dark:text-violet-300/60')}>{label}</button>
+            ))}
+          </div>
+          {period !== 'month' && <span className="text-xs text-gray-400">Plan is the whole {period === 'fy' ? 'year' : 'quarter'}; actual adds up the months that are in. A period still in progress says how many of its months are in.</span>}
+        </div>
+      )}
+
+      {view === 'cashflow' && <Cashflow data={shown} coverage={shown.coverage} />}
+      {view === 'months' && <Months data={shown} coverage={shown.coverage} />}
+      {view === 'income' && <PnlLines data={shown} kind="INCOME" coverage={shown.coverage} editable={period === 'month'} />}
+      {view === 'expense' && <PnlLines data={shown} kind="EXPENSE" coverage={shown.coverage} editable={period === 'month'} />}
       {view === 'receivables' && <Receivables data={data} />}
       {view === 'bank' && <Bank data={data} />}
       {view === 'match' && <Match data={data} />}
@@ -175,14 +192,15 @@ function Docs({ data }: { data: PnlData }) {
 
 const pct = (a: number, p: number) => (p ? `${Math.round((a / p) * 100)}% of plan` : 'no plan');
 
-function Months({ data }: { data: PnlData }) {
+function Months({ data, coverage = {} }: { data: PnlData; coverage?: Record<string, [number, number]> }) {
+  const part = (k: string) => (coverage[k] && coverage[k][0] > 0 && coverage[k][0] < coverage[k][1] ? coverage[k] : null);
   const net = (a: number | null, b: number | null) => (a == null || b == null ? null : a - b);
   return (
     <div className={cn(CARD, 'overflow-x-auto')}>
       <table className="w-full min-w-[900px] text-sm">
         <thead className="bg-gray-50 text-xs uppercase tracking-wider text-gray-500 dark:bg-white/[0.03] dark:text-violet-300/55">
           <tr>
-            <th className="px-3 py-2.5 text-left">Month</th>
+            <th className="px-3 py-2.5 text-left">{data.months[0]?.length === 7 ? 'Month' : 'Period'}</th>
             <th className={TH}>Income plan</th><th className={TH}>Income actual</th>
             <th className={TH}>Expense plan</th><th className={TH}>Expense actual</th>
             <th className={TH}>Profit plan</th><th className={TH}>Profit actual</th>
@@ -192,14 +210,14 @@ function Months({ data }: { data: PnlData }) {
         </thead>
         <tbody className="divide-y divide-gray-100 dark:divide-violet-900/30">
           {data.monthly.map((m, i) => {
-            const pa = net(m.incomeActual, m.expenseActual);
+            const pa = net(m.incomeActual, m.expenseActual), pt = part(m.month);
             return (
               <tr key={m.month}>
-                <td className="px-3 py-2 font-medium text-gray-900 dark:text-white">{monthName(m.month)}{data.actualSource[i] === 'WORKBOOK' && <span className="ml-1.5 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-normal text-gray-500 dark:bg-white/10" title="Actuals from the cashflow workbook">sheet</span>}</td>
+                <td className="px-3 py-2 font-medium text-gray-900 dark:text-white">{monthName(m.month)}{pt && <span className="ml-1.5 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-normal text-amber-700" title="Actuals so far; the plan is for the whole period">{pt[0]} of {pt[1]} months in</span>}{data.actualSource[i] === 'WORKBOOK' && <span className="ml-1.5 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-normal text-gray-500 dark:bg-white/10" title="Actuals from the cashflow workbook">sheet</span>}</td>
                 <td className={cn(TD, 'text-gray-500')}>{lakh(m.incomePlan)}</td>
-                <td className={cn(TD, m.incomeActual == null ? 'text-gray-300' : m.incomeActual >= m.incomePlan ? 'text-emerald-700' : 'text-rose-600')}>{lakh(m.incomeActual)}</td>
+                <td className={cn(TD, m.incomeActual == null ? 'text-gray-300' : pt ? 'text-gray-900 dark:text-white' : m.incomeActual >= m.incomePlan ? 'text-emerald-700' : 'text-rose-600')}>{lakh(m.incomeActual)}</td>
                 <td className={cn(TD, 'text-gray-500')}>{lakh(m.expensePlan)}</td>
-                <td className={cn(TD, m.expenseActual == null ? 'text-gray-300' : m.expenseActual <= m.expensePlan ? 'text-emerald-700' : 'text-rose-600')}>{lakh(m.expenseActual)}</td>
+                <td className={cn(TD, m.expenseActual == null ? 'text-gray-300' : pt ? 'text-gray-900 dark:text-white' : m.expenseActual <= m.expensePlan ? 'text-emerald-700' : 'text-rose-600')}>{lakh(m.expenseActual)}</td>
                 <td className={cn(TD, 'text-gray-500')}>{lakh(m.incomePlan - m.expensePlan)}</td>
                 <td className={cn(TD, 'font-medium', pa == null ? 'text-gray-300' : pa < 0 ? 'text-red-600' : 'text-gray-900 dark:text-white')}>{lakh(pa)}</td>
                 <td className={cn(TD, 'text-gray-600 dark:text-violet-200/70')}>{lakh(m.receipts)}</td>

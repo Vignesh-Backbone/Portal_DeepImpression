@@ -79,7 +79,7 @@ export function CashflowCards({ data }: { data: PnlData }) {
 }
 
 /** Every month side by side: invoice, GST, TDS, net cash, and the tax owed. Months without actuals show the plan in grey. */
-export function Cashflow({ data }: { data: PnlData }) {
+export function Cashflow({ data, coverage = {} }: { data: PnlData; coverage?: Record<string, [number, number]> }) {
   const cols = data.monthly.map(splitOf);
   const done = cols.filter((s) => s.actual);
   const cell = 'px-3 py-2 text-right tabular-nums whitespace-nowrap';
@@ -88,9 +88,9 @@ export function Cashflow({ data }: { data: PnlData }) {
       <table className="w-full min-w-[1500px] text-sm">
         <thead className="bg-gray-50 text-xs uppercase tracking-wider text-gray-500 dark:bg-white/[0.03] dark:text-violet-300/55">
           <tr>
-            <th className="sticky left-0 z-10 bg-gray-50 px-3 py-2.5 text-left dark:bg-surface-dark-2">Per month (₹)</th>
+            <th className="sticky left-0 z-10 bg-gray-50 px-3 py-2.5 text-left dark:bg-surface-dark-2">{data.months[0]?.length === 7 ? 'Per month' : 'Per period'} (₹)</th>
             {data.monthly.map((m, i) => (
-              <th key={m.month} className="px-3 py-2.5 text-right">{monthName(m.month)}<span className={cn('block text-[10px] font-normal normal-case', cols[i].actual ? 'text-emerald-700' : 'text-gray-400')}>{cols[i].actual ? 'actual' : 'plan'}</span></th>
+              <th key={m.month} className="px-3 py-2.5 text-right">{monthName(m.month)}<span className={cn('block text-[10px] font-normal normal-case', cols[i].actual ? 'text-emerald-700' : 'text-gray-400')}>{cols[i].actual ? (coverage[m.month] && coverage[m.month][0] < coverage[m.month][1] ? `actual · ${coverage[m.month][0]} of ${coverage[m.month][1]} months` : 'actual') : 'plan'}</span></th>
             ))}
             <th className="px-3 py-2.5 text-right">Actual so far</th>
           </tr>
