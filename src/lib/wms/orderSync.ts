@@ -61,6 +61,34 @@ export function parseShiprocketOrders(json: unknown): OrderLine[] {
   return out;
 }
 
+export interface OrderState { source: OrderLine['source']; orderId: string; statusSrc: string; awb: string }
+/**
+ * The current status of every order on a page of Shiprocket's list, shipped or not (a parcel cancelled or sent back
+ * after it was pulled must show it). Only the status and AWB: nothing about the customer.
+ */
+export function parseShiprocketStatuses(json: unknown): OrderState[] {
+  const root = json as { data?: unknown };
+  const list = (Array.isArray(root?.data) ? root.data : Array.isArray((root?.data as { data?: unknown })?.data) ? (root.data as { data: unknown[] }).data : []) as Record<string, unknown>[];
+  return list.filter((o) => s(o.id)).map((o) => {
+    const ships = (Array.isArray(o.shipments) ? o.shipments : o.shipments ? [o.shipments] : []) as Record<string, unknown>[];
+    const sh = ships[0] ?? {};
+    return { source: 'SHIPROCKET', orderId: s(o.id), statusSrc: s(o.status), awb: s(sh.awb ?? sh.awb_code ?? o.awb_code) };
+  });
+}
+
+/** Which pulled drafts have a newer courier status (or an AWB they lacked): draft id -> the new values. */
+export function statusChanges(drafts: Pick<Draft, 'id' | 'source' | 'orderId' | 'statusSrc' | 'awb'>[], states: OrderState[]): Map<string, { statusSrc: string; awb: string }> {
+  const now = new Map(states.filter((x) => x.statusSrc).map((x) => [`${x.source}|${x.orderId}`, x]));
+  const out = new Map<string, { statusSrc: string; awb: string }>();
+  for (const d of drafts) {
+    const x = now.get(`${d.source}|${d.orderId}`);
+    if (!x) continue;
+    const awb = d.awb || x.awb;
+    if (x.statusSrc !== d.statusSrc || awb !== d.awb) out.set(d.id, { statusSrc: x.statusSrc, awb });
+  }
+  return out;
+}
+
 const keyOf = (l: Pick<OrderLine, 'source' | 'orderId' | 'sku'>) => `${l.source}|${l.orderId}|${skuKey(l.sku)}`;
 
 /** The pulled lines not yet in the drafts (by source, order and SKU). Lines of the same order and SKU are added up. */

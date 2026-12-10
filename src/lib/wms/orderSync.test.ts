@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayOf, itemsFor, newLines, parseShiprocketOrders, planDay, readDrafts, readSkuMap } from './orderSync';
+import { dayOf, itemsFor, newLines, parseShiprocketOrders, parseShiprocketStatuses, planDay, readDrafts, readSkuMap, statusChanges } from './orderSync';
 
 const sample = { data: [
   { id: 101, channel_order_id: 'WEB-1', status: 'DELIVERED', customer_name: 'kept out', products: [{ name: 'Noni 500ml', channel_sku: 'NONI500', quantity: 2 }], shipments: [{ awb: 'AWB1', pickedup_timestamp: '2026-12-09 15:20:00' }] },
@@ -31,4 +31,17 @@ describe('Shiprocket orders into warehouse drafts', () => {
   });
   it('an SKU that is already a warehouse code needs no match', () => expect(itemsFor('b0noni', new Map(), new Set(['B0NONI']))).toEqual([{ code: 'B0NONI', per: 1 }]));
   it('reads dates', () => { expect(dayOf('2026-12-09 23:10:00')).toBe('2026-12-09'); expect(dayOf('')).toBe(''); });
+  it('reads every order\'s current status, without customer details, and finds the drafts to refresh', () => {
+    const states = parseShiprocketStatuses(sample);
+    expect(states.map((x) => [x.orderId, x.statusSrc, x.awb])).toEqual([['101', 'DELIVERED', 'AWB1'], ['102', 'IN TRANSIT', 'AWB2'], ['103', 'READY TO SHIP', ''], ['104', 'CANCELED', ''], ['105', 'PICKED UP', 'AWB5']]);
+    expect(JSON.stringify(states)).not.toContain('kept out');
+    const drafts = [
+      { id: 'D1', source: 'SHIPROCKET' as const, orderId: '101', statusSrc: 'IN TRANSIT', awb: 'AWB1' }, // now delivered
+      { id: 'D2', source: 'SHIPROCKET' as const, orderId: '102', statusSrc: 'IN TRANSIT', awb: '' },     // same status, AWB now known
+      { id: 'D3', source: 'SHIPROCKET' as const, orderId: '105', statusSrc: 'PICKED UP', awb: 'AWB5' },  // unchanged
+      { id: 'D4', source: 'SHIPROCKET' as const, orderId: '999', statusSrc: 'IN TRANSIT', awb: '' },     // older than the pull window: left as it is
+      { id: 'D5', source: 'EASYECOM' as const, orderId: '101', statusSrc: 'SHIPPED', awb: '' },          // another source with the same id
+    ];
+    expect([...statusChanges(drafts, states)]).toEqual([['D1', { statusSrc: 'DELIVERED', awb: 'AWB1' }], ['D2', { statusSrc: 'IN TRANSIT', awb: 'AWB2' }]]);
+  });
 });
