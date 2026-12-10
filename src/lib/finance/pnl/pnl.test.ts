@@ -120,6 +120,20 @@ describe('plan workbook', () => {
   });
 });
 
+describe('plan workbook: year-total columns after March', () => {
+  it('reads March from its own Plan column, not the "Ann Plan" next to it', () => {
+    const sheets = book({
+      Expenses: [
+        ['S.No', 'Expense Category', 'Vendor / Description', 'GST % (ITC)', 'TDS Section', 'TDS %', 'Feb-27', null, 'Mar-27', null, 'FY27 Annual'],
+        [null, null, null, null, null, null, 'Plan ₹ (Base)', 'Actual ₹ (Base)', 'Plan ₹ (Base)', 'Actual ₹ (Base)', 'Ann Plan (Base)', 'Ann Actual (Base)'],
+        ['1', 'Office', 'Office Rent (Landlord)', '18%', '194I', '10%', 180000, null, 180000, null, 2202000, 1600000],
+      ],
+    });
+    const { lines } = readPlanWorkbook(sheets);
+    expect(lines[0].plan).toEqual({ '2027-02': 180000, '2027-03': 180000 });
+  });
+});
+
 describe('P&L maths', () => {
   const months = ['2026-04', '2026-05'];
   const lines: LineLike[] = [

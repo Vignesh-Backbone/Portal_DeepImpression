@@ -31,13 +31,14 @@ function monthColumns(rows: Rows, from: number): { row: number; cols: [string, n
     if (labels.length < 2) continue;
     const cols = labels.map(([m, i], k): [string, number, number] => {
       const end = k + 1 < labels.length ? labels[k + 1][1] : i + 3;
-      let plan = i, actual = -1;
+      let plan = -1, actual = -1;
       for (let j = i; j < end; j++) {
         const h = norm(sub[j]);
-        if (/plan|budget/.test(h)) plan = j;
+        // The first Plan and Actual under the month: the year-total columns after March ("Ann Plan") are not March.
+        if (/plan|budget/.test(h)) { if (plan < 0) plan = j; }
         else if (actual < 0 && /^actual/.test(h)) actual = j;
       }
-      return [m, plan, actual];
+      return [m, plan < 0 ? i : plan, actual];
     });
     return { row: r, cols };
   }
