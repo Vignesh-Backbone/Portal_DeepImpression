@@ -35,11 +35,11 @@ export async function requireCommandCentre(): Promise<{ user: AuthenticatedUser;
 }
 
 /**
- * Does this person land on "My Brands" when they sign in? The KAMs (account lead of at least one client) and the
- * people named in SEES_ALL_PEOPLE do. Admins and the Operations team keep the general dashboard and open it from the menu.
+ * Does this person land on "My Brands" when they sign in? The KAMs (account lead of at least one client) do.
+ * Admins, the Operations team and the people in SEES_ALL_PEOPLE land on the Dashboard (their own tasks first) and
+ * open My Brands from the menu. Arun moved to the Dashboard on Vineeth's word, 10 Dec 2026.
  */
 export async function landsOnBrands(user: { id: string; role: string }): Promise<boolean> {
-  if (user.role === 'ADMIN') return false;
-  if (SEES_ALL_PEOPLE.has(user.id)) return true;
+  if (user.role === 'ADMIN' || SEES_ALL_PEOPLE.has(user.id)) return false;
   return (await prisma.client.count({ where: { accountLeadId: user.id } })) > 0;
 }
