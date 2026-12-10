@@ -1990,3 +1990,38 @@ model BrandCase {
   @@index([clientId])
   @@index([status])
 }
+
+/// Stock on its way to a marketplace for one product: in transit, an appointment booked, or an open purchase order.
+/// Counted in inventory health until it is marked received or cancelled. KAMs and Operations enter it (10 Dec 2026).
+model StockInbound {
+  id          String    @id @default(cuid()) @map("_id")
+  brand       String    // Command Centre brand slug, e.g. "jins", "bsy-noni"
+  platform    String    // as in the brand files, e.g. "Amazon", "Flipkart"
+  sku         String
+  product     String?
+  qty         Int
+  kind        String    // IN_TRANSIT | APPOINTMENT | OPEN_PO
+  ref         String?   // shipment ID, appointment ID or PO number
+  expected    String?   // yyyy-MM-dd it should reach the platform
+  status      String    @default("OPEN") // OPEN | RECEIVED | CANCELLED
+  createdById String
+  createdAt   DateTime  @default(now())
+  closedAt    DateTime?
+
+  @@index([brand, status])
+}
+
+/// A KAM's forecast settings for a brand and month: a general change in sales and the events coming up
+/// (sale days, festivals) with the DRR spike expected and for how many days.
+model BrandForecast {
+  id          String   @id @default(cuid()) @map("_id")
+  brand       String   // Command Centre brand slug
+  month       String   // yyyy-MM being forecast
+  growthPct   Float    @default(0)
+  events      Json     @default("[]") // [{ name, from, days, spikePct, platform? }]
+  note        String?
+  updatedById String
+  updatedAt   DateTime @updatedAt
+
+  @@unique([brand, month])
+}

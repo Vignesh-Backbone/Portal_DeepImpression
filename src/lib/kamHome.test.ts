@@ -57,7 +57,7 @@ describe('my brands', () => {
   });
   it('works out days of stock left', () => {
     const st = stockOf(brand(steady(), [K, [d(10), 'Flipkart', 'F1', 'Low one', 10, 1000, 10, 0, 0, 5], [d(10), 'Flipkart', 'F2', 'Out one', 3, 300, 3, 0, 0, 0], [d(10), 'Flipkart', 'F3', 'Fine one', 1, 100, 1, 0, 0, 5]]));
-    expect(st.tracked).toBe(3); expect(st.out).toBe(1); expect(st.low).toBe(1);   // F1: 5 in hand at 1 a day = 5 days; F3: 5 at 0.1 a day = 50 days
+    expect(st.tracked).toBe(3); expect(st.out).toBe(1); expect(st.low).toBe(1); expect(st.lines.find((l) => l.sku === 'F1')?.reorder).toBe(15);   // F1: 5 in hand at 1 a day = 5 days; F3: 5 at 0.1 a day = 50 days
     expect(st.lines[0].sku).toBe('F2');
   });
   it('brings an ads balance forward and raises an alert when few days are left', () => {

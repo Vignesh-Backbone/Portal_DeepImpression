@@ -156,22 +156,34 @@ export function planSignals(b: BrandView, plan: PlanView): Signal[] {
 
 // ── stock health ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export interface StockLine { platform: string; sku: string; product: string; stock: number; perDay: number; cover: number | null; state: 'out' | 'low' | 'ok' | 'slow' }
-export interface StockView { tracked: number; out: number; low: number; slow: number; lines: StockLine[] }
-export const LOW_COVER_DAYS = 14, SLOW_COVER_DAYS = 120;
+/**
+ * Inventory health (Vineeth, 10 Dec 2026): 20 days of cover is healthy. Cover counts the stock in hand plus what is on
+ * the way: stock in transit, a booked appointment and open purchase orders.
+ */
+export interface StockLine {
+  platform: string; sku: string; product: string; stock: number; inbound: number; perDay: number;
+  cover: number | null; coverAll: number | null; reorder: number; state: 'out' | 'low' | 'ok' | 'slow';
+}
+export interface StockView { tracked: number; out: number; low: number; slow: number; healthy: number; lines: StockLine[] }
+export const LOW_COVER_DAYS = 20, SLOW_COVER_DAYS = 120;
+/** Units on the way for one product on one platform. Key: `${platform}|${sku}`, both lower case. */
+export type InboundMap = Map<string, number>;
+export const inboundKey = (platform: string, sku: string) => `${platform.trim().toLowerCase()}|${sku.trim().toLowerCase()}`;
 
-/** Days of cover per product: stock in hand over the units sold a day in the month so far. Only products with a stock figure. */
-export function stockOf(b: BrandView): StockView {
+/** Days of stock left for each product with a stock figure, from what sold a day over the period shown. */
+export function stockOf(b: BrandView, inbound: InboundMap = new Map()): StockView {
   const span = new Map(b.platforms.map((p) => [p.platform, Math.max(1, daysBetween(p.from, p.to) + 1)]));
   const lines: StockLine[] = b.skus.filter((s) => s.stock != null).map((s) => {
-    const perDay = s.units / (span.get(s.platform) ?? 7), stock = s.stock as number, cover = perDay > 0 ? stock / perDay : null;
-    const state: StockLine['state'] = stock <= 0 ? 'out' : cover != null && cover < LOW_COVER_DAYS ? 'low' : cover == null || cover > SLOW_COVER_DAYS ? 'slow' : 'ok';
-    return { platform: s.platform, sku: s.sku, product: s.product, stock, perDay, cover, state };
+    const perDay = s.units / (span.get(s.platform) ?? 7), stock = s.stock as number, inb = inbound.get(inboundKey(s.platform, s.sku)) ?? 0;
+    const cover = perDay > 0 ? Math.max(0, stock) / perDay : null, coverAll = perDay > 0 ? (Math.max(0, stock) + inb) / perDay : null;
+    const reorder = perDay > 0 ? Math.max(0, Math.ceil(LOW_COVER_DAYS * perDay - Math.max(0, stock) - inb)) : 0;
+    const state: StockLine['state'] = stock <= 0 && inb <= 0 ? 'out' : coverAll != null && coverAll < LOW_COVER_DAYS ? 'low' : coverAll == null || coverAll > SLOW_COVER_DAYS ? 'slow' : 'ok';
+    return { platform: s.platform, sku: s.sku, product: s.product, stock, inbound: inb, perDay, cover, coverAll, reorder, state };
   });
   const rank = { out: 0, low: 1, slow: 2, ok: 3 };
   lines.sort((a, c) => rank[a.state] - rank[c.state] || c.perDay - a.perDay);
   const count = (st: StockLine['state']) => lines.filter((l) => l.state === st).length;
-  return { tracked: lines.length, out: count('out'), low: count('low'), slow: count('slow'), lines };
+  return { tracked: lines.length, out: count('out'), low: count('low'), slow: count('slow'), healthy: count('ok'), lines };
 }
 
 export function stockSignals(b: BrandView, st: StockView): Signal[] {

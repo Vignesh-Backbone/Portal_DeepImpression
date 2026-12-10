@@ -5,6 +5,8 @@ import { clientNames, slugMatches } from '@/lib/commandCentreScope';
 import { loadAmazonStock, loadCommandCentre, loadPlans, loadWalletSheets, DASHBOARDS } from '@/lib/commandCentreDrive';
 import type { BrandView } from '@/lib/commandCentre';
 import { istDayKey } from '@/lib/recurringSchedule';
+import { inboundKey, type InboundMap } from '@/lib/kamHome';
+import { forecastMonth, nextMonth, runRate, type ForecastEvent } from '@/lib/forecast';
 import { RETIRED_BRANDS, alertSignals, anomaliesOf, planFor, planSheetFor, planSignals, sortSignals, stockOf, stockSignals, walletSignals, walletsOf, mergeWallets, sheetWallets, type PlanSheet, type WalletRow, type WalletSheet } from '@/lib/kamHome';
 
 async function typedWallets(): Promise<WalletRow[]> {
@@ -33,17 +35,34 @@ export async function loadKamHome(scope: Scope, fresh = false) {
     loadAmazonStock(fresh).catch(() => new Map<string, Map<string, number>>()),
     prisma.client.findMany({ select: { name: true, brands: true, accountLead: { select: { name: true } } } }),
   ]);
-  const wallets = await walletRows(cc.brands, fresh);
+  const fmonth = nextMonth(today), slugs = cc.brands.map((b) => b.slug);
+  const [wallets, inbound, fsets] = await Promise.all([
+    walletRows(cc.brands, fresh),
+    prisma.stockInbound.findMany({ where: { brand: { in: slugs }, status: 'OPEN' }, orderBy: { createdAt: 'desc' } }),
+    prisma.brandForecast.findMany({ where: { brand: { in: slugs }, month: fmonth } }),
+  ]);
+  const inboundOf = (slug: string): InboundMap => {
+    const m: InboundMap = new Map();
+    for (const r of inbound.filter((x) => x.brand === slug)) m.set(inboundKey(r.platform, r.sku), (m.get(inboundKey(r.platform, r.sku)) ?? 0) + r.qty);
+    return m;
+  };
   const kamOf = (slug: string) => clients.find((c) => slugMatches(slug, clientNames(c)))?.accountLead?.name ?? null;
   const brands = cc.brands.map((raw) => {
-    const b = withStock(raw, stock.get(raw.slug)), plan = planFor(b, planSheetFor(b.slug, plans), today), st = stockOf(b), w = walletsOf(b, wallets, today);
+    const b = withStock(raw, stock.get(raw.slug)), plan = planFor(b, planSheetFor(b.slug, plans), today), st = stockOf(b, inboundOf(b.slug)), w = walletsOf(b, wallets, today);
     const signals = sortSignals([...alertSignals(b.alerts), ...anomaliesOf(b), ...planSignals(b, plan), ...stockSignals(b, st), ...walletSignals(w)]);
     return {
       slug: b.slug, name: b.name, currency: b.currency, kam: kamOf(b.slug), lastDate: b.lastDate,
       revenue: b.cur.revenue, units: b.cur.units, adSpend: b.cur.adSpend, adSales: b.cur.adSales, revenueChange: b.revenueChange, acos: b.acos, tacos: b.tacos,
       platforms: b.platforms.map((p) => ({ platform: p.platform, lastDate: p.lastDate, revenue: p.cur.revenue, revenueChange: p.revenueChange, adSpend: p.cur.adSpend, acos: p.acos })),
       spark: b.days.slice(-14).map((d) => d.revenue),
-      plan, stock: { tracked: st.tracked, out: st.out, low: st.low, slow: st.slow, lines: st.lines.filter((l) => l.state !== 'ok').slice(0, 8) }, wallets: w, signals,
+      plan, stock: { tracked: st.tracked, out: st.out, low: st.low, slow: st.slow, healthy: st.healthy, lines: st.lines }, wallets: w, signals,
+      skus: b.skus.map((k) => ({ platform: k.platform, sku: k.sku, product: k.product, revenue: k.revenue, units: k.units, prevUnits: k.prevUnits, adSpend: k.adSpend, adSales: k.adSales, stock: k.stock })),
+      inbound: inbound.filter((x) => x.brand === b.slug).map((x) => ({ id: x.id, platform: x.platform, sku: x.sku, product: x.product, qty: x.qty, kind: x.kind, ref: x.ref, expected: x.expected })),
+      forecast: (() => {
+        const set = fsets.find((f) => f.brand === b.slug), input = { growthPct: set?.growthPct ?? 0, events: ((set?.events ?? []) as unknown as ForecastEvent[]) };
+        const rate = runRate(b.days, 30), f = forecastMonth(rate, fmonth, input);
+        return { month: fmonth, rateDays: rate.days, rateUnits: rate.units, rateRevenue: rate.revenue, input, note: set?.note ?? null, units: f.units, revenue: f.revenue, baseUnits: f.baseUnits, baseRevenue: f.baseRevenue, eventUnits: f.eventUnits, eventRevenue: f.eventRevenue, byDay: f.byDay };
+      })(),
       fullDashboard: Object.entries(DASHBOARDS).find(([, d]) => slugMatches(b.slug, [d.brand.replace(/[^a-z0-9]/g, '')]))?.[0] ?? null,
     };
   });
