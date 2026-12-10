@@ -1,6 +1,6 @@
 'use client';
 
-/** Admins only: connect the mailbox the Ops team copy (info@), read past mails into Cases, see IDs that matched no brand. */
+/** Admins only: connect the mailbox the Ops team copy (info@), read past mails into Cases, (IDs that matched no brand are sorted out in UnmatchedCases). */
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
@@ -13,7 +13,7 @@ const when = (s: string) => new Date(s).toLocaleString('en-GB', { day: 'numeric'
 export function CaseMailCard() {
   const qc = useQueryClient(), sp = useSearchParams();
   const { data } = useQuery({ queryKey: ['case-mail'], retry: false, queryFn: async (): Promise<State | null> => { const r = await fetch('/api/admin/case-mail'); if (!r.ok) return null; return (await r.json()).data; } });
-  const [days, setDays] = useState('180'), [busy, setBusy] = useState<string | null>(null), [open, setOpen] = useState(false);
+  const [days, setDays] = useState('180'), [busy, setBusy] = useState<string | null>(null);
   useEffect(() => {
     if (sp?.get('mail') === 'connected') toast.success('Mailbox connected. Read the past mails to fill Cases.');
     if (sp?.get('mailError')) toast.error(sp.get('mailError'));
@@ -34,7 +34,6 @@ export function CaseMailCard() {
     finally { setBusy(null); qc.invalidateQueries({ queryKey: ['case-mail'] }); qc.invalidateQueries({ queryKey: ['cases'] }); }
   };
   const disconnect = async () => { await fetch('/api/admin/case-mail', { method: 'DELETE' }); qc.invalidateQueries({ queryKey: ['case-mail'] }); };
-  const clear = async () => { await fetch('/api/admin/case-mail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clearUnmatched: true }) }); qc.invalidateQueries({ queryKey: ['case-mail'] }); };
 
   return (
     <div className="rounded-xl border border-gray-200 bg-white p-3 text-sm dark:border-white/10 dark:bg-white/[0.03]">
@@ -56,17 +55,6 @@ export function CaseMailCard() {
           </>
         )}
       </div>
-      {data.unmatched.length ? (
-        <div className="mt-2">
-          <button className="text-sm text-amber-700 underline dark:text-amber-300" onClick={() => setOpen((o) => !o)}>{data.unmatched.length} case IDs found in mails with no brand named. {open ? 'Hide' : 'Show'}</button>
-          {open ? (
-            <div className="mt-2 flex flex-col gap-1">
-              {data.unmatched.map((u) => <div key={u.caseId} className="text-gray-700 dark:text-gray-200"><span className="font-mono">{u.caseId}</span> · {u.text} <span className="text-gray-500 dark:text-gray-400">({u.subject}, {when(u.at)})</span></div>)}
-              <div className="text-gray-500 dark:text-gray-400">Log these by hand with &quot;Log case&quot; if they belong to a brand. <button className="underline" onClick={clear}>Clear this list</button></div>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
     </div>
   );
 }

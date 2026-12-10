@@ -36,7 +36,7 @@ export async function scanCaseMail(days: number, pageToken?: string | null, budg
       for (const c of casesInMail(mail, clients)) {
         const r = await apply(c, mail, who);
         if (r === 'created') out.created++; else if (r === 'updated') out.updated++;
-        else if (r === 'unmatched' && !unmatched.some((u) => u.caseId === c.caseId)) { out.unmatched++; unmatched.unshift({ caseId: c.caseId, text: c.text, subject: mail.subject, at: mail.at.toISOString() }); }
+        else if (r === 'unmatched' && !unmatched.some((u) => u.caseId === c.caseId)) { out.unmatched++; unmatched.unshift({ caseId: c.caseId, text: c.text, subject: mail.subject, at: mail.at.toISOString(), platform: c.platform, ...(c.status ? { status: c.status } : {}) }); }
       }
     }
     token = page.next ?? undefined;
@@ -58,16 +58,23 @@ async function apply(c: MailCase, mail: { id: string; at: Date; subject: string;
     return 'updated';
   }
   if (!c.clientId) return 'unmatched';
+  await createMailCase({ ...c, clientId: c.clientId }, { at: mail.at, subject: mail.subject, fromName: mail.fromName, src: mail.id }, who);
+  return 'created';
+}
+
+/** Makes the case (and, unless already closed, the KAM's task) for a case ID read from a mail, once its brand is known. */
+export async function createMailCase(c: { caseId: string; clientId: string; platform: string; text: string; status?: string }, mail: { at: Date; subject: string; fromName?: string; src?: string }, who: { id: string; name: string }) {
   const status = c.status ?? 'WAITING_MARKETPLACE';
+  const update: Update = { at: mail.at.toISOString(), byId: who.id, byName: who.name, text: c.text, client: false, ...(mail.src ? { src: mail.src } : {}), ...(c.status ? { status: c.status as Update['status'] } : {}) };
   const subject = c.text.length > 140 ? `${c.text.slice(0, 137)}…` : c.text;
   const made = await prisma.brandCase.create({
-    data: { clientId: c.clientId, platform: c.platform, caseId: c.caseId, subject, details: `${c.text}\n\nRead from the mail "${mail.subject}" (${mail.fromName}).`, status, raisedById: who.id, updates: [update] as object[], source: 'MAIL', createdAt: mail.at, ...(isClosed(status) ? { resolvedAt: mail.at } : {}) },
+    data: { clientId: c.clientId, platform: c.platform, caseId: c.caseId, subject, details: `${c.text}\n\nRead from the mail "${mail.subject}"${mail.fromName ? ` (${mail.fromName})` : ''}.`, status, raisedById: who.id, updates: [update] as object[], source: 'MAIL', createdAt: mail.at, ...(isClosed(status) ? { resolvedAt: mail.at } : {}) },
   });
   if (!isClosed(status)) {
     const task = await caseTask({ ...made, details: made.details }, who.id, who.name);
     await prisma.brandCase.update({ where: { id: made.id }, data: { taskId: task.id } });
   }
-  return 'created';
+  return made;
 }
 
 /**

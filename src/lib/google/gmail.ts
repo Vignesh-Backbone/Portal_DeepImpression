@@ -20,7 +20,7 @@ export class GmailError extends Error {
 export interface CaseMailState {
   refreshToken?: string; email?: string | null; connectedAt?: string; lastScanAt?: string;
   lastScan?: { scanned: number; created: number; updated: number; days: number };
-  unmatched?: { caseId: string; text: string; subject: string; at: string }[];
+  unmatched?: { caseId: string; text: string; subject: string; at: string; platform?: string; status?: string }[];
 }
 
 export const gmailClient = (): OAuthClient | null => oauthClient();
