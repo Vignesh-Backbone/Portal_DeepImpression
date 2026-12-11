@@ -2,6 +2,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { SEES_ALL_PEOPLE } from '@/lib/commandCentreAccess';
+import { OPS_TEAM } from '@/lib/clientPortal/preview';
 import { generateHumanId } from '@/lib/taskIds';
 import { createTaskHistory } from '@/lib/taskHistory';
 import { createNotification } from '@/lib/notifications';
@@ -9,7 +10,7 @@ import { isOpsLike } from '@/lib/brandCases';
 
 /** null = every client (Ops, admins, Arun); otherwise the clients this person is the account lead of. */
 export async function caseClients(user: { id: string; role: string; department?: string | null }): Promise<string[] | null> {
-  if (isOpsLike(user, SEES_ALL_PEOPLE.has(user.id))) return null;
+  if (isOpsLike(user, SEES_ALL_PEOPLE.has(user.id) || OPS_TEAM.has(user.id))) return null;
   return (await prisma.client.findMany({ where: { accountLeadId: user.id }, select: { id: true } })).map((c) => c.id);
 }
 

@@ -9,6 +9,8 @@ import { loadKamHome } from '@/lib/kamHomeData';
 import { KINDS, dayName, money, summarise, type Kind } from '@/lib/clientWork';
 import { SignOutButton } from './SignOutButton';
 import { Message } from './Frame';
+import { dailyLog, windowStart } from '@/lib/clientDaily';
+import { isClosed } from '@/lib/brandCases';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,6 +45,15 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
       select: { id: true, date: true, title: true, team: true, job: true, count: true, minutes: true, kind: true, amount: true, currency: true, how: true, proofUrl: true, doneByName: true } }),
     prisma.client.findUnique({ where: { id: client.id }, select: { accountLead: { select: { name: true } } } }),
   ]);
+  // the last 7 days of work and the brand's shared cases, for "This week at Backbone"
+  const weekFrom = windowStart(7), weekSince = new Date(Date.now() - 8 * 864e5);
+  const [weekWork, caseRows] = await Promise.all([
+    prisma.clientWork.findMany({ where: { clientId: client.id, status: 'APPROVED', date: { gte: weekFrom } }, take: 300, select: { date: true, title: true, team: true, doneByName: true } }),
+    prisma.brandCase.findMany({ where: { clientId: client.id, showClient: true }, take: 300, select: { caseId: true, platform: true, subject: true, status: true, createdAt: true, resolvedAt: true, updatedAt: true, updates: true } }),
+  ]);
+  const week = dailyLog(weekWork, caseRows.filter((c) => c.createdAt >= weekSince || c.updatedAt >= weekSince), weekFrom);
+  const weekItems = week.flatMap((d) => d.items.map((i) => ({ ...i, day: d.day })));
+  const openCases = caseRows.filter((c) => !isClosed(c.status)).length, waitingYou = caseRows.filter((c) => c.status === 'WAITING_BRAND').length;
   const brands = inRegions((home?.brands ?? []).map((b) => ({ ...b, region: regionOfCurrency(b.currency) })), viewer.regions), s = summarise(wins);
   // one currency only: adding rupees to dirhams would be a wrong number
   const cur = brands[0]?.currency, same = brands.filter((b) => b.currency === cur);
@@ -125,6 +136,21 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
               {spark.length > 1 ? <><p className="mt-1 text-sm text-gray-600">Your last {spark.length} days of sales. Open for marketplaces, ad spend and ad cost.</p><div className="mt-3"><Spark values={spark} /></div></> : <p className="mt-1 text-sm text-gray-600">Sales, units, ad spend and ad cost by marketplace, against last month.</p>}
             </Link>
           )}
+        </div>
+
+        <div className="mt-10 flex items-baseline justify-between"><h2 className="text-sm font-semibold text-gray-900">This week at Backbone</h2><Link href={`/client/daily${q}`} className="text-sm text-[#2B246D] hover:underline">Day by day</Link></div>
+        <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <div className="rounded-2xl border border-gray-200 bg-white px-5 py-2 lg:col-span-2">
+            {weekItems.length ? <ul className="divide-y divide-gray-100">{weekItems.slice(0, 8).map((i, k) => <li key={k} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3"><span className="w-14 shrink-0 text-xs text-gray-500">{dayName(i.day)}</span><span className="min-w-[200px] flex-1 text-sm text-gray-900">{i.title}</span><span className="text-xs text-gray-500">{i.kind === 'case' ? 'Case' : i.detail}</span></li>)}</ul>
+              : <p className="py-3 text-sm text-gray-600">Your team&apos;s work for this week will show here as it is logged.</p>}
+            {weekItems.length > 8 ? <p className="pb-2 text-xs text-gray-500">and {weekItems.length - 8} more this week</p> : null}
+          </div>
+          <Link href={`/client/cases${q}`} className="rounded-2xl border border-gray-200 bg-white p-5 hover:border-[#2B246D]/40">
+            <p className="text-[11px] uppercase tracking-wider text-gray-500">Cases with the marketplaces</p>
+            <p className="mt-1 text-3xl font-semibold tabular-nums text-gray-900">{openCases}</p>
+            <p className="mt-0.5 text-sm text-gray-600">open{waitingYou ? ` · ${waitingYou} waiting on you` : ''}</p>
+            <p className="mt-3 text-xs text-[#2B246D]">See every case and its updates</p>
+          </Link>
         </div>
 
         {latest.length > 0 && <>

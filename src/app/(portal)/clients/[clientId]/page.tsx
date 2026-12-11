@@ -2,6 +2,7 @@
 
 import { CasesBoard } from '@/components/cases/CasesBoard';
 import { useState, use } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft, Pencil, Trash2, Building2, Globe, Mail, Phone, User as UserIcon,
@@ -81,6 +82,8 @@ export default function ClientDetailPage(props: { params: Promise<{ clientId: st
   const params = use(props.params);
   const router = useRouter();
   const { isAdmin, user } = useAuth();
+  // who may open this client's view: the same rule as /client-dashboards (admins, Operations, the account lead)
+  const { data: previewable } = useQuery({ queryKey: ['client-views'], queryFn: async () => { const r = await fetch('/api/client-views'); return r.ok ? ((await r.json()).data as { clients: { id: string }[] }) : null; } });
   const sp = useSearchParams();
   const { data: client, isLoading, isError } = useClient(params.clientId);
   const deleteClient = useDeleteClient();
@@ -110,6 +113,7 @@ export default function ClientDetailPage(props: { params: Promise<{ clientId: st
 
   const isInactive = client.status === 'INACTIVE';
   const canManage = isAdmin || (!!client.accountLeadId && client.accountLeadId === user?.id);
+  const canPreview = canManage || !!previewable?.clients.some((c) => c.id === client.id);
 
   return (
     <div className="max-w-4xl mx-auto pb-10">
@@ -229,9 +233,9 @@ export default function ClientDetailPage(props: { params: Promise<{ clientId: st
 
       {/* Logins for this brand (everyone: names only; secrets need approval) */}
       {canManage && <ClientPortalUsers clientId={client.id} clientName={client.name} />}
-      {!isAdmin && canManage && (
+      {canPreview && (
         <a href={`/client?as=${encodeURIComponent(client.id)}`} target="_blank" rel="noopener" className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white p-4 text-sm hover:border-brand/40 dark:border-violet-900/40 dark:bg-surface-dark-3">
-          <span><span className="font-medium text-gray-900 dark:text-white">See what {client.name} sees</span><span className="block text-xs text-gray-500 dark:text-violet-300/55">Their client page and dashboards, read-only. Only you as their account lead and admins can open this.</span></span>
+          <span><span className="font-medium text-gray-900 dark:text-white">See what {client.name} sees</span><span className="block text-xs text-gray-500 dark:text-violet-300/55">Their client page, cases, daily work log and dashboards, read-only. Open to admins, Operations and the account lead.</span></span>
           <span className="text-brand">Open ↗</span>
         </a>
       )}
