@@ -160,3 +160,7 @@ export function otherPickupDrafts(drafts: Pick<Draft, 'id' | 'source' | 'orderId
   }
   return out;
 }
+
+/** The warehouse's opening stock (Dec 2026 report) already counted Website orders shipped up to 9 Dec; earlier orders are never pulled. */
+export const PULL_FROM = '2026-12-10';
+export const afterOpening = (l: Pick<OrderLine, 'shippedOn'>) => l.shippedOn >= PULL_FROM;

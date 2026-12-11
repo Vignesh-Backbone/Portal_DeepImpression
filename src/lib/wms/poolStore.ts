@@ -2,7 +2,7 @@
 import { CHANNELS, allocationProblem, bookingLines, bookingProblem, buildPool, dailyProblem, fileRef, inwardProblem, nextId, nextNo, type Book, type LineIn, type Pool, type Row } from '@/lib/wms/pool';
 import { PoolError, appendRows, commit, discard, readBook, saveDocument, updateRows } from '@/lib/wms/poolSheet';
 import { istDayKey } from '@/lib/recurringSchedule';
-import { isOurPickup, otherPickupDrafts, newLines, planDay, readDrafts, readSkuMap, skuKey, statusChanges, type OrderLine, type OrderState } from '@/lib/wms/orderSync';
+import { afterOpening, isOurPickup, otherPickupDrafts, newLines, planDay, readDrafts, readSkuMap, skuKey, statusChanges, type OrderLine, type OrderState } from '@/lib/wms/orderSync';
 
 let queue: Promise<unknown> = Promise.resolve();
 /** Two saves at the same moment would both see the same free stock, so they take turns (within one server); each ends with one upload of the sheet. */
@@ -193,7 +193,7 @@ export const addOrderDrafts = (by: string, pulled: OrderLine[], states: OrderSta
     if (!c && !away && p === String(r.pickup ?? '')) return null;
     return { ...r, ...(c ? { status_src: c.statusSrc, awb: c.awb } : {}), pickup: p, ...(away ? { status: 'SKIPPED', by, at: stamp() } : {}) };
   }) : 0;
-  const add = newLines(had, pulled.filter((l) => isOurPickup(l.pickup, ours)));
+  const add = newLines(had, pulled.filter((l) => isOurPickup(l.pickup, ours) && afterOpening(l)));
   const next = draftNo(book), at = stamp();
   await appendRows('Order_Drafts', add.map((l): Row => ({ draft_id: next(), source: l.source, channel: l.channel, order_id: l.orderId, order_no: l.orderNo, awb: l.awb, status_src: l.statusSrc, shipped_on: l.shippedOn, sku: l.sku, product: l.product, qty: l.qty, status: 'DRAFT', dispatch_no: '', pulled_at: at, by, at, pickup: l.pickup ?? '' })));
   return { leftOut: other.size, added: add.length, orders: new Set(add.map((l) => `${l.source}|${l.orderId}`)).size, updated };

@@ -69,3 +69,11 @@ describe('pickup locations', () => {
     expect(otherPickupDrafts(drafts, states, []).size).toBe(0);
   });
 });
+
+import { afterOpening } from './orderSync';
+describe('opening stock cut-off', () => {
+  it('pulls nothing shipped before 10 Dec 2026 (already in the opening stock)', () => {
+    expect(afterOpening({ shippedOn: '2026-12-09' })).toBe(false);
+    expect(afterOpening({ shippedOn: '2026-12-10' })).toBe(true);
+  });
+});
