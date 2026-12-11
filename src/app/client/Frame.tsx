@@ -2,6 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type { ClientViewer } from '@/lib/clientPortal/access';
 import { SignOutButton } from './SignOutButton';
+import { dashboardsFor, inRegions } from '@/lib/clientPortal/dashboards';
 
 export const Message = ({ title, text }: { title: string; text: string }) => (
   <main className="mx-auto max-w-lg px-4 py-24 text-center">
@@ -14,6 +15,10 @@ export const Message = ({ title, text }: { title: string; text: string }) => (
 export function Frame({ viewer, at, children }: { viewer: ClientViewer; at: 'data' | 'work' | 'warehouse' | 'cases' | 'daily'; children: React.ReactNode }) {
   const { client } = viewer, q = viewer.preview ? `?as=${encodeURIComponent(client.id)}` : '';
   const logo = client.logoUrl && (client.logoUrl.startsWith('/') || client.logoUrl.startsWith('https://')) ? client.logoUrl : null;
+  // "Sales and ads" opens the brand's full report straight away: its own dashboard, or its only report. A client with
+  // reports for several countries and no dashboard of its own (Double Horse) gets the page that lists them.
+  const reports = inRegions(dashboardsFor(client.names), viewer.regions);
+  const report = reports.find((d) => d.key.startsWith('market-')) ?? (reports.length === 1 ? reports[0] : null);
   const tab = (on: boolean) => `rounded-lg px-3 py-1.5 text-sm font-medium ${on ? 'bg-[#2B246D] text-white' : 'text-gray-600 hover:bg-gray-100'}`;
   return (
     <>
@@ -28,7 +33,9 @@ export function Frame({ viewer, at, children }: { viewer: ClientViewer; at: 'dat
           </Link>
           <nav className="flex items-center gap-1" aria-label="Pages">
             {client.warehouse && <Link href={`/client/warehouse${q}`} className={tab(at === 'warehouse')}>Warehouse</Link>}
-            <Link href={`/client/data${q}`} className={tab(at === 'data')}>Sales and ads</Link>
+            {report
+              ? <a href={`/api/client/dashboard/${report.key}${q}`} target="_blank" rel="noopener" className={tab(false)}>Sales and ads ↗</a>
+              : <Link href={`/client/data${q}`} className={tab(at === 'data')}>Sales and ads</Link>}
             <Link href={`/client/daily${q}`} className={tab(at === 'daily')}>Daily work</Link>
             <Link href={`/client/cases${q}`} className={tab(at === 'cases')}>Cases</Link>
             <Link href={`/client/work${q}`} className={tab(at === 'work')}>Your wins</Link>

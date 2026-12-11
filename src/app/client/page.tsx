@@ -33,7 +33,8 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
   const { client } = viewer;
   const all = inRegions(dashboardsFor(client.names), viewer.regions);
   // the brand's own full dashboard takes the second card; any other report is listed further down
-  const full = all.find((d) => d.key.startsWith('market-')) ?? null;
+  // a brand with one full report (boAt) has its card open that report straight away, with no page in between
+  const full = all.find((d) => d.key.startsWith('market-')) ?? (all.length === 1 ? all[0] : null);
   const dashboards = all.filter((d) => d !== full);
   // one login, several countries (Double Horse: India and UAE): the dashboards are grouped by country and take the second card
   const groups = byRegion(dashboards), countries = groups.filter((g) => g.region);
@@ -106,7 +107,7 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
           {full ? (
             <a href={`/api/client/dashboard/${full.key}${q}`} target="_blank" rel="noopener" className="group rounded-2xl border border-gray-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[#2B246D]/40 hover:shadow-md">
               <div className="flex items-center justify-between"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#2B246D]/10 text-[#2B246D]"><LineChart className="h-5 w-5" /></span><ArrowUpRight className="h-4 w-4 text-gray-400 transition group-hover:text-[#2B246D]" /></div>
-              <p className="mt-4 text-lg font-semibold text-gray-900">{full.label}</p>
+              <p className="mt-4 text-lg font-semibold text-gray-900">{full.key.startsWith('market-') ? full.label : `Sales and ads · ${full.label}`}</p>
               <p className="mt-1 text-sm text-gray-600">Sales, profit, advertising, stock and returns across your marketplaces, with date filters. Opens in a new tab.</p>
               {spark.length > 1 && <div className="mt-3"><Spark values={spark} /></div>}
             </a>
