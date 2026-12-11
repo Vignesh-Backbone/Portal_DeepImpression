@@ -5,6 +5,7 @@
  * wrong, highlights, what to do, stock health and the ads balance on each platform. Admins, Operations and the people
  * named in commandCentreAccess.ts see every brand, and can narrow the page to one KAM.
  */
+import { BrandLogo } from '@/components/brands/BrandLogo';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -239,7 +240,7 @@ export default function MyBrandsPage() {
                   return (
                     <Fragment key={b.slug}>
                       <tr className="cursor-pointer hover:bg-gray-50 dark:hover:bg-white/5" onClick={() => setOpen(open === b.slug ? null : b.slug)} aria-expanded={open === b.slug}>
-                        <td className={cn(td, 'font-medium')}><div className="flex items-center gap-2"><span>{b.name}</span>{bad ? <Chip t="bad">{bad}</Chip> : null}{warn ? <Chip t="warn">{warn}</Chip> : null}</div></td>
+                        <td className={cn(td, 'font-medium')}><div className="flex items-center gap-2"><BrandLogo name={b.name} clientId={b.clientId} /><span>{b.name}</span>{bad ? <Chip t="bad">{bad}</Chip> : null}{warn ? <Chip t="warn">{warn}</Chip> : null}</div></td>
                         {data.allBrands ? <td className={td}>{b.kam ?? <span className={muted}>Not set</span>}</td> : null}
                         <td className={td}>{money(b.revenue, b.currency)}<div className={muted}>{b.units.toLocaleString('en-IN')} units</div></td>
                         <td className={td}><Chip t={b.revenueChange == null ? 'plain' : b.revenueChange <= -0.4 ? 'bad' : b.revenueChange <= -0.2 ? 'warn' : 'good'}>{delta(b.revenueChange)}</Chip></td>

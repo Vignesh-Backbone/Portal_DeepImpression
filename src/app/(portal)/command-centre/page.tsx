@@ -1,5 +1,6 @@
 'use client';
 
+import { BrandLogo } from '@/components/brands/BrandLogo';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useUIStore } from '@/store/useUIStore';
@@ -59,7 +60,7 @@ function AlertList({ alerts, onOpen }: { alerts: Alert[]; onOpen: (slug: string)
         <div key={`${g.brand}|${g.platform}`} className={cn(card, 'border-l-4', g.level === 'critical' ? 'border-l-red-500' : 'border-l-amber-400')}>
           <div className="flex flex-wrap items-center gap-2">
             <Chip t={g.level === 'critical' ? 'bad' : 'warn'}>{g.level === 'critical' ? 'Critical' : 'Watch'}</Chip>
-            <button className="text-sm font-semibold text-violet-700 hover:underline dark:text-violet-300" onClick={() => onOpen(g.brand)}>{g.brandName}</button>
+            <button className="inline-flex items-center gap-2 text-sm font-semibold text-violet-700 hover:underline dark:text-violet-300" onClick={() => onOpen(g.brand)}><BrandLogo name={g.brandName} size={22} />{g.brandName}</button>
             {g.platform ? <Chip t="plain">{g.platform}</Chip> : null}
             {g.items.length > 1 ? <span className="text-xs text-gray-500 dark:text-violet-300/55">{g.items.length} things flagged</span> : null}
           </div>
@@ -157,7 +158,7 @@ export default function CommandCentrePage() {
     <div className="mx-auto flex max-w-screen-xl flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">{brand ? brand.name : 'Command Centre'}</h1>
+          <h1 className="flex items-center gap-3 text-2xl font-semibold text-gray-900 dark:text-white">{brand ? <BrandLogo name={brand.name} size={40} /> : null}{brand ? brand.name : 'Command Centre'}</h1>
           <p className="mt-1 text-sm text-gray-500 dark:text-violet-300/55">
             {brand ? `Data to ${day(brand.lastDate)}. ${pt.long} against ${pt.against}.` : `${data?.allBrands === false ? 'Your brands' : 'Every brand'}: ${pt.long.toLowerCase()} against ${pt.against}.${data?.lastRun ? ` Last morning run: ${day(data.lastRun)}.` : ''}`}
           </p>
@@ -204,7 +205,7 @@ export default function CommandCentrePage() {
                 <tbody className="divide-y divide-gray-100 dark:divide-white/5">
                   {data.brands.map((b) => (
                     <tr key={b.slug} className="cursor-pointer hover:bg-gray-50 dark:hover:bg-white/5" onClick={() => setOpen(b.slug)}>
-                      <td className={td}><button className="font-semibold text-violet-700 hover:underline dark:text-violet-300">{b.name}</button><div className="text-xs text-gray-500 dark:text-violet-300/55">{b.platforms.map((p) => p.platform).join(', ')}</div></td>
+                      <td className={td}><div className="flex items-center gap-2"><BrandLogo name={b.name} size={32} /><div><button className="font-semibold text-violet-700 hover:underline dark:text-violet-300">{b.name}</button><div className="text-xs text-gray-500 dark:text-violet-300/55">{b.platforms.map((p) => p.platform).join(', ')}</div></div></div></td>
                       <td className={td}>{day(b.lastDate)}</td><td className={td}>{money(b.cur.revenue, b.currency)}</td>
                       <td className={td}><Chip t={changeTone(b.revenueChange)}>{delta(b.revenueChange)}</Chip></td>
                       <td className={td}><Chip t={changeTone(b.unitsChange)}>{delta(b.unitsChange)}</Chip></td>
