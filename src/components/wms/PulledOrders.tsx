@@ -6,6 +6,7 @@ import { itemsFor, planDay, readSkuMap } from '@/lib/wms/orderSync';
 import type { Pool } from '@/lib/wms/pool';
 import { cn } from '@/lib/utils';
 import { postForm } from '@/components/wms/BookShipment';
+import { PickupAddresses } from '@/components/wms/PickupAddresses';
 
 const card = 'rounded-xl border border-gray-200 bg-white dark:border-violet-900/40 dark:bg-surface-dark-3';
 const ghost = 'inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-white/10 dark:text-violet-200 dark:hover:bg-white/5';
@@ -21,7 +22,7 @@ type Run = (payload: Record<string, unknown>, ok: string) => Promise<boolean>;
  * Orders pulled from Shiprocket (Website) and EasyEcom (CRED), waiting for the warehouse team. Each day and channel is
  * confirmed once and becomes one Daily dispatch. An unknown SKU is matched to a warehouse product first (remembered).
  */
-export function PulledOrders({ pool, connected, admin, busy, run }: { pool: Pool; connected: boolean; admin: boolean; busy: boolean; run: Run }) {
+export function PulledOrders({ pool, connected, admin, busy, run, pickups = [], onChanged }: { pool: Pool; connected: boolean; admin: boolean; busy: boolean; run: Run; pickups?: string[]; onChanged?: () => void }) {
   const map = useMemo(() => readSkuMap(pool.skuMap.map((m) => ({ sku: m.sku, item_code: m.code, qty_per: m.per }))), [pool.skuMap]);
   const codes = useMemo(() => new Set(pool.items.map((i) => i.code)), [pool.items]);
   const groups = useMemo(() => {
@@ -58,6 +59,7 @@ export function PulledOrders({ pool, connected, admin, busy, run }: { pool: Pool
         </div>
       </div>
       {check && <p className="mt-2 rounded-lg bg-gray-50 p-2 text-xs text-gray-700 dark:bg-white/5 dark:text-violet-200">{check}</p>}
+      {connected && <PickupAddresses ours={pickups} admin={admin} onSaved={() => onChanged?.()} />}
 
       {unmatched.length > 0 && (
         <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">

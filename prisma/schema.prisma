@@ -736,6 +736,7 @@ model CompanySettings {
   legalName      String?  // trade name on the GST certificate
   wmsPoolSheetId  String?  // the Google Sheet holding the shared warehouse pool (see src/lib/wms/pool.ts)
   wmsPoolClientId String?  // the client whose logins see that pool
+  wmsShiprocketPickups String[] @default([]) // Shiprocket pickup locations that are our warehouse; orders from the others are not pulled (empty = all)
   caseMail       Json?    // the mailbox Cases are read from: { refreshToken (encrypted), email, connectedAt, lastScanAt, lastScan, unmatched[] }
   gstin          String?
   officeAddress  String?  // where the team works (the Google Business address)

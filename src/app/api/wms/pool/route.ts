@@ -6,7 +6,7 @@ import { buildPool, platformsOf } from '@/lib/wms/pool';
 import { createFromWorkbook, poolSettings, readBook, sheetUrl } from '@/lib/wms/poolSheet';
 import { allocate, bookShipment, cancelInward, cancelPlan, confirmDay, dailyDispatch, deliver, dispatch, expectInward, mapSku, receiveInward, reverseDaily, skipDrafts } from '@/lib/wms/poolStore';
 import { pullOrders } from '@/lib/wms/orderPull';
-import { shiprocketCheck, shiprocketReady } from '@/lib/wms/shiprocket';
+import { shiprocketCheck, shiprocketPickups, shiprocketReady } from '@/lib/wms/shiprocket';
 import { istDayKey } from '@/lib/recurringSchedule';
 import { fail, readForm, text, whole } from '@/lib/wms/poolAccess';
 import { sendClientInvite } from '@/lib/clientPortal/invite';
@@ -29,7 +29,7 @@ export async function GET() {
     if (!book) return NextResponse.json({ data: { setup: false, admin: user.role === 'ADMIN' } });
     const manage = await mayManageLogins(user);
     const pocs = manage && settings.clientId ? await prisma.clientUser.findMany({ where: { clientId: settings.clientId }, select: { id: true, name: true, email: true, isActive: true, platforms: true }, orderBy: { name: 'asc' } }) : [];
-    return NextResponse.json({ data: { setup: true, admin: user.role === 'ADMIN', manage, sheetUrl: user.role === 'ADMIN' ? sheetUrl(settings.sheetId!) : null, clientId: settings.clientId, pool: buildPool(book), pocs, shiprocket: shiprocketReady() } });
+    return NextResponse.json({ data: { setup: true, admin: user.role === 'ADMIN', manage, sheetUrl: user.role === 'ADMIN' ? sheetUrl(settings.sheetId!) : null, clientId: settings.clientId, pool: buildPool(book), pocs, shiprocket: shiprocketReady(), pickups: settings.pickups } });
   } catch (e) { return fail(e); }
 }
 
@@ -99,6 +99,19 @@ export async function POST(req: NextRequest) {
         if (!admin) return bad('Only an admin can check the Shiprocket connection.', 403);
         const to = istDayKey(new Date()), from = istDayKey(new Date(Date.now() - 10 * 86_400_000));
         return NextResponse.json({ data: await shiprocketCheck(from, to) });
+      }
+      case 'shiprocket-pickups': {
+        const to = istDayKey(new Date()), from = istDayKey(new Date(Date.now() - 30 * 86_400_000));
+        return NextResponse.json({ data: { list: await shiprocketPickups(from, to), ours: (await poolSettings()).pickups } });
+      }
+      case 'shiprocket-pickups-save': {
+        if (!admin) return bad('Only an admin can choose the warehouse pickup address.', 403);
+        const names = Array.isArray(data.names) ? [...new Set(data.names.map((x) => text(x, 120)).filter(Boolean))].slice(0, 10) : [];
+        const before = (await poolSettings()).pickups;
+        await prisma.companySettings.update({ where: { id: 'singleton' }, data: { wmsShiprocketPickups: names } });
+        await createAuditLog(user.id, 'WMS_SHIPROCKET_PICKUPS', 'singleton', 'CompanySettings', { pickups: { before, after: names } });
+        // Pull again at once: waiting orders from the other addresses are left out, and their stock is not touched.
+        return NextResponse.json({ data: { names, pull: await pullOrders(user.name) } });
       }
       case 'sku-map': {
         const items = Array.isArray(data.items) ? data.items.map((l) => ({ code: text((l as { code?: unknown })?.code), per: whole((l as { per?: unknown })?.per) || 1 })) : [];

@@ -2,7 +2,7 @@
 import { CHANNELS, allocationProblem, bookingLines, bookingProblem, buildPool, dailyProblem, fileRef, inwardProblem, nextId, nextNo, type Book, type LineIn, type Pool, type Row } from '@/lib/wms/pool';
 import { PoolError, appendRows, commit, discard, readBook, saveDocument, updateRows } from '@/lib/wms/poolSheet';
 import { istDayKey } from '@/lib/recurringSchedule';
-import { newLines, planDay, readDrafts, readSkuMap, skuKey, statusChanges, type OrderLine, type OrderState } from '@/lib/wms/orderSync';
+import { isOurPickup, otherPickupDrafts, newLines, planDay, readDrafts, readSkuMap, skuKey, statusChanges, type OrderLine, type OrderState } from '@/lib/wms/orderSync';
 
 let queue: Promise<unknown> = Promise.resolve();
 /** Two saves at the same moment would both see the same free stock, so they take turns (within one server); each ends with one upload of the sheet. */
@@ -180,16 +180,23 @@ const draftNo = (book: Book) => {
 };
 
 /** Orders pulled from Shiprocket or EasyEcom: the ones not seen before become drafts (takes no stock); the ones seen before get their courier status refreshed. */
-export const addOrderDrafts = (by: string, pulled: OrderLine[], states: OrderState[] = []) => inTurn(async () => {
+export const addOrderDrafts = (by: string, pulled: OrderLine[], states: OrderState[] = [], ours: string[] = []) => inTurn(async () => {
   const { book } = await fresh();
   book.Order_Drafts ??= [];
   const had = readDrafts(book.Order_Drafts);
   const changes = statusChanges(had, states);
-  const updated = changes.size ? await updateRows('Order_Drafts', (r) => { const c = changes.get(String(r.draft_id)); return c ? { ...r, status_src: c.statusSrc, awb: c.awb } : null; }) : 0;
-  const add = newLines(had, pulled);
+  const where = new Map(states.filter((x) => x.pickup).map((x) => [`${x.source}|${x.orderId}`, x.pickup!]));
+  // Orders from a pickup location that is not our warehouse: waiting drafts are left out (no stock), new ones not added.
+  const other = otherPickupDrafts(had, states, ours);
+  const updated = (changes.size || where.size) ? await updateRows('Order_Drafts', (r) => {
+    const id = String(r.draft_id), c = changes.get(id), p = String(r.pickup ?? '') || where.get(`${r.source}|${r.order_id}`) || '', away = other.get(id);
+    if (!c && !away && p === String(r.pickup ?? '')) return null;
+    return { ...r, ...(c ? { status_src: c.statusSrc, awb: c.awb } : {}), pickup: p, ...(away ? { status: 'SKIPPED', by, at: stamp() } : {}) };
+  }) : 0;
+  const add = newLines(had, pulled.filter((l) => isOurPickup(l.pickup, ours)));
   const next = draftNo(book), at = stamp();
-  await appendRows('Order_Drafts', add.map((l): Row => ({ draft_id: next(), source: l.source, channel: l.channel, order_id: l.orderId, order_no: l.orderNo, awb: l.awb, status_src: l.statusSrc, shipped_on: l.shippedOn, sku: l.sku, product: l.product, qty: l.qty, status: 'DRAFT', dispatch_no: '', pulled_at: at, by, at })));
-  return { added: add.length, orders: new Set(add.map((l) => `${l.source}|${l.orderId}`)).size, updated };
+  await appendRows('Order_Drafts', add.map((l): Row => ({ draft_id: next(), source: l.source, channel: l.channel, order_id: l.orderId, order_no: l.orderNo, awb: l.awb, status_src: l.statusSrc, shipped_on: l.shippedOn, sku: l.sku, product: l.product, qty: l.qty, status: 'DRAFT', dispatch_no: '', pulled_at: at, by, at, pickup: l.pickup ?? '' })));
+  return { leftOut: other.size, added: add.length, orders: new Set(add.map((l) => `${l.source}|${l.orderId}`)).size, updated };
 });
 
 /** Remembers which warehouse item(s) a marketplace SKU is. A combo lists several items with their units per combo. */

@@ -13,7 +13,7 @@ import { BookShipment, Docs, postForm } from '@/components/wms/BookShipment';
 import { cn } from '@/lib/utils';
 
 interface Poc { id: string; name: string; email: string; isActive: boolean; platforms: string[] }
-interface State { setup: boolean; admin: boolean; manage?: boolean; sheetUrl?: string | null; clientId?: string | null; pool?: Pool; pocs?: Poc[]; shiprocket?: boolean }
+interface State { setup: boolean; admin: boolean; manage?: boolean; sheetUrl?: string | null; clientId?: string | null; pool?: Pool; pocs?: Poc[]; shiprocket?: boolean; pickups?: string[] }
 
 const API = '/api/wms/pool';
 const input = 'w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-white';
@@ -177,7 +177,7 @@ export default function WarehousePoolPage() {
           <div className="flex flex-wrap items-center justify-between gap-2"><p className={cn('max-w-3xl text-sm', muted)}>Orders sent out each day that are not shipment plans. Easy Ship comes off Amazon’s stock; Website and CRED come off D2C &amp; CRED. Website orders arrive from Shiprocket and are confirmed a day at a time below.</p><button className={primary} onClick={() => setDialog({ kind: 'daily' })}><Plus className="h-4 w-4" />Record a dispatch</button></div>
           <DispatchDashboard pool={pool!} today={today()} connected={!!state.shiprocket} />
           <Section title="Waiting to confirm" hint="Pulled orders take no stock until their day is confirmed here.">
-            <PulledOrders pool={pool!} connected={!!state.shiprocket} admin={state.admin} busy={busy} run={run} />
+            <PulledOrders pool={pool!} connected={!!state.shiprocket} admin={state.admin} busy={busy} run={run} pickups={state.pickups ?? []} onChanged={load} />
           </Section>
           <Section title="Day by day" hint="Units and orders per channel for each day with a dispatch (last 31 such days).">
             <DailyTable dispatches={pool!.dispatches} />

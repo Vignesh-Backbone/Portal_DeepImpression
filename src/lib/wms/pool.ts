@@ -25,12 +25,12 @@ export const TABS = {
   Platforms: ['platform', 'active'],
   Entities: ['entity', 'legal_name', 'gstin'],
   Dispatches: ['dispatch_id', 'date', 'channel', 'platform', 'entity', 'item_code', 'qty', 'orders', 'note', 'by', 'at', 'reversed_by', 'reversed_at'],
-  Order_Drafts: ['draft_id', 'source', 'channel', 'order_id', 'order_no', 'awb', 'status_src', 'shipped_on', 'sku', 'product', 'qty', 'status', 'dispatch_no', 'pulled_at', 'by', 'at'],
+  Order_Drafts: ['draft_id', 'source', 'channel', 'order_id', 'order_no', 'awb', 'status_src', 'shipped_on', 'sku', 'product', 'qty', 'status', 'dispatch_no', 'pulled_at', 'by', 'at', 'pickup'],
   Sku_Map: ['sku', 'item_code', 'qty_per', 'by', 'at'],
 } as const;
 /** Added after the first sheets were made: a sheet without them is still read (as empty), and gets them on its next save. */
 export const OPTIONAL_TABS: string[] = ['Dispatches', 'Order_Drafts', 'Sku_Map'];
-export const OPTIONAL_COLUMNS: Record<string, string[]> = { Inwards: ['invoice_file', 'created_by'], Dispatches: ['reversed_by', 'reversed_at'] };
+export const OPTIONAL_COLUMNS: Record<string, string[]> = { Inwards: ['invoice_file', 'created_by'], Dispatches: ['reversed_by', 'reversed_at'], Order_Drafts: ['pickup'] };
 
 /**
  * Daily dispatches that are not shipment plans: single orders going out every day. Each channel uses up the stock of

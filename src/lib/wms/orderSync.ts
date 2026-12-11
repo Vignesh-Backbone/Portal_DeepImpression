@@ -9,7 +9,7 @@
  */
 import type { Row } from '@/lib/wms/pool';
 
-export interface OrderLine { source: 'SHIPROCKET' | 'EASYECOM'; channel: string; orderId: string; orderNo: string; awb: string; statusSrc: string; shippedOn: string; sku: string; product: string; qty: number }
+export interface OrderLine { source: 'SHIPROCKET' | 'EASYECOM'; channel: string; orderId: string; orderNo: string; awb: string; statusSrc: string; shippedOn: string; sku: string; product: string; qty: number; pickup?: string }
 export interface Draft extends OrderLine { id: string; status: 'DRAFT' | 'CONFIRMED' | 'SKIPPED'; dispatchNo: string }
 export type SkuMap = Map<string, { code: string; per: number }[]>;
 
@@ -55,13 +55,13 @@ export function parseShiprocketOrders(json: unknown): OrderLine[] {
       const sku = s(p.channel_sku ?? p.sku ?? p.product_sku);
       const qty = n(p.quantity ?? p.units ?? p.qty);
       if (!sku || qty <= 0) continue;
-      out.push({ source: 'SHIPROCKET', channel: 'Website', orderId: s(o.id), orderNo: s(o.channel_order_id ?? o.order_id ?? o.id), awb: s(sh.awb ?? sh.awb_code ?? o.awb_code), statusSrc: status, shippedOn: day, sku, product: s(p.name ?? p.product_name).slice(0, 120), qty: Math.round(qty) });
+      out.push({ pickup: s(o.pickup_location), source: 'SHIPROCKET', channel: 'Website', orderId: s(o.id), orderNo: s(o.channel_order_id ?? o.order_id ?? o.id), awb: s(sh.awb ?? sh.awb_code ?? o.awb_code), statusSrc: status, shippedOn: day, sku, product: s(p.name ?? p.product_name).slice(0, 120), qty: Math.round(qty) });
     }
   }
   return out;
 }
 
-export interface OrderState { source: OrderLine['source']; orderId: string; statusSrc: string; awb: string }
+export interface OrderState { source: OrderLine['source']; orderId: string; statusSrc: string; awb: string; pickup?: string }
 /**
  * The current status of every order on a page of Shiprocket's list, shipped or not (a parcel cancelled or sent back
  * after it was pulled must show it). Only the status and AWB: nothing about the customer.
@@ -72,7 +72,7 @@ export function parseShiprocketStatuses(json: unknown): OrderState[] {
   return list.filter((o) => s(o.id)).map((o) => {
     const ships = (Array.isArray(o.shipments) ? o.shipments : o.shipments ? [o.shipments] : []) as Record<string, unknown>[];
     const sh = ships[0] ?? {};
-    return { source: 'SHIPROCKET', orderId: s(o.id), statusSrc: s(o.status), awb: s(sh.awb ?? sh.awb_code ?? o.awb_code) };
+    return { source: 'SHIPROCKET', orderId: s(o.id), statusSrc: s(o.status), awb: s(sh.awb ?? sh.awb_code ?? o.awb_code), pickup: s(o.pickup_location) };
   });
 }
 
@@ -140,7 +140,23 @@ export function planDay(drafts: Draft[], date: string, channel: string, map: Sku
 export function readDrafts(rows: Row[]): Draft[] {
   return rows.filter((r) => s(r.draft_id)).map((r) => ({
     id: s(r.draft_id), source: (s(r.source) === 'EASYECOM' ? 'EASYECOM' : 'SHIPROCKET'), channel: s(r.channel), orderId: s(r.order_id), orderNo: s(r.order_no), awb: s(r.awb),
-    statusSrc: s(r.status_src), shippedOn: s(r.shipped_on), sku: s(r.sku), product: s(r.product), qty: n(r.qty),
+    statusSrc: s(r.status_src), shippedOn: s(r.shipped_on), sku: s(r.sku), product: s(r.product), qty: n(r.qty), pickup: s(r.pickup),
     status: (s(r.status) === 'CONFIRMED' ? 'CONFIRMED' : s(r.status) === 'SKIPPED' ? 'SKIPPED' : 'DRAFT'), dispatchNo: s(r.dispatch_no),
   }));
+}
+
+/** Is this pickup location one of ours? No choice made yet (empty list) = every location counts. Names compared without case. */
+export const isOurPickup = (pickup: string | undefined, ours: string[]) => !ours.length || !pickup || ours.some((o) => o.trim().toLowerCase() === pickup.trim().toLowerCase());
+
+/** Drafts still waiting whose order turned out to come from another pickup location: draft id -> that location. */
+export function otherPickupDrafts(drafts: Pick<Draft, 'id' | 'source' | 'orderId' | 'status' | 'pickup'>[], states: OrderState[], ours: string[]): Map<string, string> {
+  const where = new Map(states.filter((x) => x.pickup).map((x) => [`${x.source}|${x.orderId}`, x.pickup!]));
+  const out = new Map<string, string>();
+  if (!ours.length) return out;
+  for (const d of drafts) {
+    if (d.status !== 'DRAFT') continue;
+    const p = d.pickup || where.get(`${d.source}|${d.orderId}`);
+    if (p && !isOurPickup(p, ours)) out.set(d.id, p);
+  }
+  return out;
 }

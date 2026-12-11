@@ -17,9 +17,9 @@ export class PoolError extends Error {}
 const explain = (e: unknown): never => { throw e instanceof DriveError ? new PoolError(e.message) : e; };
 const notSetUp = () => new PoolError('The warehouse database has not been set up yet.');
 
-export async function poolSettings(): Promise<{ sheetId: string | null; clientId: string | null }> {
-  const s = await prisma.companySettings.findUnique({ where: { id: 'singleton' }, select: { wmsPoolSheetId: true, wmsPoolClientId: true } });
-  return { sheetId: s?.wmsPoolSheetId ?? null, clientId: s?.wmsPoolClientId ?? null };
+export async function poolSettings(): Promise<{ sheetId: string | null; clientId: string | null; pickups: string[] }> {
+  const s = await prisma.companySettings.findUnique({ where: { id: 'singleton' }, select: { wmsPoolSheetId: true, wmsPoolClientId: true, wmsShiprocketPickups: true } });
+  return { sheetId: s?.wmsPoolSheetId ?? null, clientId: s?.wmsPoolClientId ?? null, pickups: s?.wmsShiprocketPickups ?? [] };
 }
 export const sheetUrl = (id: string) => `https://docs.google.com/spreadsheets/d/${id}/edit`;
 

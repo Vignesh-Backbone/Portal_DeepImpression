@@ -66,3 +66,32 @@ export async function shiprocketCheck(from: string, to: string) {
     shippedLines: parseShiprocketOrders(json).length,
   };
 }
+
+export interface Pickup { name: string; address: string; city: string; state: string; pincode: string; orders: number; known: boolean }
+/**
+ * The pickup addresses on the Shiprocket account (Settings > Pickup Address), with how many orders of the last 30 days
+ * each shipped from. Business addresses only: no contact name, phone or email is read out. A location that orders name
+ * but the list no longer has is shown too (known: false).
+ */
+export async function shiprocketPickups(from: string, to: string): Promise<Pickup[]> {
+  const auth = await signIn();
+  const res = await fetch(`${API}/settings/company/pickup`, { headers: { Authorization: `Bearer ${auth}` }, signal: AbortSignal.timeout(20_000) });
+  if (res.status === 401) token = null;
+  if (!res.ok) throw new PoolError(`Shiprocket did not return the pickup addresses (${res.status}).`);
+  const json = await res.json() as { data?: { shipping_address?: Record<string, unknown>[] } };
+  const s = (v: unknown) => String(v ?? '').trim();
+  const list: Pickup[] = (json.data?.shipping_address ?? []).map((a) => ({
+    name: s(a.pickup_location), address: [s(a.address), s(a.address_2)].filter(Boolean).join(', '), city: s(a.city), state: s(a.state), pincode: s(a.pin_code), orders: 0, known: true,
+  })).filter((a) => a.name);
+  const count = new Map<string, number>();
+  for (let n = 1; n <= 10; n++) {
+    const { json: page1, count: got } = await page(from, to, n);
+    const d = (page1 as { data?: unknown }).data;
+    const orders = (Array.isArray(d) ? d : ((d as { data?: unknown[] })?.data ?? [])) as Record<string, unknown>[];
+    for (const o of orders) { const p = s(o.pickup_location); if (p) count.set(p.toLowerCase(), (count.get(p.toLowerCase()) ?? 0) + 1); }
+    if (got < 100) break;
+  }
+  for (const a of list) { a.orders = count.get(a.name.toLowerCase()) ?? 0; count.delete(a.name.toLowerCase()); }
+  for (const [name, orders] of count) list.push({ name, address: '', city: '', state: '', pincode: '', orders, known: false });
+  return list.sort((a, b) => b.orders - a.orders);
+}

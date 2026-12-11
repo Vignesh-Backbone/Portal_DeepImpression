@@ -45,3 +45,27 @@ describe('Shiprocket orders into warehouse drafts', () => {
     expect([...statusChanges(drafts, states)]).toEqual([['D1', { statusSrc: 'DELIVERED', awb: 'AWB1' }], ['D2', { statusSrc: 'IN TRANSIT', awb: 'AWB2' }]]);
   });
 });
+
+import { isOurPickup, otherPickupDrafts, parseShiprocketOrders as parsePick } from './orderSync';
+describe('pickup locations', () => {
+  it('reads the pickup location of each order line', () => {
+    const json = { data: [{ id: 1, status: 'DELIVERED', pickup_location: 'Backbone WH', shipments: [{ pickedup_timestamp: '2026-12-10 10:00:00' }], products: [{ channel_sku: 'A', quantity: 1 }] }] };
+    expect(parsePick(json)[0].pickup).toBe('Backbone WH');
+  });
+  it('counts every location until one is chosen, then only ours', () => {
+    expect(isOurPickup('Brand Office', [])).toBe(true);
+    expect(isOurPickup('backbone wh', ['Backbone WH'])).toBe(true);
+    expect(isOurPickup('Brand Office', ['Backbone WH'])).toBe(false);
+  });
+  it('leaves out waiting drafts from another location, found from the draft or the latest status', () => {
+    const drafts = [
+      { id: 'D1', source: 'SHIPROCKET' as const, orderId: '1', status: 'DRAFT' as const, pickup: 'Brand Office' },
+      { id: 'D2', source: 'SHIPROCKET' as const, orderId: '2', status: 'DRAFT' as const, pickup: '' },
+      { id: 'D3', source: 'SHIPROCKET' as const, orderId: '3', status: 'DRAFT' as const, pickup: 'Backbone WH' },
+      { id: 'D4', source: 'SHIPROCKET' as const, orderId: '4', status: 'CONFIRMED' as const, pickup: 'Brand Office' },
+    ];
+    const states = [{ source: 'SHIPROCKET' as const, orderId: '2', statusSrc: 'SHIPPED', awb: '', pickup: 'Brand Office' }];
+    expect([...otherPickupDrafts(drafts, states, ['Backbone WH']).keys()]).toEqual(['D1', 'D2']);
+    expect(otherPickupDrafts(drafts, states, []).size).toBe(0);
+  });
+});
