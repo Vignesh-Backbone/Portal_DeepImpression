@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { adsDays, cleanSku, dayOf, flipkartTabs, listings, rawFile, salesDays } from './flipkartRaw';
-import { blankPageFor, buildPage, MARKET, splitPage, type Tabs } from './marketDashboard';
+import { blankPageFor, buildPage, MARKET, platformLogo, splitPage, withBrandLogo, type Tabs } from './marketDashboard';
 
 const P = 'Sahyapure_Flipkart_';
 
@@ -105,5 +105,40 @@ describe('a new brand\'s page', () => {
   it('Raretail is no longer served; Sahyapure is, from its Flipkart reports', () => {
     expect(Object.hasOwn(MARKET, 'raretail')).toBe(false);
     expect(MARKET.sahyapure.flipkart).toBe('Sahyapure_Flipkart_');
+  });
+});
+
+describe('platform logos and brand logo', () => {
+  const tabs: Tabs = {
+    DB_Meta: [['key', 'value'], ['brand', 'Acme'], ['portals', 'Flipkart']],
+    KAM_Upload: [['date', 'portal', 'sku', 'product', 'units', 'revenue', 'orders', 'ad_spend', 'ad_sales', 'stock_units'], ['2026-12-10', 'Flipkart', 'A', 'A', 1, 10, 1, 0, 0, null]],
+  };
+  const html = `<html><head></head><body><h1>Acme Marketplace Dashboard</h1><script>const LIVE_URL = "";\nconst S = /*__SNAPSHOT__*/${JSON.stringify({ tabs })};</script></body></html>`;
+
+  it('lists every platform of the brand, marks the ones without figures, and adds the clickable bar', () => {
+    const out = buildPage(html, [], undefined, {}, ['Amazon.in', 'Flipkart', 'Blinkit'])!;
+    expect(Object.fromEntries(splitPage(out)!.tabs.DB_Meta.slice(1)).portals).toBe('Amazon.in,Flipkart,Blinkit');
+    const cfg = JSON.parse(/var C=(\[.*?\]);/.exec(out)![1]);
+    expect(cfg.map((p: { name: string; live: boolean; logo?: string }) => [p.name, p.live, p.logo])).toEqual([
+      ['Amazon.in', false, '/platform-logos/amazon-in.webp'], ['Flipkart', true, '/platform-logos/flipkart.webp'], ['Blinkit', false, '/platform-logos/blinkit.webp'],
+    ]);
+    expect(out.indexOf('bb-plats')).toBeLessThan(out.indexOf('</body>'));
+    expect(out).toContain('.bb-plat{');
+  });
+
+  it('pages saved without platforms are left as they were', () => {
+    expect(buildPage(html, [])).not.toContain('bb-plats');
+  });
+
+  it('names the client logo only when it is a plain https or site address', () => {
+    expect(withBrandLogo(html, '/client-logos/acme.webp')).toContain('<meta name="bb-brand-logo" content="/client-logos/acme.webp"></head>');
+    expect(withBrandLogo(html, 'javascript:alert(1)')).toBe(html);
+    expect(withBrandLogo(html, '/x" onerror="y')).toBe(html);
+    expect(withBrandLogo(html, null)).toBe(html);
+  });
+
+  it('every brand has its platforms, each with a logo', () => {
+    for (const m of Object.values(MARKET)) for (const p of m.platforms) expect(platformLogo(p), p).not.toBeNull();
+    expect(MARKET.sahyapure.platforms).toEqual(['Amazon.in', 'Flipkart', 'Blinkit']);
   });
 });

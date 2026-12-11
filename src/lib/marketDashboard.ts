@@ -13,19 +13,28 @@
  * "Dashboard pages"); nothing is read from Netlify any more. `flipkart`: the brand has no dashboard engine, so its daily
  * figures are read from its Flipkart reports on Drive, files starting with this name (see flipkartRaw.ts).
  */
-export const MARKET: Record<string, { label: string; flipkart?: string }> = {
-  arabgraph: { label: 'Arabgraph' },
-  brita: { label: 'Brita' },
-  'bsy-noni': { label: 'BSY Noni' },
-  fregor: { label: 'Fregor' },
-  fulva: { label: 'Fulva' },
-  'hoi-polloi': { label: 'Hoi Polloi' },
-  lenyes: { label: 'Lenyes' },
-  meghas: { label: "Megha's" },
-  'salpido-cocoblu': { label: 'Salpido Cocoblu' },
-  'salpido-uae': { label: 'Salpido UAE' },
-  sahyapure: { label: 'Sahyapure', flipkart: 'Sahyapure_Flipkart_' },
+export const MARKET: Record<string, { label: string; /** every platform the brand sells on or is starting on, in order */ platforms: string[]; flipkart?: string }> = {
+  arabgraph: { label: 'Arabgraph', platforms: ['Amazon.ae', 'Noon'] },
+  brita: { label: 'Brita', platforms: ['Amazon.in', 'Flipkart'] },
+  'bsy-noni': { label: 'BSY Noni', platforms: ['Amazon.com'] },
+  fregor: { label: 'Fregor', platforms: ['Amazon.in', 'Flipkart', 'Blinkit'] },
+  fulva: { label: 'Fulva', platforms: ['Amazon.in', 'Flipkart', 'Blinkit', 'Swiggy Instamart', 'BigBasket', 'Meesho'] },
+  'hoi-polloi': { label: 'Hoi Polloi', platforms: ['Amazon.in', 'Flipkart'] },
+  lenyes: { label: 'Lenyes', platforms: ['Amazon.in', 'Amazon Vendor (1P)'] },
+  meghas: { label: "Megha's", platforms: ['Amazon.in'] },
+  'salpido-cocoblu': { label: 'Salpido Cocoblu', platforms: ['Amazon.in', 'Amazon (Cocoblu)'] },
+  'salpido-uae': { label: 'Salpido UAE', platforms: ['Noon', 'Amazon.ae'] },
+  sahyapure: { label: 'Sahyapure', platforms: ['Amazon.in', 'Flipkart', 'Blinkit'], flipkart: 'Sahyapure_Flipkart_' },
 };
+
+/** The logo shown for each platform (files in public/platform-logos), and a word under it where the logo alone is not enough. */
+const PLATFORM_LOGO: Record<string, { logo: string; caption?: string }> = {
+  'Amazon.in': { logo: 'amazon-in.webp' }, 'Amazon.ae': { logo: 'amazon-ae.webp' }, 'Amazon.com': { logo: 'amazon-com.webp' },
+  'Amazon Vendor (1P)': { logo: 'amazon-in.webp', caption: 'Vendor (1P)' }, 'Amazon (Cocoblu)': { logo: 'amazon-in.webp', caption: 'Cocoblu' },
+  Noon: { logo: 'noon.webp' }, Flipkart: { logo: 'flipkart.webp' }, Blinkit: { logo: 'blinkit.webp' },
+  'Swiggy Instamart': { logo: 'swiggy-instamart.webp' }, BigBasket: { logo: 'bigbasket.webp' }, Meesho: { logo: 'meesho.webp' },
+};
+export const platformLogo = (name: string) => PLATFORM_LOGO[name] ? { ...PLATFORM_LOGO[name], logo: `/platform-logos/${PLATFORM_LOGO[name].logo}` } : null;
 /** The Drive file holding a brand's built page. */
 export const pageFileName = (slug: string) => `${slug}_marketplace_dashboard.html`;
 export const MARKET_KEY = 'market-';
@@ -121,7 +130,7 @@ export function metaOf(tabs: Tabs): Record<string, unknown> {
  * The page to send: its data topped up from the daily files, its "data up to" moved to the newest day, and the public
  * feed address removed. Null when the page is not the expected kind, or the address could not be removed.
  */
-export function buildPage(html: string, files: Tabs[], updated?: string, replace: Tabs = {}): string | null {
+export function buildPage(html: string, files: Tabs[], updated?: string, replace: Tabs = {}, platforms?: string[]): string | null {
   const page = splitPage(html);
   if (!page) return null;
   const tabs = { ...mergeTabs(page.tabs, files), ...replace };
@@ -130,9 +139,14 @@ export function buildPage(html: string, files: Tabs[], updated?: string, replace
     const meta = new Map(tabs.DB_Meta.slice(1).map((r) => [String(r[0]), r] as const));
     for (const k of ['data_to', 'period_to']) if (last > day(meta.get(k)?.[1])) meta.set(k, [k, last]);
     if (updated && (files.length || Object.keys(replace).length)) meta.set('updated', ['updated', updated]);
+    if (platforms?.length) {
+      const had = String(meta.get('portals')?.[1] ?? '').split(',').map((p) => p.trim()).filter(Boolean);
+      meta.set('portals', ['portals', [...new Set([...platforms, ...had])].join(',')]);
+    }
     tabs.DB_Meta = [tabs.DB_Meta[0], ...meta.values()];
   }
-  const out = (page.before + JSON.stringify({ tabs }).replace(/</g, '\\u003c') + page.after)
+  const body = page.before + JSON.stringify({ tabs }).replace(/</g, '\\u003c') + page.after;
+  const out = (platforms?.length ? withPlatformBar(body, platforms, livePlatforms(tabs)) : body)
     .replace(/((?:const|let|var)\s+LIVE_URL\s*=\s*)(["'])[^"'\n]*\2/, '$1""');
   // never send a page that still names the feed: its address carries a key
   return /script\.google\.com\/macros|[?&]token=[\w-]{6,}/.test(out) ? null : out;
@@ -164,4 +178,64 @@ export function blankPageFor(html: string, from: string, to: { brand: string; ka
   before = before.replace(/<img\b[^>]*\balt="([^"]*)"[^>]*>/g, (tag, alt: string) => (PLATFORMS.includes(alt) && !to.portals.includes(alt) ? '' : tag));
   if (to.logo) before = before.replace(new RegExp(`<img src="data:[^"]*" alt="${esc(from)}"`), `<img src="${to.logo.replace(/"/g, '')}" alt="${to.brand.replace(/[<>&"]/g, '')}"`);
   return before + JSON.stringify({ tabs }) + page.after;
+}
+
+/** The platforms with any figures in the page's daily tabs. */
+export function livePlatforms(tabs: Tabs): string[] {
+  const out = new Set<string>();
+  for (const name of ['DB_SkuDaily', 'KAM_Upload']) {
+    const t = tabs[name];
+    if (!isTab(t)) continue;
+    const at = t[0].indexOf('portal');
+    if (at >= 0) for (const r of t.slice(1)) if (r[at]) out.add(String(r[at]));
+  }
+  return [...out];
+}
+
+/**
+ * The page with the brand's logo beside its title and a bar of platform logos under it: one per platform the brand is
+ * on, "Not started" where it has no figures yet. Clicking a logo shows that platform only; "All" (or the same logo
+ * again) shows every platform. It works the page's own platform filter, so every number follows.
+ */
+export function withPlatformBar(html: string, platforms: string[], live: string[]): string {
+  const cfg = platforms.map((name) => ({ name, ...(platformLogo(name) ?? {}), live: live.includes(name) }));
+  const css = `<style>
+.bb-brand{height:60px;width:auto;max-width:170px;object-fit:contain;margin-right:14px;flex:none}
+.bb-plats{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 2px;align-items:stretch}
+.bb-plat{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:84px;padding:7px 10px;border:1.5px solid #e3e1ef;border-radius:10px;background:#fff;cursor:pointer;font:600 11px/1.2 system-ui,sans-serif;color:#2B236C}
+.bb-plat img{height:24px;width:auto;display:block}
+.bb-plat.on{border-color:#2B236C;box-shadow:0 0 0 2px rgba(43,35,108,.15)}
+.bb-plat.off{opacity:.55}
+.bb-plat small{font-weight:500;color:#8a86a6}
+.bb-plat:focus-visible{outline:2px solid #f2a93b;outline-offset:2px}
+</style>`;
+  const script = `<script>(function(){
+var C=${JSON.stringify(cfg).replace(/</g, '\\u003c')};
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+var h1=document.querySelector('h1'),cl=document.querySelector('.client img');
+var lg=document.querySelector('meta[name="bb-brand-logo"]');
+if(h1&&(cl||lg)&&!document.querySelector('.bb-brand')){var b=document.createElement('img');b.src=lg?lg.content:cl.src;b.alt=cl?cl.alt:'';b.className='bb-brand';var w=h1.parentElement;w.parentElement.insertBefore(b,w);}
+var old=document.querySelector('.plats');if(old){var sep=old.nextElementSibling;old.remove();if(sep&&sep.className==='sep')sep.remove();}
+var bar=document.createElement('div');bar.className='bb-plats';bar.setAttribute('role','group');bar.setAttribute('aria-label','Platforms');
+bar.innerHTML='<button type="button" class="bb-plat" data-p="">All platforms<small>'+C.length+' platform'+(C.length===1?'':'s')+'</small></button>'+C.map(function(p){
+  return '<button type="button" class="bb-plat'+(p.live?'':' off')+'" data-p="'+esc(p.name)+'" title="'+esc(p.name)+'">'+(p.logo?'<img src="'+esc(p.logo)+'" alt="'+esc(p.name)+'">':esc(p.name))+(p.caption?'<span>'+esc(p.caption)+'</span>':'')+(p.live?'':'<small>Not started</small>')+'</button>';}).join('');
+var at=h1?h1.parentElement:null;if(at)at.appendChild(bar);else document.body.insertBefore(bar,document.body.firstChild);
+function sync(){if(typeof F==='undefined')return;bar.querySelectorAll('.bb-plat').forEach(function(x){var p=x.getAttribute('data-p');var on=p?!!(F.portals&&F.portals.has(p)):!F.portals;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on?'true':'false');});}
+bar.addEventListener('click',function(e){var x=e.target.closest('.bb-plat');if(!x||typeof F==='undefined'||!RAW)return;var p=x.getAttribute('data-p');
+  F.portals=(!p||(F.portals&&F.portals.size===1&&F.portals.has(p)))?null:new Set([p]);
+  if(typeof pruneSkus==='function')pruneSkus();if(typeof buildFilters==='function')buildFilters();render();sync();});
+if(typeof render==='function'){var r0=render;render=function(){var o=r0.apply(this,arguments);sync();return o;};}
+sync();})();</script>`;
+  const head = html.lastIndexOf('</head>');
+  const withCss = head >= 0 ? html.slice(0, head) + css + html.slice(head) : css + html;
+  const end = withCss.lastIndexOf('</body>');
+  return end >= 0 ? withCss.slice(0, end) + script + withCss.slice(end) : withCss + script;
+}
+
+/** The page with the client's own logo (as kept on the Desk) named for its header. */
+export function withBrandLogo(html: string, logoUrl: string | null | undefined): string {
+  if (!logoUrl || !/^(https:\/\/|\/)[^"<>\s]*$/.test(logoUrl)) return html;
+  const tag = `<meta name="bb-brand-logo" content="${logoUrl.replace(/&/g, '&amp;')}">`;
+  const at = html.indexOf('</head>');
+  return at >= 0 ? html.slice(0, at) + tag + html.slice(at) : tag + html;
 }

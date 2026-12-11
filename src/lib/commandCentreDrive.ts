@@ -289,7 +289,7 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
   const raw = await download(onDrive.id);
   if (m.flipkart) {
     const fk = await flipkartData(m.flipkart);
-    const html = buildPage(raw, Object.keys(fk.daily).length ? [fk.daily] : [], fk.newest ? istStamp(fk.newest) : undefined, fk.replace);
+    const html = buildPage(raw, Object.keys(fk.daily).length ? [fk.daily] : [], fk.newest ? istStamp(fk.newest) : undefined, fk.replace, m.platforms);
     if (!html) return null;
     const built = { at: Date.now(), html, saved: fk.newest ?? onDrive.modifiedTime };
     marketPages.set(slug, built);
@@ -315,7 +315,7 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
     try { return ((JSON.parse(await download(f.id)) as { tabs?: Tabs }).tabs) ?? null; } catch { return null; }
   })).filter((t): t is Tabs => !!t);
   const newest = found.map((f) => f.modifiedTime).sort().pop();
-  const html = buildPage(raw, files, newest ? istStamp(newest) : undefined);
+  const html = buildPage(raw, files, newest ? istStamp(newest) : undefined, {}, m.platforms);
   if (!html) return null;
   const built = { at: Date.now(), html, saved: newest ?? onDrive.modifiedTime };
   marketPages.set(slug, built);
