@@ -142,3 +142,16 @@ describe('platform logos and brand logo', () => {
     expect(MARKET.sahyapure.platforms).toEqual(['Amazon.in', 'Flipkart', 'Blinkit']);
   });
 });
+
+describe('a brand on Amazon and Flipkart', () => {
+  it('keeps both platforms\' rows for the same day', () => {
+    const H = ['date', 'ad_type', 'impressions', 'clicks', 'spend', 'ad_sales', 'orders'];
+    const S = ['date', 'portal', 'sku', 'revenue', 'units', 'orders', 'ad_spend', 'ad_sales', 'net_profit'];
+    const html = `<script>const S = /*__SNAPSHOT__*/${JSON.stringify({ tabs: { DB_Meta: [['key', 'value']], DB_AdsDaily: [H], DB_SkuDaily: [S] } })};</script>`;
+    const amazon: Tabs = { DB_AdsDaily: [H, ['2026-12-10', 'SP', 100, 5, 50, 120, 2]], DB_SkuDaily: [S, ['2026-12-10', 'Amazon.in', 'A1', 300, 2, 2, 50, 120, 40]] };
+    const flipkart: Tabs = { DB_AdsDaily: [H, ['2026-12-10', 'Flipkart PLA', 900, 30, 400, 700, 5]] };
+    const tabs = splitPage(buildPage(html, [amazon, flipkart], undefined, {}, ['Amazon.in', 'Flipkart'])!)!.tabs;
+    expect(tabs.DB_AdsDaily.slice(1).map((r) => r[1])).toEqual(['SP', 'Flipkart PLA']);
+    expect(tabs.DB_SkuDaily).toHaveLength(2);
+  });
+});

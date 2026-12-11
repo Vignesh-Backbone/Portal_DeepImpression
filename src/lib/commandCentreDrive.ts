@@ -274,6 +274,24 @@ async function flipkartData(prefix: string): Promise<{ daily: Tabs; replace: Tab
   return { ...flipkartTabs(parsed), newest: found.at(-1)?.modifiedTime ?? null };
 }
 
+/** One brand's daily files (`<slug>_delta_<date>…json`) saved after `since`, oldest first, and when the newest was saved. */
+async function deltaTabs(slug: string, since: string): Promise<{ files: Tabs[]; newest: string | undefined }> {
+  const q = `name contains '${slug}_delta_' and mimeType = 'application/json' and trashed = false and modifiedTime > '${since}'`;
+  const found: { id: string; name: string; modifiedTime: string; runDate: string }[] = [];
+  let pageToken = '';
+  for (let i = 0; i < 5; i++) {
+    const r = (await (await get(`${API}/files?q=${encodeURIComponent(q)}&pageSize=1000&fields=nextPageToken,files(id,name,modifiedTime)&supportsAllDrives=true&includeItemsFromAllDrives=true${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`)).json()) as { files?: { id: string; name: string; modifiedTime: string }[]; nextPageToken?: string };
+    for (const f of r.files ?? []) { const d = deltaFile(slug, f.name); if (d) found.push({ ...f, runDate: d.runDate }); }
+    if (!r.nextPageToken) break;
+    pageToken = r.nextPageToken;
+  }
+  found.sort((a, b) => a.runDate.localeCompare(b.runDate) || a.modifiedTime.localeCompare(b.modifiedTime));
+  const files = (await inBatches(found.slice(-240), 12, async (f): Promise<Tabs | null> => {
+    try { return ((JSON.parse(await download(f.id)) as { tabs?: Tabs }).tabs) ?? null; } catch { return null; }
+  })).filter((t): t is Tabs => !!t);
+  return { files, newest: found.map((f) => f.modifiedTime).sort().pop() };
+}
+
 /**
  * A brand's full Marketplace Dashboard, ready to send to its own client (see marketDashboard.ts).
  * The built page is the copy saved on Drive (`<slug>_marketplace_dashboard.html`); the daily files saved since are
@@ -288,10 +306,13 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
   if (!onDrive) return null;
   const raw = await download(onDrive.id);
   if (m.flipkart) {
-    const fk = await flipkartData(m.flipkart);
-    const html = buildPage(raw, Object.keys(fk.daily).length ? [fk.daily] : [], fk.newest ? istStamp(fk.newest) : undefined, fk.replace, m.platforms);
+    // a brand with Flipkart reports may also have Amazon daily files (Kwick Metrics via n8n): both are laid over the page
+    const [fk, amz] = await Promise.all([flipkartData(m.flipkart), deltaTabs(slug, new Date(Date.now() - 35 * 864e5).toISOString())]);
+    const files = [...amz.files, ...(Object.keys(fk.daily).length ? [fk.daily] : [])];
+    const newest = [fk.newest, amz.newest].filter((x): x is string => !!x).sort().pop();
+    const html = buildPage(raw, files, newest ? istStamp(newest) : undefined, fk.replace, m.platforms);
     if (!html) return null;
-    const built = { at: Date.now(), html, saved: fk.newest ?? onDrive.modifiedTime };
+    const built = { at: Date.now(), html, saved: newest ?? onDrive.modifiedTime };
     marketPages.set(slug, built);
     return built;
   }
@@ -301,20 +322,7 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
   const last = lastDay(page.tabs), floor = new Date(Date.now() - 35 * 864e5).toISOString();
   const from = last ? new Date(new Date(`${last}T00:00:00Z`).getTime() - 8 * 864e5).toISOString() : floor;
   const since = from > floor ? from : floor;
-  const q = `name contains '${slug}_delta_' and mimeType = 'application/json' and trashed = false and modifiedTime > '${since}'`;
-  const found: { id: string; name: string; modifiedTime: string; runDate: string }[] = [];
-  let pageToken = '';
-  for (let i = 0; i < 5; i++) {
-    const r = (await (await get(`${API}/files?q=${encodeURIComponent(q)}&pageSize=1000&fields=nextPageToken,files(id,name,modifiedTime)&supportsAllDrives=true&includeItemsFromAllDrives=true${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`)).json()) as { files?: { id: string; name: string; modifiedTime: string }[]; nextPageToken?: string };
-    for (const f of r.files ?? []) { const d = deltaFile(slug, f.name); if (d) found.push({ ...f, runDate: d.runDate }); }
-    if (!r.nextPageToken) break;
-    pageToken = r.nextPageToken;
-  }
-  found.sort((a, b) => a.runDate.localeCompare(b.runDate) || a.modifiedTime.localeCompare(b.modifiedTime));
-  const files = (await inBatches(found.slice(-240), 12, async (f): Promise<Tabs | null> => {
-    try { return ((JSON.parse(await download(f.id)) as { tabs?: Tabs }).tabs) ?? null; } catch { return null; }
-  })).filter((t): t is Tabs => !!t);
-  const newest = found.map((f) => f.modifiedTime).sort().pop();
+  const { files, newest } = await deltaTabs(slug, since);
   const html = buildPage(raw, files, newest ? istStamp(newest) : undefined, {}, m.platforms);
   if (!html) return null;
   const built = { at: Date.now(), html, saved: newest ?? onDrive.modifiedTime };
