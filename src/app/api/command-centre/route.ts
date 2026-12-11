@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
   if (!commandCentreAccount()) return NextResponse.json({ error: 'The Command Centre is not connected to Google Drive yet. Add its read-only Google account in the server settings and share the brand data folders with it.' }, { status: 503 });
   try {
     const q = req.nextUrl.searchParams, period = parsePeriod(q.get('period'), q.get('from'), q.get('to'));
-    const data = await loadCommandCentre(istDayKey(), q.get('fresh') === '1', period, scope.all ? undefined : (slug) => canSee(scope, slug));
+    const data = await loadCommandCentre(istDayKey(), q.get('fresh') === '1', period, (slug) => !RETIRED_BRANDS.includes(slug) && (scope.all || canSee(scope, slug)));
     // a low ads balance (typed in on My Brands) joins the alerts, so the daily run makes a task of it for the KAM
     const rows = await walletRows(data.brands).catch(() => []);
     const low = rows.length ? data.brands.filter((b) => !RETIRED_BRANDS.includes(b.slug)).flatMap((b) => walletAlerts(walletsOf(b, rows, istDayKey()))) : [];

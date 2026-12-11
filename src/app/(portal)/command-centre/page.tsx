@@ -4,6 +4,7 @@ import { BrandLogo } from '@/components/brands/BrandLogo';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useUIStore } from '@/store/useUIStore';
+import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/utils';
 import type { Alert, BrandView, CommandCentreData, DayLine, Period, Totals } from '@/lib/commandCentre';
 import { groupAlerts } from '@/lib/commandCentre';
@@ -130,6 +131,7 @@ function BrandDetail({ b, period }: { b: BrandView; period: Period | undefined }
 export default function CommandCentrePage() {
   const { setPageTitle } = useUIStore();
   useEffect(() => { setPageTitle('Command Centre'); }, [setPageTitle]);
+  const { role } = useAuth(); const isAdmin = role === 'ADMIN';
   const [open, setOpen] = useState<string | null>(null);
   const [only, setOnly] = useState<'all' | 'critical' | 'sales' | 'acos' | 'stale'>('all');
   const [preset, setPreset] = useState<Preset>('7d');
@@ -166,6 +168,7 @@ export default function CommandCentrePage() {
         <div className="flex flex-wrap gap-2">
           {!brand ? (data?.dashboards ?? []).map((d) => <a key={d.key} className="rounded-lg bg-[#2B236C] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90" href={`/api/command-centre/dashboard/${d.key}`} target="_blank" rel="noreferrer">{d.label} ↗</a>) : brand.slug.startsWith('boat-') && data?.dashboards?.some((d) => d.key === 'boat') ? <a className="rounded-lg bg-[#2B236C] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90" href="/api/command-centre/dashboard/boat" target="_blank" rel="noreferrer">boAt full dashboard ↗</a> : null}
           {brand ? <button className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-gray-100 dark:hover:bg-white/5" onClick={() => setOpen(null)}>← All brands</button> : null}
+          {!brand && isAdmin ? <a className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-gray-100 dark:hover:bg-white/5" href="/command-centre/pages">Dashboard pages</a> : null}
         </div>
       </div>
 

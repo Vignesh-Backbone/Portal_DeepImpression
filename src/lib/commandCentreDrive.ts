@@ -15,7 +15,9 @@ import { WEEK, buildAll, daysBetween, earliestNeeded, shiftDay, tabRows, type Co
 import { planRows, walletSheetRows, type PlanSheet, type WalletSheet } from '@/lib/kamHome';
 import { BOAT_DATA_FILE, BOAT_PAGE_FILE, boatDeltas, type BoatPayload } from '@/lib/commandCentreBoat';
 import { istDayKey } from '@/lib/recurringSchedule';
-import { MARKET, buildPage, deltaFile, lastDay, splitPage, type Tabs } from '@/lib/marketDashboard';
+import * as XLSX from 'xlsx';
+import { MARKET, buildPage, deltaFile, lastDay, pageFileName, splitPage, type Tabs } from '@/lib/marketDashboard';
+import { flipkartTabs, rawFile, type Parsed } from '@/lib/flipkartRaw';
 
 const API = 'https://www.googleapis.com/drive/v3';
 const NAME = /^(.+)_delta_(\d{4}-\d{2}-\d{2})(_kam)?\.json$/;
@@ -229,23 +231,69 @@ const marketPages = new Map<string, { at: number; html: string; saved: string }>
 const MARKET_CACHE_MS = 15 * 60_000;
 const istStamp = (iso: string) => `${new Date(new Date(iso).getTime() + 5.5 * 3600_000).toISOString().slice(0, 16).replace('T', ' ')} IST`;
 
+/** Forget a brand's built page, so the next open reads it again (after a new page is saved). */
+export const forgetMarketPage = (slug: string) => { marketPages.delete(slug); };
+
+/** Whether each brand's page is on Drive, and when it was saved. */
+export async function marketPagesOnDrive(): Promise<Record<string, string | null>> {
+  const out: Record<string, string | null> = {};
+  await inBatches(Object.keys(MARKET), 6, async (slug) => { out[slug] = (await newestNamed(pageFileName(slug)).catch(() => null))?.modifiedTime ?? null; });
+  return out;
+}
+
+const bytes = async (id: string) => Buffer.from(await (await get(`${API}/files/${id}?alt=media&supportsAllDrives=true`)).arrayBuffer());
+
+/** The rows of a report's first sheet that has any (the sales report's is "Sales Report"; its "Help" sheet comes first). */
+function sheetRows(buf: Buffer, kind: 'sales' | 'ads' | 'inventory'): Record<string, unknown>[] {
+  const wb = XLSX.read(buf, { type: 'buffer', cellDates: false });
+  const names = kind === 'sales' ? wb.SheetNames.filter((n) => /sales report/i.test(n)) : wb.SheetNames.slice(0, 1);
+  const ws = wb.Sheets[names[0] ?? wb.SheetNames[0]];
+  return ws ? XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: null, raw: true }) : [];
+}
+
+/** A Flipkart-only brand's reports from the last 35 days, read and turned into dashboard tabs. */
+async function flipkartData(prefix: string): Promise<{ daily: Tabs; replace: Tabs; newest: string | null }> {
+  const since = new Date(Date.now() - 40 * 864e5).toISOString();
+  const q = `name contains '${prefix.replace(/'/g, '')}' and trashed = false and modifiedTime > '${since}'`;
+  const r = (await (await get(`${API}/files?q=${encodeURIComponent(q)}&pageSize=300&fields=files(id,name,modifiedTime,mimeType)&supportsAllDrives=true&includeItemsFromAllDrives=true`)).json()) as { files?: { id: string; name: string; modifiedTime: string; mimeType: string }[] };
+  const found = (r.files ?? []).map((f) => ({ ...f, file: rawFile(prefix, f.name) })).filter((f) => f.file && !f.mimeType.startsWith('application/vnd.google-apps'))
+    .sort((x, y) => x.modifiedTime.localeCompare(y.modifiedTime));
+  const parsed: Parsed = { sales: [], ads: [], inventory: null };
+  const newestInv = found.filter((f) => f.file!.kind === 'inventory').pop();
+  await inBatches(found.filter((f) => f.file!.kind !== 'inventory' || f === newestInv), 8, async (f) => {
+    try {
+      const rows = sheetRows(await bytes(f.id), f.file!.kind);
+      if (f.file!.kind === 'inventory') parsed.inventory = { file: f.file!, rows: rows.slice(1) }; // its second row explains the columns
+      else parsed[f.file!.kind].push({ file: f.file!, rows });
+    } catch { /* a file that cannot be read gives no figures */ }
+  });
+  // keep the order they were saved in, so the later copy of a day wins
+  const order = new Map(found.map((f, i) => [f.file, i]));
+  parsed.sales.sort((x, y) => (order.get(x.file) ?? 0) - (order.get(y.file) ?? 0));
+  parsed.ads.sort((x, y) => (order.get(x.file) ?? 0) - (order.get(y.file) ?? 0));
+  return { ...flipkartTabs(parsed), newest: found.at(-1)?.modifiedTime ?? null };
+}
+
 /**
  * A brand's full Marketplace Dashboard, ready to send to its own client (see marketDashboard.ts).
- * The built page comes from Drive when the engine has saved a copy there (`<slug>_marketplace_dashboard.html`), and
- * until then from the address it is published at. The daily files saved since are laid over it here, on the server.
+ * The built page is the copy saved on Drive (`<slug>_marketplace_dashboard.html`); the daily files saved since are
+ * laid over it here, on the server. Null when no page has been saved for the brand.
  */
 export async function loadMarketDashboard(slug: string, fresh = false): Promise<{ html: string; saved: string } | null> {
   const m = Object.hasOwn(MARKET, slug) ? MARKET[slug] : null;
   if (!m) return null;
   const hit = marketPages.get(slug);
   if (!fresh && hit && Date.now() - hit.at < MARKET_CACHE_MS) return hit;
-  let raw = '';
-  const onDrive = await newestNamed(`${slug}_marketplace_dashboard.html`).catch(() => null);
-  if (onDrive) raw = await download(onDrive.id);
-  else {
-    const res = await fetch(`https://${m.site}.netlify.app/`, { signal: AbortSignal.timeout(25_000), cache: 'no-store' });
-    if (!res.ok) throw new DriveError(`The ${slug} dashboard page answered ${res.status}.`, res.status);
-    raw = await res.text();
+  const onDrive = await newestNamed(pageFileName(slug));
+  if (!onDrive) return null;
+  const raw = await download(onDrive.id);
+  if (m.flipkart) {
+    const fk = await flipkartData(m.flipkart);
+    const html = buildPage(raw, Object.keys(fk.daily).length ? [fk.daily] : [], fk.newest ? istStamp(fk.newest) : undefined, fk.replace);
+    if (!html) return null;
+    const built = { at: Date.now(), html, saved: fk.newest ?? onDrive.modifiedTime };
+    marketPages.set(slug, built);
+    return built;
   }
   const page = splitPage(raw);
   if (!page) return null;
@@ -269,7 +317,7 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
   const newest = found.map((f) => f.modifiedTime).sort().pop();
   const html = buildPage(raw, files, newest ? istStamp(newest) : undefined);
   if (!html) return null;
-  const built = { at: Date.now(), html, saved: newest ?? onDrive?.modifiedTime ?? '' };
+  const built = { at: Date.now(), html, saved: newest ?? onDrive.modifiedTime };
   marketPages.set(slug, built);
   return built;
 }

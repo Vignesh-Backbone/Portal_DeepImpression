@@ -7,20 +7,27 @@
  * reaches a browser. Nothing in this file touches the network: see loadMarketDashboard in commandCentreDrive.ts.
  */
 
-/** Brand file name (as in `<slug>_delta_<date>.json`) → where its built page is published today. */
-export const MARKET: Record<string, { site: string }> = {
-  arabgraph: { site: 'arabgraph' },
-  brita: { site: 'britadashboard' },
-  'bsy-noni': { site: 'bsynoni' },
-  fregor: { site: 'fregor' },
-  fulva: { site: 'fulvadashboard' },
-  'hoi-polloi': { site: 'hoipolloidashboard' },
-  lenyes: { site: 'lenyes' },
-  meghas: { site: 'meghasdashboard' },
-  raretail: { site: 'raretaildashboard' },
-  'salpido-cocoblu': { site: 'salpidococoblu' },
-  'salpido-uae': { site: 'salpidouae' },
+/**
+ * The brands whose full dashboard the Desk serves, by the name in their files (`<slug>_delta_<date>.json`).
+ * The built page is kept on Drive as `<slug>_marketplace_dashboard.html` (an admin saves it from the Command Centre's
+ * "Dashboard pages"); nothing is read from Netlify any more. `flipkart`: the brand has no dashboard engine, so its daily
+ * figures are read from its Flipkart reports on Drive, files starting with this name (see flipkartRaw.ts).
+ */
+export const MARKET: Record<string, { label: string; flipkart?: string }> = {
+  arabgraph: { label: 'Arabgraph' },
+  brita: { label: 'Brita' },
+  'bsy-noni': { label: 'BSY Noni' },
+  fregor: { label: 'Fregor' },
+  fulva: { label: 'Fulva' },
+  'hoi-polloi': { label: 'Hoi Polloi' },
+  lenyes: { label: 'Lenyes' },
+  meghas: { label: "Megha's" },
+  'salpido-cocoblu': { label: 'Salpido Cocoblu' },
+  'salpido-uae': { label: 'Salpido UAE' },
+  sahyapure: { label: 'Sahyapure', flipkart: 'Sahyapure_Flipkart_' },
 };
+/** The Drive file holding a brand's built page. */
+export const pageFileName = (slug: string) => `${slug}_marketplace_dashboard.html`;
 export const MARKET_KEY = 'market-';
 export const MARKET_LABEL = 'Your full dashboard';
 export const MARKET_ABOUT = 'Sales, profit, advertising, stock and returns across your marketplaces, with date filters. Opens in a new tab.';
@@ -114,15 +121,15 @@ export function metaOf(tabs: Tabs): Record<string, unknown> {
  * The page to send: its data topped up from the daily files, its "data up to" moved to the newest day, and the public
  * feed address removed. Null when the page is not the expected kind, or the address could not be removed.
  */
-export function buildPage(html: string, files: Tabs[], updated?: string): string | null {
+export function buildPage(html: string, files: Tabs[], updated?: string, replace: Tabs = {}): string | null {
   const page = splitPage(html);
   if (!page) return null;
-  const tabs = mergeTabs(page.tabs, files);
+  const tabs = { ...mergeTabs(page.tabs, files), ...replace };
   const last = lastDay(tabs);
   if (isTab(tabs.DB_Meta)) {
     const meta = new Map(tabs.DB_Meta.slice(1).map((r) => [String(r[0]), r] as const));
     for (const k of ['data_to', 'period_to']) if (last > day(meta.get(k)?.[1])) meta.set(k, [k, last]);
-    if (updated && files.length) meta.set('updated', ['updated', updated]);
+    if (updated && (files.length || Object.keys(replace).length)) meta.set('updated', ['updated', updated]);
     tabs.DB_Meta = [tabs.DB_Meta[0], ...meta.values()];
   }
   const out = (page.before + JSON.stringify({ tabs }).replace(/</g, '\\u003c') + page.after)
@@ -135,4 +142,26 @@ export function buildPage(html: string, files: Tabs[], updated?: string): string
 export function deltaFile(slug: string, name: string): { runDate: string } | null {
   const m = /^(.+)_delta_(\d{4}-\d{2}-\d{2})(?:_kam|_ads)?\.json$/.exec(name);
   return m && m[1] === slug ? { runDate: m[2] } : null;
+}
+
+/**
+ * A new brand's page made from another brand's: the same page and script, with no figures in it yet, the new
+ * brand's name and logo, and its own details (which platforms, who looks after it). The daily figures are laid over it
+ * when it is served. Null when `html` is not a Marketplace Dashboard page.
+ */
+export function blankPageFor(html: string, from: string, to: { brand: string; kam: string; portals: string[]; source: string; logo?: string }): string | null {
+  const page = splitPage(html);
+  if (!page) return null;
+  const tabs: Tabs = {};
+  for (const [name, t] of Object.entries(page.tabs)) if (isTab(t)) tabs[name] = [t[0]];
+  const meta: Record<string, unknown> = { ...metaOf(page.tabs), brand: to.brand, prepared_for: to.brand, kam: to.kam, portals: to.portals.join(','), source: to.source, amazon_portal: to.portals.includes('Amazon.in') ? 'Amazon.in' : '', data_from: '', data_to: '', period_from: '', period_to: '', updated: '', last_day_partial: '' };
+  tabs.DB_Meta = [['key', 'value'], ...Object.entries(meta).map(([k, v]) => [k, v])];
+  tabs.DB_Notes = [['note']];
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let before = page.before.replace(new RegExp(`(<title>|<h1>)${esc(from)}( Marketplace Dashboard)`, 'g'), `$1${to.brand.replace(/[<>&"]/g, '')}$2`);
+  // the header's platform logos: only the platforms this brand sells on
+  const PLATFORMS = ['Amazon.in', 'Amazon', 'Flipkart', 'Blinkit', 'Swiggy Instamart', 'BigBasket', 'Meesho', 'Zepto', 'Noon', 'JioMart', 'Myntra', 'Nykaa'];
+  before = before.replace(/<img\b[^>]*\balt="([^"]*)"[^>]*>/g, (tag, alt: string) => (PLATFORMS.includes(alt) && !to.portals.includes(alt) ? '' : tag));
+  if (to.logo) before = before.replace(new RegExp(`<img src="data:[^"]*" alt="${esc(from)}"`), `<img src="${to.logo.replace(/"/g, '')}" alt="${to.brand.replace(/[<>&"]/g, '')}"`);
+  return before + JSON.stringify({ tabs }) + page.after;
 }

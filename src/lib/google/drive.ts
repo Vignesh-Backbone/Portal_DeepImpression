@@ -110,9 +110,9 @@ function friendly(msg: string | undefined, status: number): string {
 export interface DriveFile { id: string; name: string; webViewLink?: string; createdTime?: string }
 
 /** Uploads one file into a folder. Viewers cannot copy or re-share it. */
-export async function uploadFile(opts: { name: string; mimeType: string; body: Buffer; folderId: string }, fetchImpl: typeof fetch = fetch): Promise<DriveFile> {
+export async function uploadFile(opts: { name: string; mimeType: string; body: Buffer; folderId: string; /** false: readers may download it (a robot that reads it). */ locked?: boolean }, fetchImpl: typeof fetch = fetch): Promise<DriveFile> {
   const boundary = `di${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
-  const meta = JSON.stringify({ name: opts.name, parents: [opts.folderId], mimeType: opts.mimeType, copyRequiresWriterPermission: true, writersCanShare: false });
+  const meta = JSON.stringify({ name: opts.name, parents: [opts.folderId], mimeType: opts.mimeType, copyRequiresWriterPermission: opts.locked !== false, writersCanShare: false });
   const body = Buffer.concat([
     Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: ${opts.mimeType}\r\n\r\n`),
     opts.body,
