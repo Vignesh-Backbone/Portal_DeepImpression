@@ -93,6 +93,7 @@ export async function POST(req: NextRequest) {
       messages.push({ role: 'user', content: results });
     }
   } catch (e) {
+    console.error('[beebi]', MODEL, e instanceof Anthropic.APIError ? `${e.status} ${e.message}` : e);
     const msg = e instanceof Anthropic.RateLimitError ? 'Beebi is busy, try again in a minute.'
       : e instanceof Anthropic.AuthenticationError ? 'Beebi\'s key is not working. Tell an admin.'
       : e instanceof Anthropic.APIError ? 'Beebi could not answer just now.' : 'Something went wrong.';
