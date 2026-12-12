@@ -2,7 +2,7 @@
 
 import { useSession } from 'next-auth/react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Siren } from 'lucide-react';
+import { NotebookPen, Siren } from 'lucide-react';
 import { ESCALATION_LEAD_ID } from '@/lib/taskEscalation';
 import { X, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Gauge, Warehouse, Target, Trophy, LifeBuoy, type LucideIcon, Activity, Eye } from 'lucide-react';
 import {
@@ -52,6 +52,7 @@ const NAV_GROUPS: NavGroup[] = [
   { key: 'CLIENTS', label: 'Clients', items: [
     { label: 'Client Directory', href: '/clients', icon: Building2 },
     { label: 'Cases', href: '/cases', icon: LifeBuoy },
+    { label: 'Meetings (MOM)', href: '/meetings', icon: NotebookPen },
     { label: 'Ad budgets', href: '/budgets', icon: Wallet },
     { label: 'Passwords', href: '/vault', icon: KeyRound },
   ] },

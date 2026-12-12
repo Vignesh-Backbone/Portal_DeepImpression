@@ -12,7 +12,7 @@ export const Message = ({ title, text }: { title: string; text: string }) => (
 );
 
 /** The header every inner client page shares: both logos, the two pages, and sign out. */
-export function Frame({ viewer, at, children }: { viewer: ClientViewer; at: 'data' | 'work' | 'warehouse' | 'cases' | 'daily'; children: React.ReactNode }) {
+export function Frame({ viewer, at, children }: { viewer: ClientViewer; at: 'data' | 'work' | 'warehouse' | 'cases' | 'daily' | 'meetings'; children: React.ReactNode }) {
   const { client } = viewer, q = viewer.preview ? `?as=${encodeURIComponent(client.id)}` : '';
   const logo = client.logoUrl && (client.logoUrl.startsWith('/') || client.logoUrl.startsWith('https://')) ? client.logoUrl : null;
   // "Sales and ads" opens the brand's full report straight away: its own dashboard, or its only report. A client with
@@ -37,6 +37,7 @@ export function Frame({ viewer, at, children }: { viewer: ClientViewer; at: 'dat
               ? <a href={`/api/client/dashboard/${report.key}${q}`} target="_blank" rel="noopener" className={tab(false)}>Sales and ads ↗</a>
               : <Link href={`/client/data${q}`} className={tab(at === 'data')}>Sales and ads</Link>}
             <Link href={`/client/daily${q}`} className={tab(at === 'daily')}>Daily work</Link>
+            <Link href={`/client/meetings${q}`} className={tab(at === 'meetings')}>Meetings</Link>
             <Link href={`/client/cases${q}`} className={tab(at === 'cases')}>Cases</Link>
             <Link href={`/client/work${q}`} className={tab(at === 'work')}>Your wins</Link>
             {!viewer.preview && <span className="ml-2"><SignOutButton /></span>}

@@ -194,6 +194,7 @@ model Task {
   status            TaskStatus     @default(TO_DO)
   priority          Priority       @default(P2)
   momId             String?        // the action point's ID in the MOM Action Tracker sheet, when the task came from meeting minutes
+                                   // ("fathom:<recording>:<n>" for an action item of a Fathom meeting, see Meeting)
   legacyProjectId   String?        // pre-rename bucket id (Deepimpression/Growth Website) — kept for audit only
   // SINGLE (null = SINGLE): one assignee, as always. TOGETHER: several people each own a part and the
   // task only moves to review once every part is done. OFFER: offered to several people, the first to
@@ -2052,4 +2053,31 @@ model AdBudget {
 
   @@index([clientId, month])
   @@index([month])
+}
+
+// Minutes of one meeting (MOM), from Fathom or from the Wispr Flow minutes (MOM Action Tracker), sent by n8n.
+// kind: CLIENT (a client's meeting, shown on its client dashboard while showClient), PROSPECT (a sales lead's: also
+// logged on the lead in the Sales Funnel) or INTERNAL. Action items: [{ text, owner, momId }], and each one's task is the
+// Task with that momId, so its status is always the task's own.
+model Meeting {
+  id          String    @id @default(cuid()) @map("_id")
+  source      String    // FATHOM | WISPR
+  sourceId    String    @unique // Fathom recording id, or "wispr:<minutes file>"
+  title       String
+  startAt     DateTime?
+  minutes     Int?
+  recordedBy  String?
+  attendees   String?   // the people outside Backbone, as names (no emails kept)
+  summary     String?
+  items       Json      // [{ text, owner, momId }]
+  link        String?
+  kind        String    @default("INTERNAL")
+  clientId    String?
+  leadId      String?
+  showClient  Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([clientId, startAt])
+  @@index([leadId])
 }
