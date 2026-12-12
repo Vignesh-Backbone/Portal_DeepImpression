@@ -10,6 +10,7 @@ import { PRIORITY_LEVELS } from '@/lib/constants';
 import { TASK_STATUS_CONFIG } from '@/lib/taskStatusConfig';
 import type { DashboardTask } from '@/hooks/useDashboard';
 import type { TaskStatus } from '@prisma/client';
+import { TaskLink } from '@/components/tasks/TaskLink';
 
 function priorityColor(p: string): string {
   return PRIORITY_LEVELS.find((l) => l.value === p)?.color ?? '#6B7280';
@@ -64,7 +65,7 @@ export function MyTasksList({ tasks }: MyTasksListProps) {
             const isOverdue = task.dueDate != null && task.status !== 'CLOSED' && isBefore(new Date(task.dueDate), new Date());
             return (
               <li key={task.id}>
-                <Link href={`/tasks?task=${task.id}`} className="flex items-center gap-3 py-3 group">
+                <TaskLink taskId={task.id} className="flex items-center gap-3 py-3 group">
                   <span className="w-2 h-2 rounded-full shrink-0 mt-0.5" style={{ backgroundColor: priorityColor(task.priority) }} />
                   <span className="flex-1 text-sm text-gray-700 dark:text-violet-200/70 truncate group-hover:text-gray-900 dark:group-hover:text-white transition-colors duration-150">
                     {task.title}
@@ -83,7 +84,7 @@ export function MyTasksList({ tasks }: MyTasksListProps) {
                     </span>
                   )}
                   <StatusBadge status={task.status} size="sm" className="shrink-0" />
-                </Link>
+                </TaskLink>
               </li>
             );
           })}

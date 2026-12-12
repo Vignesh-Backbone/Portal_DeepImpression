@@ -10,6 +10,7 @@ import { useProjects } from '@/hooks/useProjects';
 import { useEmployeeList } from '@/hooks/useTasks';
 import { useDeleteRecurring, useRecurringList, useSaveRecurring, type RecurringItem } from '@/hooks/useRecurring';
 import type { RecurringInput } from '@/lib/recurringSchema';
+import { TaskLink } from '@/components/tasks/TaskLink';
 
 type Form = {
   title: string; description: string; clientId: string; projectId: string; assigneeId: string;
@@ -208,9 +209,9 @@ function Row({ t, onEdit }: { t: RecurringItem; onEdit: () => void }) {
 
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
         {t.openTask ? (
-          <Link href={`/tasks?task=${t.openTask.id}`} className="inline-flex items-center gap-1.5 rounded-lg bg-gray-50 px-2.5 py-1 text-gray-700 hover:bg-gray-100 dark:bg-white/5 dark:text-gray-100">
+          <TaskLink taskId={t.openTask.id} className="inline-flex items-center gap-1.5 rounded-lg bg-gray-50 px-2.5 py-1 text-gray-700 hover:bg-gray-100 dark:bg-white/5 dark:text-gray-100">
             <span className="font-mono text-gray-400">{t.openTask.humanId}</span> open now
-          </Link>
+          </TaskLink>
         ) : <span className="text-gray-400">Nothing open right now</span>}
         {waiting && <span className={cn('rounded px-1.5 py-0.5 font-semibold', (t.openTask?.skippedDays ?? 0) >= 4 ? 'bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400' : 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400')}>{waiting}</span>}
         {t.recent.length > 0 && (

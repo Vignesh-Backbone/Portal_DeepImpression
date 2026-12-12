@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { useUIStore } from '@/store/useUIStore';
 import { cn } from '@/lib/utils';
 import { ITEM_STATE_TEXT, type ItemState } from '@/lib/meetings';
+import { TaskLink } from '@/components/tasks/TaskLink';
 
 interface Item { text: string; owner: string | null; momId: string | null; state: ItemState; task: { id: string; humanId: string; assignee: string | null; dueDate: string | null } | null }
 interface Row {
@@ -68,7 +69,7 @@ function MeetingCard({ m, open, onToggle, clients }: { m: Row; open: boolean; on
                     <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', STATE_CLS[i.state])}>{ITEM_STATE_TEXT[i.state]}</span>
                     <span className="min-w-[200px] flex-1 text-gray-800 dark:text-violet-100/85">{i.text}</span>
                     <span className="text-xs text-gray-500 dark:text-violet-300/60">{i.task?.assignee ?? i.owner ?? ''}</span>
-                    {i.task && <Link href={`/tasks?task=${i.task.id}`} className="text-xs font-medium text-brand hover:underline">{i.task.humanId}</Link>}
+                    {i.task && <TaskLink taskId={i.task.id} className="text-xs font-medium text-brand hover:underline">{i.task.humanId}</TaskLink>}
                   </li>
                 ))}
               </ul>

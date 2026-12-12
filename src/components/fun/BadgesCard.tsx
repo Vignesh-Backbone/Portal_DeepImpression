@@ -1,11 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { Award, Hammer } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { BADGES, shortNumber, TIER_NAMES } from '@/lib/fun/badges';
 import { useBadges } from '@/hooks/useBadges';
+import { TaskLink } from '@/components/tasks/TaskLink';
 
 export const TIER_RING = ['ring-zinc-200 dark:ring-white/10', 'ring-[#B8733A]', 'ring-[#A1A8B3]', 'ring-[#E0A800]'];
 export const TIER_CHIP = [
@@ -37,12 +37,12 @@ export function BadgesCard({ userId, firstName }: { userId?: string | null; firs
         </div>
 
         {data?.workingOn && (
-          <Link href={`/tasks?task=${data.workingOn.id}`} className="mt-4 flex items-center gap-2 rounded-xl border border-brand/20 bg-brand/5 px-3 py-2 text-sm transition-colors hover:bg-brand/10">
+          <TaskLink taskId={data.workingOn.id} className="mt-4 flex items-center gap-2 rounded-xl border border-brand/20 bg-brand/5 px-3 py-2 text-sm transition-colors hover:bg-brand/10">
             <Hammer className="size-4 shrink-0 text-brand" />
             <span className="shrink-0 text-xs font-medium text-zinc-500">Working on</span>
             <span className="truncate font-medium text-zinc-900 dark:text-white">{data.workingOn.title}</span>
             <span className="ml-auto shrink-0 font-mono text-[11px] text-zinc-400">{data.workingOn.humanId}</span>
-          </Link>
+          </TaskLink>
         )}
 
         <div className="mt-4 grid gap-2 @xl:grid-cols-2">

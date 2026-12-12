@@ -11,6 +11,8 @@ import { dayKey, isOverdue } from '@/lib/taskGrid';
 import { groupPending, myPending, type PendingGroup } from '@/lib/pendingTasks';
 import type { Decision } from '@/lib/decisions';
 import type { Task } from '@/types';
+import { TaskLink } from '@/components/tasks/TaskLink';
+import { useTaskPanelStore } from '@/store/useTaskPanelStore';
 
 const CARD = 'rounded-2xl border border-black/10 bg-white p-5 dark:border-white/10 dark:bg-surface-dark-3';
 const shortDay = (d: Date | string) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
@@ -125,7 +127,7 @@ function PendingTasksPanel({ userId }: { userId: string }) {
         <>
           {lateMine > 0 && <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-rose-600 dark:text-rose-400"><AlertTriangle className="h-3.5 w-3.5" />{lateMine} of yours {lateMine === 1 ? 'is' : 'are'} overdue</p>}
           {mine.length ? <Rows tasks={mine.slice(0, 8)} today={today} /> : <p className="mt-4 text-sm text-gray-500 dark:text-violet-200/60">You have no pending tasks.</p>}
-          <More href="/tasks?mine=1" shown={Math.min(8, mine.length)} total={mine.length} />
+          <MoreMine shown={Math.min(8, mine.length)} total={mine.length} />
         </>
       ) : (
         <Groups groups={tab === 'person' ? people : brands} today={today} />
@@ -164,19 +166,25 @@ function Rows({ tasks, today, tight }: { tasks: Task[]; today: string; tight?: b
         const p = prio(t.priority);
         return (
           <li key={t.id} className="border-b border-gray-50 last:border-0 dark:border-violet-900/25">
-            <Link href={`/tasks?task=${t.id}`} className="flex items-center gap-2.5 py-2 hover:opacity-80">
+            <TaskLink taskId={t.id} className="flex items-center gap-2.5 py-2 hover:opacity-80">
               <span className="w-14 shrink-0 rounded-full px-1.5 py-0.5 text-center text-[10px] font-semibold" style={{ color: p?.color, backgroundColor: `${p?.color ?? '#6B7280'}1A` }}>{p?.label ?? t.priority}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm text-gray-900 dark:text-white">{t.title}</span>
                 <span className="block truncate text-[11px] text-gray-400 dark:text-violet-300/45">{t.client?.name ?? t.project?.name ?? 'No brand'} · {TASK_STATUS_CONFIG[t.status].label}</span>
               </span>
               <span className={cn('shrink-0 text-[11px]', late ? 'font-semibold text-rose-600 dark:text-rose-400' : 'text-gray-500 dark:text-violet-300/55')}>{t.dueDate ? (late ? `Overdue · ${shortDay(t.dueDate)}` : shortDay(t.dueDate)) : 'No date'}</span>
-            </Link>
+            </TaskLink>
           </li>
         );
       })}
     </ul>
   );
+}
+
+function MoreMine({ shown, total }: { shown: number; total: number }) {
+  const openList = useTaskPanelStore((st) => st.openList);
+  if (total <= shown) return null;
+  return <button type="button" onClick={() => openList()} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline dark:text-violet-200">See all {total} of yours<ArrowRight className="h-3 w-3" /></button>;
 }
 
 function More({ href, shown, total }: { href: string; shown: number; total: number }) {

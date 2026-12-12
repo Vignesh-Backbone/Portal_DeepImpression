@@ -2,12 +2,12 @@
 
 /** Task reassignment requests. Arun (and admins) approve them and pick the new person; everyone else sees their own. */
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useUIStore } from '@/store/useUIStore';
 import { useEmployeeList } from '@/hooks/useTasks';
 import { cn } from '@/lib/utils';
+import { TaskLink } from '@/components/tasks/TaskLink';
 
 interface Item {
   id: string; status: 'PENDING' | 'APPROVED' | 'REJECTED'; reason: string; note: string | null; createdAt: string; decidedAt: string | null;
@@ -69,7 +69,7 @@ export default function ReassignPage() {
       {data?.items.map((it) => (
         <div key={it.id} className={card}>
           <div className="flex flex-wrap items-center gap-2">
-            {it.task ? <Link href={`/tasks?task=${it.task.id}`} className="text-sm font-semibold text-violet-700 underline dark:text-violet-300">{it.task.humanId}</Link> : null}
+            {it.task ? <TaskLink taskId={it.task.id} className="text-sm font-semibold text-violet-700 underline dark:text-violet-300">{it.task.humanId}</TaskLink> : null}
             <span className="text-sm font-medium text-gray-900 dark:text-white">{it.task?.title ?? 'Task removed'}</span>
             {it.task?.client ? <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700 dark:bg-white/10 dark:text-violet-200">{it.task.client}</span> : null}
             <span className={cn('ml-auto rounded-full px-2 py-0.5 text-xs font-medium', it.status === 'PENDING' ? 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' : it.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300')}>{it.status === 'PENDING' ? 'Waiting' : it.status === 'APPROVED' ? `Moved to ${it.newPerson ?? '—'}` : 'Turned down'}</span>

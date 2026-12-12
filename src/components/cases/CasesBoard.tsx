@@ -5,11 +5,11 @@
  * updates here. Used on the Cases page (every brand in scope) and on a client's profile (one brand).
  */
 import { useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { CASE_PLATFORMS, CASE_STATUSES, CASE_STATUS_TEXT, caseSummary, isClosed, type CaseStatus, type CaseUpdate } from '@/lib/brandCases';
+import { TaskLink } from '@/components/tasks/TaskLink';
 
 interface Case {
   id: string; clientId: string; client: string; kam: string | null; brand: string | null; platform: string; caseId: string; subject: string; details: string | null;
@@ -159,7 +159,7 @@ export function CasesBoard({ clientId, focus }: { clientId?: string; focus?: str
           {open === c.id ? (
             <div className="mt-3 border-t border-gray-100 pt-3 dark:border-white/10">
               <div className={muted}>Raised by {c.raisedBy} on {when(c.createdAt)} · KAM {c.kam ?? 'not set'} · {c.showClient ? 'brand can see it' : 'hidden from the brand'}
-                {c.task ? <> · task <Link className="text-violet-700 underline dark:text-violet-300" href={`/tasks?task=${c.task.id}`}>{c.task.humanId}</Link></> : null}</div>
+                {c.task ? <> · task <TaskLink className="text-violet-700 underline dark:text-violet-300" taskId={c.task.id}>{c.task.humanId}</TaskLink></> : null}</div>
               <Assign c={c} staff={data?.staff ?? []} onDone={refresh} />
               {c.details ? <p className="mt-2 whitespace-pre-wrap text-sm text-gray-800 dark:text-gray-100">{c.details}</p> : null}
               <ol className="mt-3 flex flex-col gap-1.5 border-l-2 border-gray-200 pl-3 dark:border-white/15">

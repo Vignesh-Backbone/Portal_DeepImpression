@@ -1,13 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { addMonths, format, parseISO } from 'date-fns';
 import { CalendarCheck, ChevronDown, ChevronLeft, ChevronRight, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { FIELD } from '@/components/clients/ClientTimeline';
 import { useDeleteDeliverable, useDeliverables, useSaveDeliverable, type DeliverableLine } from '@/hooks/useClientProfile';
 import { parseKeywords } from '@/lib/clientRules';
+import { TaskLink } from '@/components/tasks/TaskLink';
 
 const LABEL = 'block text-xs font-medium text-gray-500 dark:text-violet-300/60 uppercase tracking-wider mb-1';
 const BAR = { DONE: 'bg-emerald-500', ON_TRACK: 'bg-brand', BEHIND: 'bg-amber-500' } as const;
@@ -65,7 +65,7 @@ function Line({ clientId, l, canManage, onEdit }: { clientId: string; l: Deliver
       {open && (
         <ul className="mt-3 ml-1 space-y-1 text-[13px]">
           {l.matches.length === 0 ? <li className="text-gray-500 dark:text-violet-300/60">No finished tasks match yet this month.</li>
-            : l.matches.map((m) => <li key={m.id}><Link href={`/tasks?task=${m.id}`} className="text-gray-700 dark:text-gray-100/85 hover:text-brand hover:underline"><span className="font-mono text-xs text-gray-400 mr-1.5">{m.humanId}</span>{m.title}</Link></li>)}
+            : l.matches.map((m) => <li key={m.id}><TaskLink taskId={m.id} className="text-gray-700 dark:text-gray-100/85 hover:text-brand hover:underline"><span className="font-mono text-xs text-gray-400 mr-1.5">{m.humanId}</span>{m.title}</TaskLink></li>)}
           {l.delivered > l.matches.length && <li className="text-xs text-gray-500">…and {l.delivered - l.matches.length} more</li>}
         </ul>
       )}

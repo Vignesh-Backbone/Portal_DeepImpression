@@ -14,6 +14,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { IdCardDock } from '@/components/layout/IdCardDock';
 import { CommandPalette } from '@/components/layout/CommandPalette';
 import { FlightChip } from '@/components/fun/Flights';
+import { useTaskPanelStore } from '@/store/useTaskPanelStore';
 import { useDashboardOverview } from '@/hooks/useDashboard';
 
 // ── Route → title map ─────────────────────────────────────────────────────────
@@ -66,25 +67,27 @@ function resolveTitle(pathname: string): string {
 // ── Notification bell with shake animation ───────────────────────────────────
 
 function TasksButton() {
-  const pathname = usePathname();
   const { data } = useDashboardOverview();
+  const openList = useTaskPanelStore((st) => st.openList);
+  const sheetOpen = useTaskPanelStore((st) => !!st.list);
   const open = data?.myOpen ?? 0;
-  const here = pathname?.startsWith('/tasks');
+  // Opens my open tasks right here, over the current page (not the whole Task Board)
   return (
-    <Link
-      href="/tasks"
-      title="Task Board (press G then T)"
+    <button
+      type="button"
+      onClick={() => openList()}
+      title="My open tasks"
       className={cn(
         'mr-1 inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors duration-150',
-        here
+        sheetOpen
           ? 'border-brand/40 bg-brand/10 text-brand dark:text-violet-200'
           : 'border-black/10 text-zinc-600 hover:border-brand/40 hover:text-brand dark:border-white/10 dark:text-zinc-300 dark:hover:text-white',
       )}
     >
       <CheckSquare className="size-4" />
-      <span className="hidden sm:inline">Tasks</span>
+      <span className="hidden sm:inline">My tasks</span>
       {open > 0 && <span className="rounded-full bg-brand px-1.5 py-px text-[10px] font-semibold tabular-nums text-white">{open > 99 ? '99+' : open}</span>}
-    </Link>
+    </button>
   );
 }
 

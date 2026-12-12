@@ -32,20 +32,22 @@ interface KpiCardProps {
   className?: string;
   /** Makes the whole tile a link to the page behind the number. */
   href?:     string;
+  /** Opens something in place instead (takes priority over href for a plain click). */
+  onClick?:  () => void;
 }
 
-export function KpiCard({ title, value, icon: Icon, tone = 'violet', delta, upIsGood = true, caption, trend, className, href }: KpiCardProps) {
+export function KpiCard({ title, value, icon: Icon, tone = 'violet', delta, upIsGood = true, caption, trend, className, href, onClick }: KpiCardProps) {
   const t = TONE[tone];
   const hasDelta = delta !== null && delta !== undefined && Number.isFinite(delta);
   const good = hasDelta ? (delta! === 0 || upIsGood === null ? null : (delta! > 0) === upIsGood) : null;
 
   const tile = (
-    <Card className={cn('relative h-full overflow-hidden', href && 'transition-all duration-150 group-hover:-translate-y-0.5 group-hover:border-brand/40 group-hover:shadow-lg', className)}>
+    <Card className={cn('relative h-full overflow-hidden', (href || onClick) && 'transition-all duration-150 group-hover:-translate-y-0.5 group-hover:border-brand/40 group-hover:shadow-lg', className)}>
       {/* the faint dot grid from the Nexora tiles */}
       <div aria-hidden className="pointer-events-none absolute inset-0 opacity-60 [background-image:radial-gradient(rgba(0,0,0,0.07)_1px,transparent_1px)] [background-size:16px_16px] dark:[background-image:radial-gradient(rgba(255,255,255,0.06)_1px,transparent_1px)]" />
       <div className="relative p-5">
         <div className="flex items-start justify-between gap-3">
-          <p className="flex items-center gap-1 text-sm font-medium text-zinc-500">{title}{href && <ArrowRight className="size-3.5 -translate-x-1 opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100" />}</p>
+          <p className="flex items-center gap-1 text-sm font-medium text-zinc-500">{title}{(href || onClick) && <ArrowRight className="size-3.5 -translate-x-1 opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100" />}</p>
           <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-black/10 p-0.5 shadow-sm dark:border-white/10">
             <div className={cn('flex size-full items-center justify-center rounded-md bg-gradient-to-br text-white', t.chip)}>
               <Icon className="size-5" />
@@ -78,5 +80,6 @@ export function KpiCard({ title, value, icon: Icon, tone = 'violet', delta, upIs
       </div>
     </Card>
   );
+  if (onClick) return <a href={href} onClick={(e) => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); onClick(); }} className="group block h-full cursor-pointer rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" aria-label={`${title}: open`}>{tile}</a>;
   return href ? <Link href={href} className="group block h-full rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" aria-label={`${title}: open`}>{tile}</Link> : tile;
 }

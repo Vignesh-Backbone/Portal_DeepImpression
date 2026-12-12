@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useUIStore } from '@/store/useUIStore';
 import { cn } from '@/lib/utils';
+import { TaskLink } from '@/components/tasks/TaskLink';
 
 interface Item { id: string; humanId: string; title: string; status: string; dueDate: string; assignee: string | null; client: string | null; escalatedAt: string | null; toVineethAt: string | null; ackAt: string | null; goesToVineethAt: string | null }
 const card = 'rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-white/5';
@@ -53,7 +53,7 @@ export default function EscalationsPage() {
           <div key={t.id} className={cn(card, 'flex flex-wrap items-center gap-3')}>
             {data.canAck && waiting ? <input type="checkbox" checked={picked.includes(t.id)} onChange={(e) => setPicked((p) => e.target.checked ? [...p, t.id] : p.filter((x) => x !== t.id))} aria-label={`Select ${t.humanId}`} /> : null}
             <div className="min-w-0 flex-1">
-              <Link href={`/tasks?task=${t.id}`} className="text-sm font-medium text-gray-900 hover:underline dark:text-white">{t.humanId} · {t.title}</Link>
+              <TaskLink taskId={t.id} className="text-sm font-medium text-gray-900 hover:underline dark:text-white">{t.humanId} · {t.title}</TaskLink>
               <div className={muted}>{t.assignee ?? 'Unassigned'}{t.client ? ` · ${t.client}` : ''} · due {new Date(t.dueDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ({days(t.dueDate)} day{days(t.dueDate) > 1 ? 's' : ''} overdue){t.escalatedAt ? ` · escalated ${when(t.escalatedAt)}` : ''}</div>
             </div>
             <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', tone)}>{label}</span>

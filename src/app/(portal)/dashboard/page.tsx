@@ -5,6 +5,7 @@ import { motion, type Easing } from 'framer-motion';
 import { CalendarOff, CheckSquare, FlaskConical, Users, AlertTriangle, CalendarClock, CheckCheck } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useUIStore } from '@/store/useUIStore';
+import { useTaskPanelStore } from '@/store/useTaskPanelStore';
 import {
   useDashboardStats,
   useDashboardOverview,
@@ -62,6 +63,7 @@ export default function DashboardPage() {
   const firstName = (user as any)?.name?.split(' ')[0] ?? 'there';
   const stats = statsQuery.data;
   const ov = overviewQuery.data;
+  const openList = useTaskPanelStore((st) => st.openList);
   const presence = presenceQuery.data ?? [];
 
   const closedTotal = (ov?.closedByDay ?? []).reduce((s, d) => s + d.count, 0);
@@ -83,13 +85,13 @@ export default function DashboardPage() {
   const heroStats = isAdmin
     ? [
         { label: 'Present', value: stats?.presentToday ?? '–', href: '/attendance/team' },
-        { label: 'My open tasks', value: ov?.myOpen ?? '–', href: '/tasks?mine=1' },
+        { label: 'My open tasks', value: ov?.myOpen ?? '–', onClick: () => openList() },
         { label: 'Approvals', value: stats?.pendingApprovals ?? '–', accent: (stats?.pendingApprovals ?? 0) > 0, href: '/approvals' },
       ]
     : [
-        { label: 'Open', value: ov?.myOpen ?? '–', href: '/tasks?mine=1' },
-        { label: 'Due this week', value: ov?.dueThisWeek ?? '–', href: '/tasks?mine=1&due=this_week' },
-        { label: 'Overdue', value: ov?.overdue ?? '–', accent: (ov?.overdue ?? 0) > 0, href: '/tasks?mine=1&due=overdue' },
+        { label: 'Open', value: ov?.myOpen ?? '–', onClick: () => openList() },
+        { label: 'Due this week', value: ov?.dueThisWeek ?? '–', onClick: () => openList('this_week') },
+        { label: 'Overdue', value: ov?.overdue ?? '–', accent: (ov?.overdue ?? 0) > 0, onClick: () => openList('overdue') },
       ];
 
   return (
@@ -120,15 +122,15 @@ export default function DashboardPage() {
         {isAdmin ? (
           <>
             <KpiCard href="/attendance/team" title="Present today" tone="emerald" icon={Users} value={stats?.presentToday ?? '–'} caption={`of ${stats?.totalEmployees ?? 0} employees`} trend={ov?.presenceByDay.map((d) => d.count)} />
-            <KpiCard href="/tasks?mine=1" title="My open tasks" tone="violet" icon={CheckSquare} value={ov?.myOpen ?? '–'} caption={`${stats?.openTasks ?? '–'} open across the team`} />
+            <KpiCard href="/tasks?mine=1" onClick={() => openList()} title="My open tasks" tone="violet" icon={CheckSquare} value={ov?.myOpen ?? '–'} caption={`${stats?.openTasks ?? '–'} open across the team`} />
             <KpiCard href="/tasks?col=INTERNAL_REVIEW" title="In review" tone="amber" icon={FlaskConical} value={stats ? inReview || stats.readyForQACount : '–'} caption={inReview > 0 ? 'internal + client review' : 'nothing waiting'} />
             <KpiCard href="/approvals" title="On leave today" tone="rose" icon={CalendarOff} value={stats?.onLeave ?? '–'} caption={`${stats?.pendingApprovals ?? 0} request${stats?.pendingApprovals === 1 ? '' : 's'} awaiting approval`} />
           </>
         ) : (
           <>
-            <KpiCard href="/tasks?mine=1" title="My open tasks" tone="violet" icon={CheckSquare} value={ov?.myOpen ?? '–'} caption="assigned to you or shared with you" />
-            <KpiCard href="/tasks?mine=1&due=this_week" title="Due this week" tone="amber" icon={CalendarClock} value={ov?.dueThisWeek ?? '–'} caption="next 7 days" />
-            <KpiCard href="/tasks?mine=1&due=overdue" title="Overdue" tone="rose" icon={AlertTriangle} value={ov?.overdue ?? '–'} caption={(ov?.overdue ?? 0) > 0 ? 'needs attention' : 'all on track'} />
+            <KpiCard href="/tasks?mine=1" onClick={() => openList()} title="My open tasks" tone="violet" icon={CheckSquare} value={ov?.myOpen ?? '–'} caption="assigned to you or shared with you" />
+            <KpiCard href="/tasks?mine=1&due=this_week" onClick={() => openList('this_week')} title="Due this week" tone="amber" icon={CalendarClock} value={ov?.dueThisWeek ?? '–'} caption="next 7 days" />
+            <KpiCard href="/tasks?mine=1&due=overdue" onClick={() => openList('overdue')} title="Overdue" tone="rose" icon={AlertTriangle} value={ov?.overdue ?? '–'} caption={(ov?.overdue ?? 0) > 0 ? 'needs attention' : 'all on track'} />
             <KpiCard href="/tasks?mine=1&col=CLOSED" title="Closed" tone="emerald" icon={CheckCheck} value={closedTotal} caption="in the last 14 days" trend={ov?.closedByDay.map((d) => d.count)} />
           </>
         )}

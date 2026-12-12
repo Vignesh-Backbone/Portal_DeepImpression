@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import { UserAvatar } from '@/components/shared/UserAvatar';
 import type { PresenceEntry } from '@/hooks/useDashboard';
 
-export interface HeroStat { label: string; value: ReactNode; accent?: boolean; href?: string }
+export interface HeroStat { label: string; value: ReactNode; accent?: boolean; href?: string; onClick?: () => void }
 
 /** The banner's sky follows the time of day: dawn, bright day, sunset, night. */
 const SKY = {
@@ -64,6 +64,7 @@ export function DashboardHero({ firstName, summary, stats, present, children }: 
                   <dd className={cn('mt-1 text-2xl font-semibold tabular-nums', s.accent ? 'text-brand' : 'text-zinc-950 dark:text-white')}>{s.value}</dd>
                 </>
               );
+              if (s.onClick) return <button key={s.label} type="button" onClick={s.onClick} className="group block px-5 text-left first:pl-0 last:pr-0 hover:opacity-90">{body}</button>;
               return s.href
                 ? <Link key={s.label} href={s.href} className="group block px-5 first:pl-0 last:pr-0 hover:opacity-90">{body}</Link>
                 : <div key={s.label} className="px-5 first:pl-0 last:pr-0">{body}</div>;
