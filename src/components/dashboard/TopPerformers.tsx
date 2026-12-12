@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Award, Clock, Crown, IndianRupee, Target, Timer } from 'lucide-react';
+import { Award, Crown, IndianRupee, NotebookPen, Target, Timer } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { cn } from '@/lib/utils';
 import { inr, type Board, type Entry } from '@/lib/topPerformers';
@@ -11,7 +11,7 @@ type Period = 'week' | 'lastWeek' | 'month' | 'lastMonth';
 interface Mine { rank: number; of: number; value: number; detail: string }
 interface Data {
   period: Period; from: string; to: string;
-  team: { planPct: number | null; due: number; dueDone: number; onTimePct: number | null; completed: number; hours: number; valueInr: number; wins: number; momDone: number };
+  team: { planPct: number | null; due: number; dueDone: number; onTimePct: number | null; completed: number; valueInr: number; wins: number; momDone: number };
   boards: Record<Board, Entry[]>; me: Record<Board, Mine | null>; ranked: boolean;
 }
 
@@ -22,7 +22,7 @@ const BOARDS: { id: Exclude<Board, 'star'>; title: string; hint: string; icon: t
   { id: 'plan',   title: 'Plan vs achieved', hint: 'Share of tasks due in the period that are done (3 or more due)', icon: Target, fmt: (v) => `${v}%` },
   { id: 'onTime', title: 'On-time finishers', hint: 'Finished by the due date (3 or more finished)', icon: Timer, fmt: (v) => `${v}%` },
   { id: 'value',  title: 'Value for brands', hint: 'Approved money saved and extra sales, from Work for the brand', icon: IndianRupee, fmt: (v) => inr(v) },
-  { id: 'hours',  title: 'Hours logged', hint: 'Worked time from clock-ins', icon: Clock, fmt: (v) => `${Math.floor(v / 60)}h` },
+  { id: 'mom',    title: 'Meeting actions done', hint: 'Action points from meeting minutes (MOM) finished', icon: NotebookPen, fmt: (v) => String(v) },
 ];
 const MEDAL = ['bg-amber-400 text-amber-950', 'bg-gray-300 text-gray-800', 'bg-orange-300 text-orange-950'];
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('');
@@ -60,7 +60,7 @@ export function TopPerformers() {
         <Award className="h-5 w-5 text-brand" />
         <div className="min-w-[200px] flex-1">
           <h2 className="text-base font-semibold text-gray-900 dark:text-white">Top performers</h2>
-          <p className="text-xs text-gray-500 dark:text-violet-300/60">Who is leading on plan, on time, value for brands and hours. Updated through the day.</p>
+          <p className="text-xs text-gray-500 dark:text-violet-300/60">Who is leading on plan, on time, value for brands and meeting actions. Updated through the day.</p>
         </div>
         <div className="flex rounded-lg bg-gray-100 p-0.5 dark:bg-white/5">
           {PERIODS.map((p) => (
@@ -72,13 +72,12 @@ export function TopPerformers() {
       {isLoading || !data ? <p className="mt-4 text-sm text-gray-500">{isLoading ? 'Loading…' : 'Could not load the boards just now.'}</p> : (
         <>
           {/* the team's results */}
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
             {([
               ['Plan achieved', t!.planPct === null ? '–' : `${t!.planPct}%`, `${t!.dueDone} of ${t!.due} tasks`],
               ['On time', t!.onTimePct === null ? '–' : `${t!.onTimePct}%`, `${t!.completed} finished`],
               ['Value for brands', inr(t!.valueInr), `${t!.wins} approved win${t!.wins === 1 ? '' : 's'}`],
               ['Meeting actions done', String(t!.momDone), 'from MOMs'],
-              ['Hours logged', `${t!.hours}h`, 'clock-ins'],
               ['Tasks finished', String(t!.completed), `${data.from.slice(5)} to ${data.to.slice(5)}`],
             ] as [string, string, string][]).map(([l, v, s]) => (
               <div key={l} className="rounded-xl bg-gray-50 px-3 py-2 dark:bg-white/5">
@@ -92,7 +91,7 @@ export function TopPerformers() {
           {/* star of the period */}
           <div className="mt-4 rounded-xl bg-gradient-to-r from-[#1E1850] via-[#2B246D] to-[#4B3FB5] p-4 text-white">
             <div className="flex items-center gap-2"><Crown className="h-4 w-4 text-amber-300" /><p className="text-sm font-semibold">Star of the {period.toLowerCase().includes('week') ? 'week' : 'month'}</p>
-              <p className="ml-auto text-[11px] text-indigo-200">Points out of 100: plan 35 · on time 25 · brand value 20 · meeting actions 10 · hours 10</p></div>
+              <p className="ml-auto text-[11px] text-indigo-200">Points out of 100: plan 40 · on time 30 · brand value 20 · meeting actions 10</p></div>
             {star.length ? (
               <div className="mt-3 flex flex-wrap gap-3">
                 {star.slice(0, 3).map((e) => (

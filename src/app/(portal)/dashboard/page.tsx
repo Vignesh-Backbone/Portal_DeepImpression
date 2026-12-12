@@ -98,6 +98,9 @@ export default function DashboardPage() {
       <motion.div custom={0} variants={fadeIn} className="empty:hidden"><ClockInStrip /></motion.div>
 
       {/* On someone's birthday, their photo leads the page */}
+      {/* Top performers first: the first thing everyone sees when they open Desk */}
+      <motion.div custom={0} variants={fadeIn}><TopPerformers /></motion.div>
+
       <motion.div custom={0} variants={fadeIn} className="empty:hidden"><BirthdaySpotlight people={fun?.birthdays.today} /></motion.div>
 
       <motion.div custom={0} variants={fadeIn}>
@@ -130,9 +133,6 @@ export default function DashboardPage() {
           </>
         )}
       </motion.div>
-
-      {/* Top performers: the best of the week or month, the team's results, and your own place */}
-      <motion.div custom={2} variants={fadeIn}><TopPerformers /></motion.div>
 
       {/* Team pulse: Pixel, your streak, this or that */}
       <motion.div custom={2} variants={fadeIn} className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
