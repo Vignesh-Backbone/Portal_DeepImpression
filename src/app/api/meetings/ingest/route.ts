@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
 import { siteUrl } from '@/lib/env';
+import { INTERNAL_CLIENT_IDS } from '@/lib/internalClients';
 import { kindOf, leadActivityText, matchClient, matchLead, plainText, type MeetingItem } from '@/lib/meetings';
 
 export const maxDuration = 60;
@@ -10,7 +11,7 @@ export const maxDuration = 60;
 /** The "Backbone Internal" client: tasks from meetings that are not about one brand go there, as private tasks. */
 const INTERNAL_CLIENT = 'cmxeojta60001v90ytg3bicol';
 /** Clients that are Backbone's own buckets, never a meeting's client. */
-const OWN_BUCKETS = new Set([INTERNAL_CLIENT, 'cmxeo7p8g00019o90mlhjykld']);
+const OWN_BUCKETS = INTERNAL_CLIENT_IDS;
 
 const meetingSchema = z.object({
   source:      z.enum(['FATHOM', 'WISPR']),
