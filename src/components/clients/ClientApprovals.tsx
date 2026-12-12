@@ -40,7 +40,7 @@ export function ClientApprovals({ clientId, clientName, canManage }: { clientId:
   }), [data, filter]);
 
   if (!canManage) {
-    return <p className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-violet-300/60">Approval requests are visible to this client&apos;s account lead and admins.</p>;
+    return <p className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500 dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-violet-300/60">Approval requests are not available.</p>;
   }
 
   const waiting = (data ?? []).filter((r) => stateOf(r) === 'OPEN').length;

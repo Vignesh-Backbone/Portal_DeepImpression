@@ -193,7 +193,7 @@ export default function ClientDetailPage(props: { params: Promise<{ clientId: st
       {tab === 'work' && <ClientDeliverables clientId={client.id} canManage={canManage} />}
       {tab === 'value' && <ClientWork clientId={client.id} />}
       {tab === 'cases' && <CasesBoard clientId={client.id} />}
-      {tab === 'approvals' && <ClientApprovals clientId={client.id} clientName={client.name} canManage={canManage} />}
+      {tab === 'approvals' && <ClientApprovals clientId={client.id} clientName={client.name} canManage />}
       {tab === 'files' && <ClientFiles client={client} canManage={canManage} isAdmin={isAdmin} />}
 
       {tab === 'overview' && (<>

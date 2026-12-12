@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { loadClient, canManageClient } from '@/lib/clientAccess';
+import { loadClient } from '@/lib/clientAccess';
 import { DECISION_LABEL, type Decision } from '@/lib/approvalRequestRules';
 import { taskVisibilityFilter } from '@/lib/taskVisibility';
 import { taskViewer } from '@/lib/taskViewer';
@@ -50,12 +50,12 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
     prisma.clientNote.findMany({ where: { clientId: id, occurredAt: { lt: before } }, orderBy: { occurredAt: 'desc' }, take: PER_SOURCE }),
   ]);
 
-  // Brand approval requests: only for the people who may see them (admins and the account lead)
-  const requests = canManageClient(user, client) ? await prisma.approvalRequest.findMany({
+  // Brand approval requests: every employee sees them
+  const requests = await prisma.approvalRequest.findMany({
     where: { clientId: id, OR: [{ createdAt: { lt: before } }, { decidedAt: { lt: before } }] },
     orderBy: { createdAt: 'desc' }, take: PER_SOURCE,
     select: { id: true, title: true, createdAt: true, createdById: true, decision: true, decidedAt: true, comment: true, approverName: true, approverEmail: true, emailVerified: true, approverPhone: true },
-  }) : [];
+  });
 
   const actorIds = [...new Set([...history.map((h) => h.actorId), ...logins.map((l) => l.createdById), ...notes.map((n) => n.authorId), ...requests.map((r) => r.createdById)])];
   const people = actorIds.length ? await prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true } }) : [];

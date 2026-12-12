@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
-import { loadClient, canManageClient, forbidden } from '@/lib/clientAccess';
+import { loadClient } from '@/lib/clientAccess';
 import { newToken } from '@/lib/approvalLinks';
 import { siteUrl } from '@/lib/env';
 import { safeFileName } from '@/lib/fileSafety';
@@ -16,12 +16,11 @@ export const maxDuration = 60;
 
 type Params = { params: Promise<{ id: string }> };
 
-/** GET — this client's approval requests, newest first. Admins and the client's account lead only. */
+/** GET — this client's approval requests, newest first. Every employee may see and send them. */
 export async function GET(_req: NextRequest, { params }: Params) {
   const { id } = await params;
   const { user, client, error } = await loadClient(id);
   if (error) return error;
-  if (!canManageClient(user, client)) return forbidden();
 
   const rows = await prisma.approvalRequest.findMany({ where: { clientId: id }, orderBy: { createdAt: 'desc' }, take: 100 });
   const people = await prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.createdById))] } }, select: { id: true, name: true } });
@@ -47,7 +46,6 @@ export async function POST(req: NextRequest, { params }: Params) {
   const { id } = await params;
   const { user, client, error } = await loadClient(id);
   if (error) return error;
-  if (!canManageClient(user, client)) return forbidden();
   if (user.viewingAs) return NextResponse.json({ error: 'Read-only while viewing as someone else.' }, { status: 403 });
 
   const form = await req.formData().catch(() => null);
