@@ -2082,3 +2082,15 @@ model Meeting {
   @@index([clientId, startAt])
   @@index([leadId])
 }
+
+/// Beebi, the Desk assistant: questions and tokens used per person per day (IST), to keep the bill small.
+model BeebiUsage {
+  id           String @id @default(cuid()) @map("_id")
+  userId       String
+  day          String // YYYY-MM-DD, IST
+  questions    Int    @default(0)
+  inputTokens  Int    @default(0)
+  outputTokens Int    @default(0)
+
+  @@index([userId, day])
+}

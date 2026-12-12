@@ -1,3 +1,4 @@
+import { Beebi } from '@/components/beebi/Beebi';
 import { SessionProvider }         from '@/components/providers/SessionProvider';
 import { QueryProvider }           from '@/components/providers/QueryProvider';
 import { ThemeInitializer }        from '@/components/providers/ThemeInitializer';
@@ -34,6 +35,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
           </div>
         </div>
         <MobileTabBar />
+        <Beebi />
       </QueryProvider>
     </SessionProvider>
   );
