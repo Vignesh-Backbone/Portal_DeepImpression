@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
 import { siteUrl } from '@/lib/env';
 import { kindOf, leadActivityText, type MeetingItem } from '@/lib/meetings';
-import { meetingAccess } from '@/lib/meetingsServer';
+import { canEditMeeting, meetingAccess } from '@/lib/meetingsServer';
 
 const patchSchema = z.object({
   clientId:   z.string().trim().max(40).nullable().optional(),
@@ -14,8 +14,7 @@ const patchSchema = z.object({
 
 /**
  * PATCH — put a meeting under another client or sales lead (or make it internal), or show/hide it on the client
- * dashboard. Admins and Operations; the account lead of the client it is under or moves to; Sales Funnel people for
- * meetings that are not a client's.
+ * dashboard. Vineeth and Anju; Arun and the brand's account lead for a brand's meeting.
  */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -30,10 +29,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const access = await meetingAccess(user);
   const clientId = parsed.data.clientId !== undefined ? parsed.data.clientId : m.clientId;
   const leadId = clientId ? null : parsed.data.leadId !== undefined ? parsed.data.leadId : m.leadId;
-  const leads = await prisma.client.findMany({ where: { id: { in: [m.clientId, clientId].filter((x): x is string => !!x) } }, select: { id: true, accountLeadId: true } });
-  const isKam = leads.some((c) => c.accountLeadId === user.id);
-  const allowed = access.all || isKam || (!m.clientId && !clientId && access.prospects);
-  if (!allowed) return NextResponse.json({ error: 'Only an admin, Operations, the account lead or the Sales Funnel team can change this.' }, { status: 403 });
+  // moving it to a brand you lead, or away from one: Vineeth and Anju, Arun, or that brand's KAM
+  if (!canEditMeeting(access, [m.clientId, clientId]) || (m.clientId && !canEditMeeting(access, [m.clientId]))) {
+    return NextResponse.json({ error: 'Only Vineeth, Anju, Arun or the brand\'s account lead can change this.' }, { status: 403 });
+  }
   if (clientId && !(await prisma.client.findUnique({ where: { id: clientId }, select: { id: true } }))) return NextResponse.json({ error: 'Client not found' }, { status: 400 });
   if (leadId && !(await prisma.lead.findUnique({ where: { id: leadId }, select: { id: true } }))) return NextResponse.json({ error: 'Lead not found' }, { status: 400 });
 
