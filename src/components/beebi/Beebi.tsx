@@ -1,13 +1,21 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Send, X } from 'lucide-react';
+import { Check, Send, X } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import type { BeebiAction } from '@/lib/beebiActions';
 import { cn } from '@/lib/utils';
 import { BeebiIcon } from './BeebiIcon';
 
-interface Turn { role: 'user' | 'assistant'; text: string; error?: boolean }
+type CardState = 'waiting' | 'running' | 'done' | 'failed' | 'cancelled';
+interface Card { action: BeebiAction; state: CardState; note?: string }
+interface Turn { role: 'user' | 'assistant'; text: string; error?: boolean; cards?: Card[] }
 
-const STARTERS = ['What is overdue for me?', 'Who are the top performers this week?', 'Any meeting action points pending for my brands?', 'How many leaves do I have left?'];
+const CARD_NOTE: Record<CardState, string> = { waiting: '', running: 'Doing it…', done: 'Done', failed: 'Not done', cancelled: 'Cancelled' };
+/** What a turn says, plus what happened to its cards, so Beebi knows on the next question. */
+const turnText = (t: Turn) => t.text + (t.cards?.length ? `\n${t.cards.map((c) => `[${c.action.title}: ${c.state === 'waiting' ? 'not confirmed yet' : c.state}${c.note ? ` (${c.note})` : ''}]`).join('\n')}` : '');
+
+const STARTERS = ['What is overdue for me?', 'Mark my oldest overdue task as in progress', 'Apply leave next Friday for a family function', 'How many leaves do I have left?'];
 
 /** Beebi, the Desk assistant: a button at the bottom right that opens a small chat. It answers only from Desk. */
 export function Beebi() {
@@ -17,6 +25,7 @@ export function Beebi() {
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState<number | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const qc = useQueryClient();
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }); }, [turns, busy]);
 
   async function ask(q: string) {
@@ -27,14 +36,29 @@ export function Beebi() {
     try {
       const r = await fetch('/api/beebi', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: next.filter((t) => !t.error).map(({ role, text }) => ({ role, text })) }),
+        body: JSON.stringify({ messages: next.filter((t) => !t.error).map((t) => ({ role: t.role, text: turnText(t) })) }),
       });
       const j = await r.json().catch(() => ({}));
-      if (r.ok) { setTurns([...next, { role: 'assistant', text: j.data.answer }]); setLeft(j.data.left); }
+      if (r.ok) { setTurns([...next, { role: 'assistant', text: j.data.answer, cards: (j.data.actions ?? []).map((action: BeebiAction) => ({ action, state: 'waiting' as const })) }]); setLeft(j.data.left); }
       else setTurns([...next, { role: 'assistant', text: j.error ?? 'Beebi could not answer just now.', error: true }]);
     } catch {
       setTurns([...next, { role: 'assistant', text: 'Beebi could not be reached.', error: true }]);
     } finally { setBusy(false); }
+  }
+
+  function setCard(ti: number, ci: number, patch: Partial<Card>) {
+    setTurns((ts) => ts.map((t, i) => (i !== ti ? t : { ...t, cards: t.cards?.map((c, j) => (j === ci ? { ...c, ...patch } : c)) })));
+  }
+
+  /** Runs a confirmed card as the person, through Desk's own API. */
+  async function confirm(ti: number, ci: number, a: BeebiAction) {
+    setCard(ti, ci, { state: 'running' });
+    try {
+      const r = await fetch(a.path, { method: a.method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(a.body) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) { setCard(ti, ci, { state: 'done' }); qc.invalidateQueries(); }
+      else setCard(ti, ci, { state: 'failed', note: typeof j.error === 'string' ? j.error : 'Desk did not accept it.' });
+    } catch { setCard(ti, ci, { state: 'failed', note: 'Desk could not be reached.' }); }
   }
 
   return (
@@ -58,7 +82,7 @@ export function Beebi() {
           <div className="custom-scrollbar flex-1 space-y-3 overflow-y-auto p-4">
             {!turns.length && (
               <div className="space-y-2">
-                <p className="text-sm text-gray-600 dark:text-violet-200/80">Hi! I&apos;m Beebi. Ask me about your tasks, scores, attendance, leaves, meetings or brands in Desk.</p>
+                <p className="text-sm text-gray-600 dark:text-violet-200/80">Hi! I&apos;m Beebi. Ask me about your tasks, scores, attendance, leaves, meetings or brands, or ask me to update a task, add a comment, create a task or apply leave. You confirm every change.</p>
                 {STARTERS.map((s) => (
                   <button key={s} type="button" onClick={() => ask(s)} className="block w-full rounded-lg border border-gray-200 px-3 py-2 text-left text-xs text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-violet-100/85 dark:hover:bg-white/5">{s}</button>
                 ))}
@@ -67,8 +91,26 @@ export function Beebi() {
             {turns.map((t, i) => (
               <div key={i} className={cn('flex gap-2', t.role === 'user' && 'justify-end')}>
                 {t.role === 'assistant' && <BeebiIcon className="mt-0.5 h-6 w-6 shrink-0" />}
-                <p className={cn('max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm',
-                  t.role === 'user' ? 'bg-brand text-white' : t.error ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300' : 'bg-gray-100 text-gray-800 dark:bg-white/5 dark:text-violet-100/90')}>{t.text}</p>
+                <div className="max-w-[85%] space-y-2">
+                  <p className={cn('whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm',
+                    t.role === 'user' ? 'bg-brand text-white' : t.error ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300' : 'bg-gray-100 text-gray-800 dark:bg-white/5 dark:text-violet-100/90')}>{t.text}</p>
+                  {t.cards?.map((c, ci) => (
+                    <div key={ci} className="rounded-xl border border-amber-300/70 bg-amber-50/60 p-3 text-sm dark:border-amber-300/30 dark:bg-amber-300/5">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-200">{c.action.title}</p>
+                      {c.action.lines.map((l, li) => <p key={li} className={cn('text-gray-800 dark:text-violet-100/90', li === 0 && 'font-medium')}>{l}</p>)}
+                      {c.state === 'waiting' ? (
+                        <div className="mt-2 flex gap-2">
+                          <button type="button" onClick={() => confirm(i, ci, c.action)} className="flex items-center gap-1 rounded-lg bg-[#1E1850] px-3 py-1.5 text-xs font-medium text-white"><Check className="h-3.5 w-3.5" />Confirm</button>
+                          <button type="button" onClick={() => setCard(i, ci, { state: 'cancelled' })} className="rounded-lg px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-100 dark:text-violet-200/70 dark:hover:bg-white/5">Cancel</button>
+                        </div>
+                      ) : (
+                        <p className={cn('mt-2 text-xs font-medium', c.state === 'done' ? 'text-emerald-700 dark:text-emerald-300' : c.state === 'failed' ? 'text-rose-700 dark:text-rose-300' : 'text-gray-500')}>
+                          {c.state === 'done' && '✓ '}{CARD_NOTE[c.state]}{c.note ? `: ${c.note}` : ''}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             ))}
             {busy && <div className="flex items-center gap-2 text-xs text-gray-500"><BeebiIcon className="h-6 w-6 animate-bounce" />Looking in Desk…</div>}

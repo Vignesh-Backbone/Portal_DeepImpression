@@ -19,6 +19,7 @@ export const VIEWS = {
   clients:           { path: '/api/clients', fixed: {}, args: [], about: 'Clients (brands) I can see.' },
   cases:             { path: '/api/cases', fixed: { open: '1' }, args: ['clientId'], about: 'Open cases for my brands.' },
   my_decisions:      { path: '/api/me/decisions', fixed: {}, args: [], about: 'Approvals and decisions waiting on me.' },
+  people:            { path: '/api/employees/list', fixed: {}, args: [], about: 'Team members (ids and names), to pick who a new task is for.' },
 } as const;
 export type View = keyof typeof VIEWS;
 
