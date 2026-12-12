@@ -155,3 +155,24 @@ describe('a brand on Amazon and Flipkart', () => {
     expect(tabs.DB_SkuDaily).toHaveLength(2);
   });
 });
+
+describe('widenToCells', () => {
+  it('reads rows below a sheet size that stops at the heading row (Flipkart sales report)', async () => {
+    const XLSX = await import('xlsx');
+    const { widenToCells } = await import('@/lib/flipkartRaw');
+    const ws = XLSX.utils.aoa_to_sheet([['SKU', 'Item Quantity'], ['A', 1], ['B', 2]]);
+    ws['!ref'] = 'A1:B1';
+    expect(XLSX.utils.sheet_to_json(ws)).toHaveLength(0);
+    widenToCells(ws);
+    expect(ws['!ref']).toBe('A1:B3');
+    expect(XLSX.utils.sheet_to_json(ws)).toHaveLength(2);
+  });
+  it('leaves a correct size alone', async () => {
+    const XLSX = await import('xlsx');
+    const { widenToCells } = await import('@/lib/flipkartRaw');
+    const ws = XLSX.utils.aoa_to_sheet([['SKU'], ['A']]);
+    ws['!ref'] = 'A1:C5';
+    widenToCells(ws);
+    expect(ws['!ref']).toBe('A1:C5');
+  });
+});

@@ -8,6 +8,7 @@
  *
  * Nothing here touches the network or reads files: the caller hands in the rows of each sheet.
  */
+import * as XLSX from 'xlsx';
 import type { Tabs } from '@/lib/marketDashboard';
 
 export const PORTAL = 'Flipkart';
@@ -38,6 +39,21 @@ export function rawFile(prefix: string, name: string): RawFile | null {
     from = iso(twoMonths[1], twoMonths[2], String(y));
   }
   return from && to ? { kind, from, to } : null;
+}
+
+/** Set a sheet's size to the cells it really holds, when the size saved in the file is smaller (Flipkart's sales report). */
+export function widenToCells(ws: XLSX.WorkSheet): void {
+  let r = -1, c = -1;
+  for (const k of Object.keys(ws)) {
+    if (k.startsWith('!')) continue;
+    const a = XLSX.utils.decode_cell(k);
+    if (a.r > r) r = a.r;
+    if (a.c > c) c = a.c;
+  }
+  if (r < 0) return;
+  const was = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']) : null;
+  if (was && was.e.r >= r && was.e.c >= c) return;
+  ws['!ref'] = XLSX.utils.encode_range({ s: was?.s ?? { r: 0, c: 0 }, e: { r: Math.max(r, was?.e.r ?? 0), c: Math.max(c, was?.e.c ?? 0) } });
 }
 
 /** A number from a cell: 1,234.50 · "₹ 120" · "< 300.00" (not a figure: 0). */

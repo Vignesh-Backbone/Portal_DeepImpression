@@ -17,7 +17,7 @@ import { BOAT_DATA_FILE, BOAT_PAGE_FILE, boatDeltas, type BoatPayload } from '@/
 import { istDayKey } from '@/lib/recurringSchedule';
 import * as XLSX from 'xlsx';
 import { MARKET, buildPage, deltaFile, lastDay, pageFileName, splitPage, type Tabs } from '@/lib/marketDashboard';
-import { flipkartTabs, rawFile, type Parsed } from '@/lib/flipkartRaw';
+import { flipkartTabs, rawFile, widenToCells, type Parsed } from '@/lib/flipkartRaw';
 
 const API = 'https://www.googleapis.com/drive/v3';
 const NAME = /^(.+)_delta_(\d{4}-\d{2}-\d{2})(_kam)?\.json$/;
@@ -241,14 +241,23 @@ export async function marketPagesOnDrive(): Promise<Record<string, string | null
   return out;
 }
 
-const bytes = async (id: string) => Buffer.from(await (await get(`${API}/files/${id}?alt=media&supportsAllDrives=true`)).arrayBuffer());
+const SHEET = 'application/vnd.google-apps.spreadsheet';
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+/** A file's bytes; a Google Sheet comes back as an Excel file. */
+const bytes = async (id: string, mimeType = '') => Buffer.from(await (await get(mimeType === SHEET
+  ? `${API}/files/${id}/export?mimeType=${encodeURIComponent(XLSX_MIME)}`
+  : `${API}/files/${id}?alt=media&supportsAllDrives=true`)).arrayBuffer());
 
 /** The rows of a report's first sheet that has any (the sales report's is "Sales Report"; its "Help" sheet comes first). */
 function sheetRows(buf: Buffer, kind: 'sales' | 'ads' | 'inventory'): Record<string, unknown>[] {
   const wb = XLSX.read(buf, { type: 'buffer', cellDates: false });
   const names = kind === 'sales' ? wb.SheetNames.filter((n) => /sales report/i.test(n)) : wb.SheetNames.slice(0, 1);
   const ws = wb.Sheets[names[0] ?? wb.SheetNames[0]];
-  return ws ? XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: null, raw: true }) : [];
+  if (!ws) return [];
+  // Flipkart saves its sales report with a sheet size of the heading row alone (A1:BH1), so every order below it
+  // would be skipped: size the sheet from the cells it really holds.
+  widenToCells(ws);
+  return XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: null, raw: true });
 }
 
 /** A Flipkart-only brand's reports from the last 35 days, read and turned into dashboard tabs. */
@@ -256,13 +265,13 @@ async function flipkartData(prefix: string): Promise<{ daily: Tabs; replace: Tab
   const since = new Date(Date.now() - 40 * 864e5).toISOString();
   const q = `name contains '${prefix.replace(/'/g, '')}' and trashed = false and modifiedTime > '${since}'`;
   const r = (await (await get(`${API}/files?q=${encodeURIComponent(q)}&pageSize=300&fields=files(id,name,modifiedTime,mimeType)&supportsAllDrives=true&includeItemsFromAllDrives=true`)).json()) as { files?: { id: string; name: string; modifiedTime: string; mimeType: string }[] };
-  const found = (r.files ?? []).map((f) => ({ ...f, file: rawFile(prefix, f.name) })).filter((f) => f.file && !f.mimeType.startsWith('application/vnd.google-apps'))
+  const found = (r.files ?? []).map((f) => ({ ...f, file: rawFile(prefix, f.name) })).filter((f) => f.file && (f.mimeType === SHEET || !f.mimeType.startsWith('application/vnd.google-apps')))
     .sort((x, y) => x.modifiedTime.localeCompare(y.modifiedTime));
   const parsed: Parsed = { sales: [], ads: [], inventory: null };
   const newestInv = found.filter((f) => f.file!.kind === 'inventory').pop();
   await inBatches(found.filter((f) => f.file!.kind !== 'inventory' || f === newestInv), 8, async (f) => {
     try {
-      const rows = sheetRows(await bytes(f.id), f.file!.kind);
+      const rows = sheetRows(await bytes(f.id, f.mimeType), f.file!.kind);
       if (f.file!.kind === 'inventory') parsed.inventory = { file: f.file!, rows: rows.slice(1) }; // its second row explains the columns
       else parsed[f.file!.kind].push({ file: f.file!, rows });
     } catch { /* a file that cannot be read gives no figures */ }
