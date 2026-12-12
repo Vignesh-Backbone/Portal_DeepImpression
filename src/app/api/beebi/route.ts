@@ -56,7 +56,9 @@ export async function POST(req: NextRequest) {
     } catch { return 'Could not read Desk just now.'; }
   };
 
-  const client = new Anthropic();
+  // a key not tied to one Console workspace has to name it: BEEBI_WORKSPACE_ID (wrkspc_...)
+  const workspace = process.env.BEEBI_WORKSPACE_ID;
+  const client = new Anthropic(workspace ? { defaultHeaders: { 'anthropic-workspace-id': workspace } } : {});
   const today = new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const messages: Anthropic.Beta.BetaMessageParam[] = turns.map((t) => ({ role: t.role, content: t.text }));
   // who is asking and today's date go last, so the system prompt and tool stay cacheable
