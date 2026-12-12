@@ -2075,6 +2075,7 @@ model Meeting {
   clientId    String?
   leadId      String?
   showClient  Boolean   @default(true)
+  manual      Boolean   @default(false) // a person set its client or lead: the minutes never re-match it
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 

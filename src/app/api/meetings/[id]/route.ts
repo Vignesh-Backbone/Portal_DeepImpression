@@ -37,7 +37,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (clientId && !(await prisma.client.findUnique({ where: { id: clientId }, select: { id: true } }))) return NextResponse.json({ error: 'Client not found' }, { status: 400 });
   if (leadId && !(await prisma.lead.findUnique({ where: { id: leadId }, select: { id: true } }))) return NextResponse.json({ error: 'Lead not found' }, { status: 400 });
 
-  const updated = await prisma.meeting.update({ where: { id }, data: { clientId, leadId, kind: kindOf(clientId, leadId), ...(parsed.data.showClient !== undefined ? { showClient: parsed.data.showClient } : {}) } });
+  const updated = await prisma.meeting.update({ where: { id }, data: { clientId, leadId, kind: kindOf(clientId, leadId), manual: true, ...(parsed.data.showClient !== undefined ? { showClient: parsed.data.showClient } : {}) } });
   // newly under a lead: log it in the Sales Funnel once
   if (leadId && leadId !== m.leadId) {
     const ref = `meeting:${m.sourceId}`.slice(0, 300);

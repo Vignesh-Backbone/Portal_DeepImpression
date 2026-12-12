@@ -16,6 +16,8 @@ describe('matchClient', () => {
   it('never matches on a free mail domain', () => expect(matchClient('Weekly call', ['x@gmail.com'], clients)).toBeNull());
   it('matches an exact free-mail address', () => expect(matchClient('Weekly call', ['someone@gmail.com'], clients)).toBe('boat'));
   it('matches the longest brand name in the title', () => expect(matchClient('Manjilas ads review', [], clients)).toBe('dh'));
+  it('matches initials in capitals', () => expect(matchClient('MOM – DH x Backbone Weekly Review', [], clients)).toBe('dh'));
+  it('does not match initials in a word', () => expect(matchClient('dhaba visit', [], clients)).toBeNull());
   it('needs whole words', () => expect(matchClient('Boating trip', [], clients)).toBeNull());
 });
 

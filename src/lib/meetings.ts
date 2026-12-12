@@ -19,7 +19,14 @@ const FREE_MAIL = new Set(['gmail.com', 'yahoo.com', 'yahoo.co.in', 'hotmail.com
 const norm = (s: string | null | undefined) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const domainOf = (email: string) => (email.toLowerCase().split('@')[1] ?? '').trim();
 /** Does the text contain this name as whole words? Names under 4 letters never match (too many false hits). */
-const hasName = (text: string, name: string) => { const n = norm(name); return n.length >= 4 && ` ${norm(text)} `.includes(` ${n} `); };
+const hasName = (text: string, name: string) => { const n = norm(name); return n.length >= 3 && ` ${norm(text)} `.includes(` ${n} `); };
+/** "DH" for Double Horse: the initials of a name of two or more words, written in capitals as a word of their own. */
+const hasInitials = (text: string, name: string) => {
+  const words = norm(name).split(' ').filter(Boolean);
+  if (words.length < 2) return false;
+  const ini = words.map((w) => w[0]).join('').toUpperCase();
+  return new RegExp(`(^|[^A-Za-z0-9])${ini}([^A-Za-z0-9]|$)`).test(text);
+};
 
 export interface ClientRef { id: string; names: string[]; emails: string[] }
 export interface LeadRef { id: string; name: string; company: string | null; email: string | null; stage: string }
@@ -42,7 +49,9 @@ export function matchClient(title: string, guestEmails: string[], clients: Clien
   }
   let best = 0, id: string | null = null;
   for (const c of clients) for (const n of c.names) if (hasName(title, n) && norm(n).length > best) { best = norm(n).length; id = c.id; }
-  return id;
+  if (id) return id;
+  for (const c of clients) for (const n of c.names) if (hasInitials(title, n)) return c.id;
+  return null;
 }
 
 /** The open sales lead a meeting is with: a guest's email (exact, or same company domain), else the company or name in the title. */
@@ -57,7 +66,7 @@ export function matchLead(title: string, guestEmails: string[], leads: LeadRef[]
     if (d && !FREE_MAIL.has(d) && domains.has(d)) return l.id;
   }
   let best = 0, id: string | null = null;
-  for (const l of open) for (const n of [l.company, l.name]) if (n && hasName(title, n) && norm(n).length > best) { best = norm(n).length; id = l.id; }
+  for (const l of open) for (const n of [l.company, l.name]) if (n && norm(n).length >= 4 && hasName(title, n) && norm(n).length > best) { best = norm(n).length; id = l.id; }
   return id;
 }
 

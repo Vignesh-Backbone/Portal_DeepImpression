@@ -9,6 +9,8 @@ export const maxDuration = 60;
 
 /** The "Backbone Internal" client: tasks from meetings that are not about one brand go there, as private tasks. */
 const INTERNAL_CLIENT = 'cmxeojta60001v90ytg3bicol';
+/** Clients that are Backbone's own buckets, never a meeting's client. */
+const OWN_BUCKETS = new Set([INTERNAL_CLIENT, 'cmxeo7p8g00019o90mlhjykld']);
 
 const meetingSchema = z.object({
   source:      z.enum(['FATHOM', 'WISPR']),
@@ -44,6 +46,7 @@ export async function POST(req: NextRequest) {
   const { user, error } = await requireAuth();
   if (error) return error;
   if (user.role !== 'ADMIN') return NextResponse.json({ error: 'Admins only' }, { status: 403 });
+  const me = user.id;
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 
@@ -53,7 +56,7 @@ export async function POST(req: NextRequest) {
     prisma.lead.findMany({ where: { stage: { notIn: ['WON', 'LOST'] } }, select: { id: true, name: true, company: true, email: true, stage: true } }),
     prisma.user.findMany({ where: { isActive: true }, select: { id: true, name: true, email: true } }),
   ]);
-  const clients = clientRows.filter((c) => c.id !== INTERNAL_CLIENT).map((c) => ({
+  const clients = clientRows.filter((c) => !OWN_BUCKETS.has(c.id)).map((c) => ({
     id: c.id,
     names: [c.name, ...(Array.isArray(c.brands) ? (c.brands as { name?: string }[]).map((b) => b?.name ?? '') : [])].filter(Boolean),
     emails: [c.contactEmail ?? '', ...contacts.filter((k) => k.clientId === c.id).map((k) => k.email ?? '')].filter(Boolean),
@@ -77,23 +80,28 @@ export async function POST(req: NextRequest) {
       items: items as unknown as object[], link: m.link || null,
     };
 
+    const given = m.clientId && clients.some((c) => c.id === m.clientId) ? m.clientId : null;
+    const clientId = given ?? matchClient(content.title, m.guestEmails, clients);
+    const leadId = clientId ? null : matchLead(content.title, m.guestEmails, leads);
     let meeting;
     if (existing) {
-      // a person may have moved it to another client or lead: keep that, refresh only what the minutes say
-      meeting = await prisma.meeting.update({ where: { id: existing.id }, data: content });
+      // refresh what the minutes say; the client or lead only while no person has set it, and only when it now matches
+      const rematch = !existing.manual && !existing.clientId && !existing.leadId && (clientId || leadId);
+      meeting = await prisma.meeting.update({ where: { id: existing.id }, data: { ...content, ...(rematch ? { clientId, leadId, kind: kindOf(clientId, leadId) } : {}) } });
+      if (rematch) await logNew(meeting.id, clientId, leadId);
     } else {
-      const given = m.clientId && clients.some((c) => c.id === m.clientId) ? m.clientId : null;
-      const clientId = given ?? matchClient(content.title, m.guestEmails, clients);
-      const leadId = clientId ? null : matchLead(content.title, m.guestEmails, leads);
       meeting = await prisma.meeting.create({ data: { ...content, sourceId: m.sourceId, clientId, leadId, kind: kindOf(clientId, leadId) } });
-      const url = `${siteUrl()}/meetings?open=${meeting.id}`;
-      const when = meeting.startAt ?? new Date();
+      await logNew(meeting.id, clientId, leadId);
+    }
+    async function logNew(meetingId: string, clientId: string | null, leadId: string | null) {
+      const url = `${siteUrl()}/meetings?open=${meetingId}`;
+      const when = content.startAt ?? new Date();
       if (leadId) {
-        await prisma.leadActivity.create({ data: { leadId, kind: 'MEETING', ref: `meeting:${m.sourceId}`.slice(0, 300), text: leadActivityText({ ...content, items }, url), createdById: user.id } });
+        await prisma.leadActivity.create({ data: { leadId, kind: 'MEETING', ref: `meeting:${m.sourceId}`.slice(0, 300), text: leadActivityText({ ...content, items }, url), createdById: me } });
         const lead = leads.find((l) => l.id === leadId);
         await prisma.lead.update({ where: { id: leadId }, data: lead && (lead.stage === 'NEW' || lead.stage === 'CONTACTED') ? { stage: 'MEETING', stageChangedAt: new Date() } : { updatedAt: new Date() } });
       } else if (clientId) {
-        await prisma.clientNote.create({ data: { clientId, authorId: user.id, kind: 'MEETING', occurredAt: when, body: `${content.title}${items.length ? ` · ${items.length} action point${items.length === 1 ? '' : 's'}` : ''}. Minutes: ${url}` } });
+        await prisma.clientNote.create({ data: { clientId, authorId: me, kind: 'MEETING', occurredAt: when, body: `${content.title}${items.length ? ` · ${items.length} action point${items.length === 1 ? '' : 's'}` : ''}. Minutes: ${url}` } });
         await prisma.client.update({ where: { id: clientId }, data: { lastContactAt: when } });
       }
     }
