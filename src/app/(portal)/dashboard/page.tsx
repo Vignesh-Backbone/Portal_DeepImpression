@@ -32,6 +32,7 @@ import { UpcomingLeaves, UpcomingLeavesSkeleton } from '@/components/dashboard/U
 import { QuoteDisplay } from '@/components/dashboard/QuoteDisplay';
 import { ConnectLLMCard } from '@/components/dashboard/ConnectLLMCard';
 import { ClockInStrip } from '@/components/dashboard/ClockInStrip';
+import { TopPerformers } from '@/components/dashboard/TopPerformers';
 
 const fadeIn = {
   hidden:  { opacity: 0, y: 8 },
@@ -129,6 +130,9 @@ export default function DashboardPage() {
           </>
         )}
       </motion.div>
+
+      {/* Top performers: the best of the week or month, the team's results, and your own place */}
+      <motion.div custom={2} variants={fadeIn}><TopPerformers /></motion.div>
 
       {/* Team pulse: Pixel, your streak, this or that */}
       <motion.div custom={2} variants={fadeIn} className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
