@@ -176,3 +176,22 @@ describe('widenToCells', () => {
     expect(ws['!ref']).toBe('A1:C5');
   });
 });
+
+describe('overlapping sales files', () => {
+  const sale = (item: string, date: string, ev = 'Sale') => ({ 'Order ID': `OD${item}`, 'Order Item ID': item, SKU: 'SKU:A', 'Event Type': ev, 'Event Sub Type': ev, 'Order Date': date, 'Item Quantity': 1, 'Final Invoice Amount (Price after discount+Shipping Charges)': 100 });
+  it('subtracts a return once, from the day it was ordered, without wiping that day\'s sales', async () => {
+    const { flipkartTabs } = await import('@/lib/flipkartRaw');
+    const f = (from: string, to: string) => ({ kind: 'sales' as const, from, to });
+    const out = flipkartTabs({
+      sales: [
+        { file: f('2026-11-01', '2026-11-27'), rows: [sale('1', '2026-11-24'), sale('2', '2026-11-24'), sale('3', '2026-11-24')] },
+        { file: f('2026-12-01', '2026-12-02'), rows: [sale('1', '2026-11-24', 'Return'), sale('9', '2026-12-01')] },
+        { file: f('2026-12-02', '2026-12-03'), rows: [sale('1', '2026-11-24', 'Return')] },
+      ],
+      ads: [], inventory: null,
+    });
+    const day = (d: string) => out.daily.KAM_Upload!.filter((r) => r[0] === d).reduce((s, r) => s + Number(r[4]), 0);
+    expect(day('2026-11-24')).toBe(2);
+    expect(day('2026-12-01')).toBe(1);
+  });
+});

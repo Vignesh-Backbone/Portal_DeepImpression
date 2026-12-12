@@ -110,6 +110,19 @@ export function salesDays(rows: Cells[]): Day[] {
   return [...out.values()].map(({ ids, ...d }) => ({ ...d, orders: ids.size, revenue: Math.round(d.revenue * 100) / 100 }));
 }
 
+/** Each order line's sale, return or cancellation once: a later copy (from a newer file) replaces an earlier one. */
+export function uniqueEvents(rows: Cells[]): Cells[] {
+  const out = new Map<string, Cells>();
+  rows.forEach((r, i) => {
+    // one order line can be invoiced more than once, and Excel rounds its long id: the invoice number tells them apart
+    const item = String(pick(r, 'Order Item ID') ?? '').replace(/"/g, '').trim(), invoice = String(pick(r, 'Buyer Invoice ID') ?? '').trim();
+    const key = item || invoice ? `${item}|${invoice}|${String(pick(r, 'Event Type') ?? '')}|${String(pick(r, 'Event Sub Type') ?? '')}` : `#${i}`;
+    out.delete(key);
+    out.set(key, r);
+  });
+  return [...out.values()];
+}
+
 /** The day's ad campaigns, each as its own line ("Ads · <campaign>"): Flipkart does not split them by product. */
 export function adsDays(day: string, rows: Cells[]): { days: Day[]; total: [string, string, number, number, number, number, number] | null } {
   const by = new Map<string, Day>();
@@ -164,14 +177,9 @@ export function flipkartTabs(p: Parsed, coverTarget = 20): { daily: Tabs; replac
     o.units += d.units; o.revenue += d.revenue; o.orders += d.orders; o.ad_spend += d.ad_spend; o.ad_sales += d.ad_sales;
     if (d.stock_units != null) o.stock_units = d.stock_units;
   };
-  // a later sales file for the same day replaces the earlier one's figures for that day
-  const salesByDay = new Map<string, Day[]>();
-  for (const f of [...p.sales].sort((a, b) => a.file.to.localeCompare(b.file.to))) {
-    const ds = salesDays(f.rows);
-    for (let d = f.file.from; d <= f.file.to; d = shift(d, 1)) salesByDay.set(d, ds.filter((x) => x.date === d));
-    for (const x of ds) if (x.date < f.file.from || x.date > f.file.to) salesByDay.set(x.date, [...(salesByDay.get(x.date) ?? []).filter((y) => y.sku !== x.sku), x]);
-  }
-  for (const ds of salesByDay.values()) ds.forEach(add);
+  // The files overlap (01-02 Dec, 02-03 Dec…) and each repeats the returns it holds for older orders: every order
+  // line's sale, return or cancellation is counted once, from the newest file that has it.
+  salesDays(uniqueEvents([...p.sales].sort((a, b) => a.file.to.localeCompare(b.file.to)).flatMap((f) => f.rows))).forEach(add);
   const adsRows: unknown[][] = [];
   const adsByDay = new Map<string, Cells[]>();
   for (const f of p.ads) adsByDay.set(f.file.to, f.rows); // one file a day: the latest saved wins
