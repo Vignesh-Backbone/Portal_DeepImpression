@@ -4,7 +4,7 @@ import { useSession } from 'next-auth/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MessageCircle, NotebookPen, Siren } from 'lucide-react';
 import { ESCALATION_LEAD_ID } from '@/lib/taskEscalation';
-import { X, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Gauge, Warehouse, Target, Trophy, LifeBuoy, type LucideIcon, Activity, Eye } from 'lucide-react';
+import { X, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Gauge, Warehouse, Target, Trophy, LifeBuoy, type LucideIcon, Activity, Eye, ShoppingCart } from 'lucide-react';
 import {
   LayoutDashboard,
   CalendarDays,
@@ -78,6 +78,7 @@ const NAV_GROUPS: NavGroup[] = [
     { label: 'Team Time', href: '/attendance/team',  icon: UsersRound },
     { label: 'Payroll',   href: '/payroll/admin',    icon: IndianRupee },
     { label: 'Reports',   href: '/reports',          icon: FileBarChart2 },
+    { label: 'Amazon Ads', href: '/amazon-ads/accounts', icon: ShoppingCart },
   ] },
 ];
 

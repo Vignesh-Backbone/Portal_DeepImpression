@@ -308,6 +308,7 @@ model Client {
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
   metaAccounts      MetaAdAccount[]
+  amazonAccounts    AmazonAdAccount[]
 
   // The client's own Drive folder (made by the portal under Clients/). Optional: older clients have none until it is made.
   driveFolderId String?
@@ -1223,6 +1224,58 @@ model MetaConnection {
   lastRefreshedAt DateTime?
   lastError       String?
   updatedAt       DateTime  @updatedAt
+}
+
+
+// ── Amazon Ads ──────────────────────────────────────────────────────────────────────────────────
+// A Login with Amazon (LwA) consent. Backbone's own is id "default"; a brand connecting its own account later gets a
+// row of its own with clientId set (not built yet). The refresh token is stored encrypted (AES-256-GCM, same helper as
+// Meta) and never leaves the server. Refresh tokens issued now die 365 days after consent, so consentAt is kept.
+model AmazonConnection {
+  id                    String    @id @map("_id")
+  clientId              String?   // set only for a brand's own connection (later); null = Backbone's
+  region                String    // NA | EU | FE: where the consent was given, so where the token is refreshed
+  refreshTokenEncrypted String
+  accessTokenEncrypted  String?   // cached 60-minute access token
+  accessExpiresAt       DateTime?
+  scopes                String[]  @default([])
+  consentAt             DateTime  // refresh token expires consentAt + 365 days
+  lwaUserId             String?
+  lwaUserName           String?
+  connectedById         String?
+  lastError             String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+// One Amazon Ads profile (an advertiser in one marketplace), found through GET /v2/profiles on the three API hosts.
+model AmazonAdAccount {
+  id             String    @id @default(cuid()) @map("_id")
+  profileId      String    @unique
+  connectionId   String    @default("default")
+  name           String
+  countryCode    String
+  currency       String
+  timezone       String
+  accountType    String    // seller | vendor | agency
+  accountInfoId  String?   // the seller/vendor/entity id behind the profile
+  marketplaceId  String?
+  region         String    // NA | EU | FE
+  apiHost        String    // https://advertising-api(-eu|-fe).amazon.com
+  clientId       String?   // chosen by an admin - never matched automatically
+  client         Client?   @relation(fields: [clientId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  brand          String?   // one of the client's brand names, when the client sells several
+  isEnabled      Boolean   @default(false) // only enabled accounts are synced and shown to the team
+  canWrite       Boolean?  // null = not checked yet; false = Viewer access through the Manager Account (writes get 401)
+  writeCheckedAt DateTime?
+  lastSeenAt     DateTime? // last time /v2/profiles still listed it
+  lastSyncedAt   DateTime?
+  lastSyncError  String?
+  syncedFrom     String?   // earliest day we hold, yyyy-MM-dd
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([clientId])
 }
 
 

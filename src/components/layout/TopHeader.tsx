@@ -31,6 +31,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/attendance/team/activity': 'Team Activity',
   '/holidays':          'Holidays',
   '/meta-ads':          'Meta Ads',
+  '/amazon-ads':        'Amazon Ads',
   '/clients':           'Client Directory',
   '/payslips':          'Payslips',
   '/payroll/admin':     'Payroll',

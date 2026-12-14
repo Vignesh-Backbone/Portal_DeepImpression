@@ -646,6 +646,55 @@ export function registerMcpTools(server: McpServer, ctx: DeskContext) {
     },
   );
 
+  // -- Amazon Ads --
+  // Every account is tied to one client; each person sees only the clients they may see (their own as KAM; admins and
+  // Operations see all). Accounts an admin has not switched on and linked are visible to admins only.
+
+  server.tool(
+    'list_amazon_accounts',
+    'List the Amazon Ads accounts (profiles) you may see: name, country, currency, seller/vendor, which client (and brand) each is linked to, '
+    + 'whether Desk may change it (canWrite: true / false = read-only Viewer access / null = not checked yet), and when it last synced. '
+    + 'Also says whether Backbone\'s Amazon login is connected and how many days are left before its yearly consent expires. '
+    + 'Admins also see accounts not yet tracked or linked. Use the id from here with map_amazon_account and sync_amazon_account.',
+    {},
+    async () => {
+      try { return ok(await desk.get('/api/amazon/accounts')); }
+      catch (e) { return toolErr(e); }
+    },
+  );
+
+  server.tool(
+    'map_amazon_account',
+    'Change how an Amazon Ads account is tracked (Admin only): link it to a Desk client (always a deliberate choice, never matched by name), '
+    + 'optionally to one of that client\'s brands, and switch tracking on or off. Pass clientId null to unlink; brand null for the whole client. '
+    + 'Changing the client clears the brand.',
+    {
+      id:        z.string().describe('Desk Amazon account id (from list_amazon_accounts)'),
+      clientId:  z.string().nullable().optional().describe('Desk client id (from list_clients)'),
+      brand:     z.string().nullable().optional().describe('One of the client\'s brand names'),
+      isEnabled: z.boolean().optional(),
+    },
+    async ({ id, ...body }) => {
+      try { return ok(await desk.patch(`/api/amazon/accounts/${id}`, body)); }
+      catch (e) { return toolErr(e); }
+    },
+  );
+
+  server.tool(
+    'sync_amazon_account',
+    'Refresh one Amazon Ads account from Amazon right now (its name, currency, timezone and whether Amazon still lists it for our login). '
+    + 'checkWrite true (Admin only) also tests whether Desk may change the account, by re-saving one campaign with the state it already has; '
+    + 'nothing changes in the account. Allowed for admins and for people who may see the account\'s client.',
+    {
+      id:         z.string().describe('Desk Amazon account id (from list_amazon_accounts)'),
+      checkWrite: z.boolean().optional(),
+    },
+    async ({ id, checkWrite }) => {
+      try { return ok(await desk.post(`/api/amazon/accounts/${id}/sync`, { checkWrite })); }
+      catch (e) { return toolErr(e); }
+    },
+  );
+
   server.tool(
     'list_cases',
     'List marketplace cases (Amazon, Flipkart, Noon and others) for the brands you can see, plus cases assigned to you. '
