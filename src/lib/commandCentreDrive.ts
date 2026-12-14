@@ -103,10 +103,12 @@ async function boatRows(days: number): Promise<DeltaRow[]> {
 
 /** Full dashboards that an engine saves on Google Drive as one finished page each. The portal serves them as they are. */
 /** `region`: the country a page covers, so a client with pages for several countries sees them grouped (Double Horse: India and UAE). */
-export const DASHBOARDS: Record<string, { file: string; label: string; brand: string; needs?: string; clientLabel?: string; about?: string; region?: string }> = {
+/** `downloads`: workbooks the engine saves on Drive next to the page, offered from the page's Download button. */
+export const DASHBOARDS: Record<string, { file: string; label: string; brand: string; needs?: string; clientLabel?: string; about?: string; region?: string; downloads?: { file: string; label: string }[] }> = {
   boat: { file: BOAT_PAGE_FILE, label: 'boAt · Noon + Amazon', brand: 'boat', needs: 'let DATA = {', clientLabel: 'Noon UAE, Noon KSA and Amazon UAE', about: 'Sales, advertising, stock, returns and action items. Updated every morning, Monday to Saturday.' },   // `needs` tells a real page from the placeholder
   'dh-ads': { file: 'DH_Manjilas_Dashboard.html', label: 'Double Horse · Ads & Sales', brand: 'double-horse', region: 'India', clientLabel: 'Amazon · Ads & Sales', about: 'Amazon India sales, advertising and stock.' },
-  'dh-noon': { file: 'DH_Noon_Dashboard.html', label: 'Double Horse · Noon', brand: 'double-horse', region: 'UAE', clientLabel: 'Noon · Sales & Ads', about: 'Noon UAE sales, advertising, stock and returns.' },
+  'dh-noon': { file: 'DH_Noon_Dashboard.html', label: 'Double Horse · Noon', brand: 'double-horse', region: 'UAE', clientLabel: 'Noon · Sales & Ads', about: 'Noon UAE sales, advertising, stock and returns.',
+    downloads: [{ file: 'DH_Noon_Ads_Performance.xlsx', label: 'Ads performance report (Excel)' }, { file: 'DH_Noon_Sales_Inventory.xlsx', label: 'Sales & inventory report (Excel)' }] },
 };
 const pages = new Map<string, { at: number; html: string; saved: string }>();
 /** One dashboard page, as last saved on Drive. Null when the key is unknown or no page has been saved yet. */
@@ -123,6 +125,20 @@ export async function loadDashboardPage(key: string, fresh = false): Promise<{ h
   pages.set(key, page);
   return page;
 }
+
+/** One of a dashboard's workbooks (its `downloads`, by position), as last saved on Drive. Null when there is none. */
+export async function loadDashboardFile(key: string, n: number): Promise<{ name: string; data: Buffer } | null> {
+  const d = Object.hasOwn(DASHBOARDS, key) ? DASHBOARDS[key] : null;
+  const want = d?.downloads?.[n];
+  if (!want) return null;
+  const f = await newestNamed(want.file);
+  if (!f) return null;
+  return { name: want.file, data: Buffer.from(await (await get(`${API}/files/${f.id}?alt=media&supportsAllDrives=true`)).arrayBuffer()) };
+}
+
+/** The download links for a dashboard's workbooks, under `base` (the page's own address), keeping its query (`?as=`). */
+export const dashboardFiles = (key: string, base: string, query = '') =>
+  (Object.hasOwn(DASHBOARDS, key) ? DASHBOARDS[key].downloads ?? [] : []).map((f, i) => ({ label: f.label, href: `${base}/file/${i}${query}` }));
 
 interface Raw { at: number; today: string; weeks: number; rows: DeltaRow[]; files: number; unreadable: string[] }
 let cache: Raw | null = null;

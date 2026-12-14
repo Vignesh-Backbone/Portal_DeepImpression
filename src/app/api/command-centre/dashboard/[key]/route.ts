@@ -1,7 +1,8 @@
 import { gzipSync } from 'zlib';
 import { NextRequest, NextResponse } from 'next/server';
 import { canSee, requireCommandCentre } from '@/lib/commandCentreAccess';
-import { DASHBOARDS, commandCentreAccount, loadDashboardPage } from '@/lib/commandCentreDrive';
+import { DASHBOARDS, commandCentreAccount, dashboardFiles, loadDashboardPage } from '@/lib/commandCentreDrive';
+import { withDownloads } from '@/lib/dashboardDownload';
 
 export const maxDuration = 60;
 
@@ -23,9 +24,10 @@ export async function GET(req: NextRequest, props: { params: Promise<{ key: stri
   try {
     const page = await loadDashboardPage(key, req.nextUrl.searchParams.get('fresh') === '1');
     if (!page) return note('This dashboard has not been saved to Google Drive yet.', 404);
+    const html = withDownloads(page.html, dashboardFiles(key, `/api/command-centre/dashboard/${key}`), DASHBOARDS[key].label.replace(' · ', ' '));
     const headers: Record<string, string> = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' };
-    if (!/\bgzip\b/.test(req.headers.get('accept-encoding') ?? '')) return new Response(new Blob([page.html]).stream(), { headers });
-    return new Response(new Uint8Array(gzipSync(page.html)), { headers: { ...headers, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } });
+    if (!/\bgzip\b/.test(req.headers.get('accept-encoding') ?? '')) return new Response(new Blob([html]).stream(), { headers });
+    return new Response(new Uint8Array(gzipSync(html)), { headers: { ...headers, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } });
   } catch (e) {
     console.error('command-centre dashboard:', key, (e as Error).message);
     return note('Could not read this dashboard from Google Drive. Try again in a minute.', 502);
