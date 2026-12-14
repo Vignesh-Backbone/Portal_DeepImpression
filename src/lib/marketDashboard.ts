@@ -13,12 +13,12 @@
  * "Dashboard pages"); nothing is read from Netlify any more. `flipkart`: the brand has no dashboard engine, so its daily
  * figures are read from its Flipkart reports on Drive, files starting with this name (see flipkartRaw.ts).
  */
-export const MARKET: Record<string, { label: string; /** every platform the brand sells on or is starting on, in order */ platforms: string[]; flipkart?: string }> = {
+export const MARKET: Record<string, { label: string; /** every platform the brand sells on or is starting on, in order */ platforms: string[]; flipkart?: string; /** the start of its BigBasket report names (see bigbasketRaw.ts) */ bigbasket?: string }> = {
   arabgraph: { label: 'Arabgraph', platforms: ['Amazon.ae', 'Noon'] },
   brita: { label: 'Brita', platforms: ['Amazon.in', 'Flipkart'] },
   'bsy-noni': { label: 'BSY Noni', platforms: ['Amazon.com'] },
   fregor: { label: 'Fregor', platforms: ['Amazon.in', 'Flipkart', 'Blinkit'] },
-  fulva: { label: 'Fulva', platforms: ['Amazon.in', 'Flipkart', 'Blinkit', 'Swiggy Instamart', 'BigBasket', 'Meesho'] },
+  fulva: { label: 'Fulva', platforms: ['Amazon.in', 'Flipkart', 'Blinkit', 'Swiggy Instamart', 'BigBasket', 'Meesho'], bigbasket: 'Fulva_BigBasket_' },
   'hoi-polloi': { label: 'Hoi Polloi', platforms: ['Amazon.in', 'Flipkart'] },
   lenyes: { label: 'Lenyes', platforms: ['Amazon.in', 'Amazon Vendor (1P)'] },
   meghas: { label: "Megha's", platforms: ['Amazon.in'] },

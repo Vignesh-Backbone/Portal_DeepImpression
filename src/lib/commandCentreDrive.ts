@@ -18,6 +18,7 @@ import { istDayKey } from '@/lib/recurringSchedule';
 import * as XLSX from 'xlsx';
 import { MARKET, buildPage, deltaFile, lastDay, pageFileName, splitPage, type Tabs } from '@/lib/marketDashboard';
 import { flipkartTabs, rawFile, widenToCells, type Parsed } from '@/lib/flipkartRaw';
+import { bbFile, bigbasketTabs, type BbParsed } from '@/lib/bigbasketRaw';
 
 const API = 'https://www.googleapis.com/drive/v3';
 const NAME = /^(.+)_delta_(\d{4}-\d{2}-\d{2})(_kam)?\.json$/;
@@ -300,6 +301,29 @@ async function flipkartData(prefix: string): Promise<{ daily: Tabs; replace: Tab
   return { ...flipkartTabs(parsed), newest: found.at(-1)?.modifiedTime ?? null };
 }
 
+/** A brand's BigBasket reports from the last 70 days (two months of month-to-date files), read and turned into upload rows. */
+async function bigbasketData(prefix: string): Promise<{ daily: Tabs; newest: string | null }> {
+  const since = new Date(Date.now() - 70 * 864e5).toISOString();
+  const q = `name contains '${prefix.replace(/'/g, '')}' and trashed = false and modifiedTime > '${since}'`;
+  const r = (await (await get(`${API}/files?q=${encodeURIComponent(q)}&pageSize=300&fields=files(id,name,modifiedTime,mimeType)&supportsAllDrives=true&includeItemsFromAllDrives=true`)).json()) as { files?: { id: string; name: string; modifiedTime: string; mimeType: string }[] };
+  const found = (r.files ?? []).map((f) => ({ ...f, file: bbFile(prefix, f.name) })).filter((f) => f.file && (f.mimeType === SHEET || !f.mimeType.startsWith('application/vnd.google-apps')))
+    .sort((x, y) => x.file!.to.localeCompare(y.file!.to) || x.modifiedTime.localeCompare(y.modifiedTime));
+  // per kind and month only the newest file counts (all are month to date); for stock, only the newest of all
+  const keep = new Map<string, (typeof found)[number]>();
+  for (const f of found) keep.set(f.file!.kind === 'stock' ? 'stock' : `${f.file!.kind}|${f.file!.to.slice(0, 7)}`, f);
+  const parsed: BbParsed = { daily: [], products: [], stock: null };
+  await inBatches([...keep.values()], 6, async (f) => {
+    try {
+      // a CSV is read as text, so its "2026-12-13 00:00:00" stays that day whatever the server's time zone
+      const wb = XLSX.read(await bytes(f.id, f.mimeType), /\.csv$/i.test(f.name) ? { type: 'buffer', raw: true } : { type: 'buffer', cellDates: true });
+      const grid = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null, raw: true });
+      if (f.file!.kind === 'stock') parsed.stock = { file: f.file!, grid };
+      else parsed[f.file!.kind].push({ file: f.file!, grid });
+    } catch { /* a file that cannot be read gives no figures */ }
+  });
+  return { daily: bigbasketTabs(parsed), newest: found.at(-1)?.modifiedTime ?? null };
+}
+
 /** One brand's daily files (`<slug>_delta_<date>…json`) saved after `since`, oldest first, and when the newest was saved. */
 async function deltaTabs(slug: string, since: string): Promise<{ files: Tabs[]; newest: string | undefined }> {
   const q = `name contains '${slug}_delta_' and mimeType = 'application/json' and trashed = false and modifiedTime > '${since}'`;
@@ -333,9 +357,9 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
   const raw = await download(onDrive.id);
   if (m.flipkart) {
     // a brand with Flipkart reports may also have Amazon daily files (Kwick Metrics via n8n): both are laid over the page
-    const [fk, amz] = await Promise.all([flipkartData(m.flipkart), deltaTabs(slug, new Date(Date.now() - 35 * 864e5).toISOString())]);
-    const files = [...amz.files, ...(Object.keys(fk.daily).length ? [fk.daily] : [])];
-    const newest = [fk.newest, amz.newest].filter((x): x is string => !!x).sort().pop();
+    const [fk, amz, bb] = await Promise.all([flipkartData(m.flipkart), deltaTabs(slug, new Date(Date.now() - 35 * 864e5).toISOString()), m.bigbasket ? bigbasketData(m.bigbasket) : null]);
+    const files = [...amz.files, ...(Object.keys(fk.daily).length ? [fk.daily] : []), ...(bb && Object.keys(bb.daily).length ? [bb.daily] : [])];
+    const newest = [fk.newest, amz.newest, bb?.newest].filter((x): x is string => !!x).sort().pop();
     const html = buildPage(raw, files, newest ? istStamp(newest) : undefined, fk.replace, m.platforms);
     if (!html) return null;
     const built = { at: Date.now(), html, saved: newest ?? onDrive.modifiedTime };
@@ -348,7 +372,10 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
   const last = lastDay(page.tabs), floor = new Date(Date.now() - 35 * 864e5).toISOString();
   const from = last ? new Date(new Date(`${last}T00:00:00Z`).getTime() - 8 * 864e5).toISOString() : floor;
   const since = from > floor ? from : floor;
-  const { files, newest } = await deltaTabs(slug, since);
+  const [{ files: deltas, newest: dNewest }, bb] = await Promise.all([deltaTabs(slug, since), m.bigbasket ? bigbasketData(m.bigbasket) : null]);
+  // BigBasket rows go last, so for their days they take the place of any BigBasket rows in the page or the daily files
+  const files = [...deltas, ...(bb && Object.keys(bb.daily).length ? [bb.daily] : [])];
+  const newest = [dNewest, bb?.newest].filter((x): x is string => !!x).sort().pop();
   const html = buildPage(raw, files, newest ? istStamp(newest) : undefined, {}, m.platforms);
   if (!html) return null;
   const built = { at: Date.now(), html, saved: newest ?? onDrive.modifiedTime };
