@@ -6,7 +6,7 @@ import { getISTDateString } from '@/lib/attendance';
 import { addDaysKey, fillDays } from '@/lib/meta/metrics';
 import { SEES_ALL_PEOPLE } from '@/lib/commandCentreAccess';
 import {
-  FINISHED, dailyStrip, finishedAtFrom, isFinished, ownersOf, periodRange, scorePeople,
+  FINISHED, NOT_RANKED, dailyStrip, finishedAtFrom, isFinished, ownersOf, periodRange, scorePeople,
   type Period, type ScoreTask,
 } from '@/lib/taskScore';
 
@@ -15,7 +15,7 @@ const STRIP_DAYS = 14;
 const istStart = (day: string) => new Date(`${day}T00:00:00+05:30`);
 
 // ── GET - the Task Scoreboard ─────────────────────────────────────────────────
-// Admins and the people in SEES_ALL_PEOPLE (Arun Das) see everyone, ranked.
+// Admins and the people in SEES_ALL_PEOPLE (Arun Das) see everyone, ranked, except NOT_RANKED (Vineeth).
 // Everyone else gets only their own row: their own numbers, never anyone else's.
 // Only counts come back, never task titles, so private tasks add to the numbers without being shown.
 
@@ -59,7 +59,7 @@ export async function GET(req: NextRequest) {
         },
       }),
       seesAll
-        ? prisma.user.findMany({ where: { isActive: true }, select: { id: true, name: true, avatarUrl: true }, orderBy: { name: 'asc' } })
+        ? prisma.user.findMany({ where: { isActive: true, id: { notIn: [...NOT_RANKED] } }, select: { id: true, name: true, avatarUrl: true }, orderBy: { name: 'asc' } })
         : Promise.resolve([{ id: user.id, name: user.name, avatarUrl: user.avatarUrl }]),
     ]);
 

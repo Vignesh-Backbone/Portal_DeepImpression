@@ -3,12 +3,10 @@ import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
 import { getISTDateString } from '@/lib/attendance';
 import { addDaysKey } from '@/lib/meta/metrics';
-import { FINISHED, finishedAtFrom, isFinished, ownersOf, scorePeople, weekStart, type ScoreTask } from '@/lib/taskScore';
+import { FINISHED, NOT_RANKED, finishedAtFrom, isFinished, ownersOf, scorePeople, weekStart, type ScoreTask } from '@/lib/taskScore';
 import { dayKey } from '@/lib/taskGrid';
 import { boards, teamTotals, toInr, top, type Board, type PerformerInput } from '@/lib/topPerformers';
 
-/** Not on the wall: Vineeth (the founder). */
-const NOT_RANKED = new Set(['cmx9vaffz0000qt851pq2qa1v']);
 const PERIODS = ['week', 'lastWeek', 'month', 'lastMonth'] as const;
 type P = typeof PERIODS[number];
 const istStart = (day: string) => new Date(`${day}T00:00:00+05:30`);
