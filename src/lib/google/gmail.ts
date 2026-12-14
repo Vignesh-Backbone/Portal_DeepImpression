@@ -21,6 +21,9 @@ export interface CaseMailState {
   refreshToken?: string; email?: string | null; connectedAt?: string; lastScanAt?: string;
   lastScan?: { scanned: number; created: number; updated: number; days: number };
   unmatched?: { caseId: string; text: string; subject: string; at: string; platform?: string; status?: string }[];
+  /** Mails already read for task updates (newest first), so a mail never moves a task twice. */
+  taskMailSeen?: string[];
+  lastTaskScan?: { at: string; scanned: number; moved: number };
 }
 
 export const gmailClient = (): OAuthClient | null => oauthClient();
@@ -106,5 +109,5 @@ export async function getMessage(id: string) {
   const h = (n: string) => m.payload.headers?.find((x) => x.name.toLowerCase() === n)?.value ?? '';
   const from = h('from'), fromEmail = (from.match(/<([^>]+)>/)?.[1] ?? from).trim().toLowerCase();
   const fromName = from.replace(/<[^>]+>/, '').replace(/"/g, '').trim() || fromEmail;
-  return { id: m.id, at: new Date(Number(m.internalDate)), subject: h('subject'), fromEmail, fromName, body: textOf(m.payload, 'text/plain') || stripHtml(textOf(m.payload, 'text/html')) };
+  return { id: m.id, at: new Date(Number(m.internalDate)), subject: h('subject'), fromEmail, fromName, to: h('to'), cc: h('cc'), body: textOf(m.payload, 'text/plain') || stripHtml(textOf(m.payload, 'text/html')) };
 }
