@@ -5,12 +5,13 @@ import { useRouter } from 'next/navigation';
 import { format, formatDistanceToNow } from 'date-fns';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Search, Loader2, RefreshCw, AlertTriangle, ScanSearch, Unplug, ShieldCheck, Eye, HelpCircle, Copy } from 'lucide-react';
+import { Search, Loader2, RefreshCw, AlertTriangle, ScanSearch, Unplug, ShieldCheck, Eye, HelpCircle, Copy, OctagonX, PlayCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
 import { useClients } from '@/hooks/useClients';
 import {
   useAmazonAccounts, useAmazonStatus, useDisconnectAmazon, useDiscoverAmazonAccounts, useRefreshAmazonAccount, useSetAmazonTargetAcos, useUpdateAmazonAccount,
+  useAmazonChanges, useAmazonChangeSettings, useAmazonApprovers, useSetAmazonChangesPaused,
   type AmazonAccountRow,
 } from '@/hooks/useAmazon';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -77,6 +78,10 @@ export default function AmazonAccountsPage() {
   const disconnect = useDisconnectAmazon();
   const update = useUpdateAmazonAccount();
   const refresh = useRefreshAmazonAccount();
+  const changes = useAmazonChanges();
+  const changeSettings = useAmazonChangeSettings();
+  const approvers = useAmazonApprovers();
+  const setPaused = useSetAmazonChangesPaused();
 
   const [q, setQ] = useState('');
   const [show, setShow] = useState<'all' | 'enabled'>('all');
@@ -206,16 +211,17 @@ export default function AmazonAccountsPage() {
                   <th className="px-3 py-2.5 text-left font-medium">Brand</th>
                   <th className="px-3 py-2.5 text-left font-medium">Access</th>
                   <th className="px-3 py-2.5 text-left font-medium">Target ACOS</th>
+                  <th className="px-3 py-2.5 text-center font-medium" title="Desk may change this account (after a preview and an approver's yes)">Changes</th>
                   <th className="px-3 py-2.5 text-left font-medium">Status</th>
                   <th className="px-4 py-2.5 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-black/5 dark:divide-white/5">
                 {accounts.isLoading && Array.from({ length: 4 }).map((_, i) => (
-                  <tr key={i}><td colSpan={8} className="px-4 py-3"><div className="h-5 animate-pulse rounded bg-black/5 dark:bg-white/10" /></td></tr>
+                  <tr key={i}><td colSpan={9} className="px-4 py-3"><div className="h-5 animate-pulse rounded bg-black/5 dark:bg-white/10" /></td></tr>
                 ))}
                 {!accounts.isLoading && list.length === 0 && (
-                  <tr><td colSpan={8} className="px-4 py-12 text-center text-sm text-zinc-500">
+                  <tr><td colSpan={9} className="px-4 py-12 text-center text-sm text-zinc-500">
                     {(accounts.data ?? []).length === 0 ? 'No ad accounts yet. Click “Find ad accounts” to ask Amazon what this login can see.' : 'Nothing matches your filters.'}
                   </td></tr>
                 )}
@@ -246,6 +252,11 @@ export default function AmazonAccountsPage() {
                       </td>
                       <td className="px-3 py-3"><Access a={a} /></td>
                       <td className="px-3 py-3"><TargetAcos a={a} /></td>
+                      <td className="px-3 py-3 text-center">
+                        {a.canWrite === false || !a.clientId
+                          ? <span className="text-xs text-zinc-400" title={a.canWrite === false ? 'Read-only (Viewer) access on Amazon' : 'Link a client first'}>-</span>
+                          : <Switch checked={a.changesEnabled} label={`Allow changes on ${a.name}`} onChange={(v) => update.mutate({ id: a.id, changesEnabled: v })} />}
+                      </td>
                       <td className="px-3 py-3 text-xs">
                         {a.lastSyncError
                           ? <span className="flex max-w-[15rem] items-start gap-1.5 text-rose-600 dark:text-rose-400" title={a.lastSyncError}><AlertTriangle className="mt-0.5 size-3.5 shrink-0" /><span className="line-clamp-2">{a.lastSyncError}</span></span>
@@ -273,6 +284,64 @@ export default function AmazonAccountsPage() {
           </p>
         </Card>
       )}
+
+      <ChangesCard
+        paused={!!changeSettings.data?.paused} blocked={changeSettings.data?.blocked ?? null}
+        busy={setPaused.isPending}
+        onToggle={() => {
+          if (changeSettings.data?.paused) { setPaused.mutate({ paused: false }); return; }
+          const reason = window.prompt('Pause every Amazon change made through Desk? Undo keeps working. Reason (optional):');
+          if (reason !== null) setPaused.mutate({ paused: true, reason: reason || undefined });
+        }}
+        rows={changes.data ?? []}
+        approvers={(approvers.data ?? []).map((c) => ({ client: (clients.data ?? []).find((x) => x.id === c.clientId)?.name ?? c.clientId, names: c.approvers.map((p) => p.name ?? '?') }))}
+      />
     </div>
+  );
+}
+
+const STATUS_TONE: Record<string, string> = {
+  APPLIED: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400', PARTIAL: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+  FAILED: 'bg-rose-500/10 text-rose-600 dark:text-rose-400', UNDONE: 'bg-zinc-500/10 text-zinc-500', UNDO_PARTIAL: 'bg-amber-500/10 text-amber-600',
+  PREVIEW: 'bg-sky-500/10 text-sky-600 dark:text-sky-400',
+};
+
+function ChangesCard({ paused, blocked, busy, onToggle, rows, approvers }: {
+  paused: boolean; blocked: string | null; busy: boolean; onToggle: () => void;
+  rows: { changeId: string; accountName?: string; status: string; summary: string; createdAt: string; appliedAt: string | null; error: string | null }[];
+  approvers: { client: string; names: string[] }[];
+}) {
+  return (
+    <Card className="overflow-hidden p-0">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/10 px-4 py-3 dark:border-white/10">
+        <div>
+          <p className="text-sm font-semibold text-zinc-900 dark:text-white">Changes made through Desk</p>
+          <p className="text-xs text-zinc-500">
+            {blocked ?? 'Allowed on accounts with Changes on. Claude previews every change; only the client\'s approvers can apply or undo it.'}
+          </p>
+        </div>
+        <button onClick={onToggle} disabled={busy} className={cn('flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50', paused ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700')}>
+          {paused ? <><PlayCircle className="size-3.5" /> Allow changes again</> : <><OctagonX className="size-3.5" /> Pause all changes</>}
+        </button>
+      </div>
+      <div className="border-b border-black/10 px-4 py-2.5 text-xs text-zinc-500 dark:border-white/10">
+        <span className="font-medium text-zinc-700 dark:text-zinc-300">Approvers: </span>
+        {approvers.length ? approvers.map((a) => `${a.client} (${a.names.join(', ')})`).join(' · ') : 'none yet. Ask Claude: "set the Amazon approvers for <client> to <people>".'}
+      </div>
+      {rows.length === 0 ? <p className="px-4 py-6 text-center text-sm text-zinc-500">No changes yet.</p> : (
+        <ul className="divide-y divide-black/5 dark:divide-white/5">
+          {rows.map((r) => (
+            <li key={r.changeId} className="flex items-start gap-3 px-4 py-2.5 text-xs">
+              <span className={cn('mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium', STATUS_TONE[r.status] ?? 'bg-zinc-500/10 text-zinc-500')}>{r.status.toLowerCase().replace('_', ' ')}</span>
+              <div className="min-w-0 flex-1">
+                <p className="text-zinc-800 dark:text-zinc-200"><span className="font-medium">{r.accountName}</span>: {r.summary}</p>
+                {r.error && <p className="text-rose-600 dark:text-rose-400">{r.error}</p>}
+              </div>
+              <span className="shrink-0 text-zinc-400">{formatDistanceToNow(new Date(r.appliedAt ?? r.createdAt), { addSuffix: true })}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }

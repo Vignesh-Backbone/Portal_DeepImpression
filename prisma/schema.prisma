@@ -1272,6 +1272,7 @@ model AmazonAdAccount {
   lastSyncedAt   DateTime?
   lastSyncError  String?
   syncedFrom     String?   // earliest day we hold, yyyy-MM-dd
+  changesEnabled Boolean   @default(false) // Desk may change this account (admin switch; first: Hoi Polloi, Exint & Kyont)
   targetAcos     Float?    // the account's target ACOS in % (30 = 30%); suggestions use it. Set by an admin or the client's account lead
   backfilledAt   DateTime? // when the first-connect history (SP 90 / SB 60 / SD 60 days) was queued
   createdAt      DateTime  @default(now())
@@ -2272,4 +2273,53 @@ model ChatRead {
 
   @@index([userId])
   @@index([roomId, userId])
+}
+
+// ── Amazon Ads changes (step 4) ──────────────────────────────────────────────
+
+// Every change Desk makes on Amazon: previewed first (PREVIEW), then applied by an approver, maybe undone.
+// items: [{ ...what to change, before, after, result }] - before/after are what makes an undo possible.
+model AmazonChangeLog {
+  id          String    @id @default(cuid()) @map("_id")
+  accountId   String
+  clientId    String
+  type        String    // bid | budget | state | negative | keyword
+  status      String    @default("PREVIEW") // PREVIEW | APPLIED | PARTIAL | FAILED | EXPIRED | UNDONE | UNDO_PARTIAL
+  reason      String?
+  items       Json
+  summary     String
+  createdById String
+  appliedById String?
+  appliedAt   DateTime?
+  undoneById  String?
+  undoneAt    DateTime?
+  error       String?
+  expiresAt   DateTime  // a preview must be applied within 30 minutes
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([accountId, createdAt])
+  @@index([status, appliedAt])
+}
+
+// Who may apply and undo Amazon changes for a client. Set by an admin; admins are not approvers by default.
+model AmazonApprover {
+  id        String   @id @default(cuid()) @map("_id")
+  clientId  String
+  userId    String
+  addedById String
+  createdAt DateTime @default(now())
+
+  @@unique([clientId, userId])
+  @@index([userId])
+}
+
+// Kill switch for every Amazon change (id "default"). AMAZON_ADS_CHANGES=off in the environment also stops them.
+model AmazonAdsSettings {
+  id            String    @id @map("_id")
+  changesPaused Boolean   @default(false)
+  pausedById    String?
+  pausedAt      DateTime?
+  pauseReason   String?
+  updatedAt     DateTime  @updatedAt
 }

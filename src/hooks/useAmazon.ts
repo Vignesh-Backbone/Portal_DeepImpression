@@ -17,7 +17,7 @@ export interface AmazonAccountRow {
   id: string; profileId: string; name: string; countryCode: string; currency: string; timezone: string;
   accountType: string; region: string; isEnabled: boolean; clientId: string | null; clientName: string | null; brand: string | null;
   canWrite: boolean | null; writeCheckedAt: string | null; lastSeenAt: string | null;
-  lastSyncedAt: string | null; lastSyncError: string | null; syncedFrom: string | null; reportsWaiting: number; targetAcos: number | null;
+  lastSyncedAt: string | null; lastSyncError: string | null; syncedFrom: string | null; reportsWaiting: number; targetAcos: number | null; changesEnabled: boolean;
 }
 
 async function api<T>(url: string, init?: RequestInit, fallback = 'Something went wrong'): Promise<T> {
@@ -53,7 +53,7 @@ export function useDiscoverAmazonAccounts() {
 export function useUpdateAmazonAccount() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...body }: { id: string; clientId?: string | null; brand?: string | null; isEnabled?: boolean }) =>
+    mutationFn: ({ id, ...body }: { id: string; clientId?: string | null; brand?: string | null; isEnabled?: boolean; changesEnabled?: boolean }) =>
       api<{ backfillQueued?: number }>(`/api/amazon/accounts/${id}`, jsonInit('PATCH', body)),
     onSuccess: (r) => {
       if (r?.backfillQueued) toast.success(`Tracking on: ${r.backfillQueued} history reports queued`, { description: 'Amazon keeps 90 days for Sponsored Products and 60 for Brands and Display. The first numbers arrive within about 30 minutes.' });
@@ -93,6 +93,32 @@ export function useDisconnectAmazon() {
   return useMutation({
     mutationFn: () => api('/api/amazon/connection', { method: 'DELETE' }),
     onSuccess: () => { toast.success('Amazon Ads disconnected'); void qc.invalidateQueries({ queryKey: ['amazon'] }); },
+    onError: (e) => toast.error((e as Error).message),
+  });
+}
+
+export interface AmazonChangeRow {
+  changeId: string; accountId: string; accountName?: string; type: string; status: string; summary: string; reason: string | null;
+  createdAt: string; appliedAt: string | null; undoneAt: string | null; error: string | null;
+}
+
+export function useAmazonChanges() {
+  return useQuery({ queryKey: ['amazon', 'changes'], queryFn: () => api<AmazonChangeRow[]>('/api/amazon/changes?limit=20') });
+}
+
+export function useAmazonChangeSettings() {
+  return useQuery({ queryKey: ['amazon', 'change-settings'], queryFn: () => api<{ paused: boolean; reason: string | null; blocked: string | null }>('/api/amazon/changes/settings') });
+}
+
+export function useAmazonApprovers() {
+  return useQuery({ queryKey: ['amazon', 'approvers'], queryFn: () => api<{ clientId: string; approvers: { userId: string; name: string | null }[] }[]>('/api/amazon/approvers') });
+}
+
+export function useSetAmazonChangesPaused() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { paused: boolean; reason?: string }) => api('/api/amazon/changes/settings', jsonInit('PATCH', body)),
+    onSuccess: (_r, v) => { toast.success(v.paused ? 'Amazon changes paused' : 'Amazon changes allowed again'); void qc.invalidateQueries({ queryKey: ['amazon'] }); },
     onError: (e) => toast.error((e as Error).message),
   });
 }

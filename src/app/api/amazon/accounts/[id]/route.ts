@@ -9,6 +9,7 @@ const schema = z.object({
   clientId:  z.string().min(1).nullable().optional(),
   brand:     z.string().max(120).nullable().optional(),
   isEnabled: z.boolean().optional(),
+  changesEnabled: z.boolean().optional(),
 });
 
 function brandNames(brands: unknown): string[] {
@@ -25,7 +26,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-  const { clientId, brand, isEnabled } = parsed.data;
+  const { clientId, brand, isEnabled, changesEnabled } = parsed.data;
 
   try {
     const before = await prisma.amazonAdAccount.findUnique({ where: { id } });
@@ -45,7 +46,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
 
     const updated = await prisma.amazonAdAccount.update({
       where: { id },
-      data: { clientId: finalClientId, brand: finalBrand, ...(isEnabled !== undefined ? { isEnabled } : {}) },
+      data: { clientId: finalClientId, brand: finalBrand, ...(isEnabled !== undefined ? { isEnabled } : {}), ...(changesEnabled !== undefined ? { changesEnabled } : {}) },
       include: { client: { select: { name: true } } },
     });
 
@@ -57,9 +58,10 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
       ...(before.clientId !== updated.clientId ? { clientId: { before: before.clientId, after: updated.clientId } } : {}),
       ...(before.brand !== updated.brand ? { brand: { before: before.brand, after: updated.brand } } : {}),
       ...(before.isEnabled !== updated.isEnabled ? { isEnabled: { before: before.isEnabled, after: updated.isEnabled } } : {}),
+      ...(before.changesEnabled !== updated.changesEnabled ? { changesEnabled: { before: before.changesEnabled, after: updated.changesEnabled } } : {}),
     });
 
-    return NextResponse.json({ data: { id: updated.id, isEnabled: updated.isEnabled, clientId: updated.clientId, clientName: updated.client?.name ?? null, brand: updated.brand, backfillQueued: backfill } });
+    return NextResponse.json({ data: { id: updated.id, isEnabled: updated.isEnabled, clientId: updated.clientId, clientName: updated.client?.name ?? null, brand: updated.brand, changesEnabled: updated.changesEnabled, backfillQueued: backfill } });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

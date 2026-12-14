@@ -9,7 +9,7 @@ const PLAYBOOK_HINT = 'Backbone AMS playbook: negate search terms/targets with s
   + 'account\'s cost per order; never the brand\'s own terms); cut bids where ACOS is above the account\'s target (at most 30% per '
   + 'step); raise bids (up to 30%) on good-ACOS targets with few impressions and harvest converting search terms as exact keywords; '
   + 'raise budgets (at most 50%) on budget-capped campaigns at or below target. Always say which account and currency, and only '
-  + 'suggest: never claim a change was made.';
+  + 'suggest; change only through amazon_preview_change and, after the person says yes, amazon_apply_change.';
 
 const server = new McpServer({
   name:    'backbone-dungeon',
@@ -674,7 +674,7 @@ server.tool(
   + 'ACOS/ROAS/CPC/CTR/CVR and the keyword or target that matched them. Each row carries playbook signals: negative_candidate '
   + '(spend, no order), bid_cut (ACOS above target), harvest_candidate (converting well and not yet an exact keyword). Filter with '
   + 'signal, minClicks, campaignId or search; sort by spend (default), sales, orders, acos or clicks. isAsin marks product (ASIN) '
-  + 'searches, which are negated as ASINs, not keywords. Suggest only: changes need amazon_preview_change (coming next). ' + PLAYBOOK_HINT,
+  + 'searches, which are negated as ASINs, not keywords. To act on a row, use amazon_preview_change. ' + PLAYBOOK_HINT,
   {
     accountId:  z.string().describe('Desk Amazon account id (from list_amazon_accounts)'),
     from:       z.string().optional(), to: z.string().optional(),
