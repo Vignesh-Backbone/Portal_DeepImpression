@@ -1272,10 +1272,64 @@ model AmazonAdAccount {
   lastSyncedAt   DateTime?
   lastSyncError  String?
   syncedFrom     String?   // earliest day we hold, yyyy-MM-dd
+  backfilledAt   DateTime? // when the first-connect history (SP 90 / SB 60 / SD 60 days) was queued
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
   @@index([clientId])
+}
+
+// One Amazon Ads report Desk has asked for (Reporting v3). The daily cron queues them; the 15-minute worker submits,
+// polls (1-15 min at Amazon), downloads the GZIP_JSON file and saves its rows. Kept 30 days for troubleshooting.
+model AmazonReportJob {
+  id          String    @id @default(cuid()) @map("_id")
+  accountId   String    // AmazonAdAccount.id
+  specKey     String    // sp_campaigns, sb_searchterms ...
+  startDate   String    // yyyy-MM-dd, the account's own calendar day
+  endDate     String
+  purpose     String    @default("daily") // daily | backfill | manual
+  status      String    @default("QUEUED") // QUEUED | PENDING | SAVED | FAILED | TIMEOUT
+  reportId    String?
+  attempts    Int       @default(0)
+  checks      Int       @default(0)
+  rows        Int?      // rows kept after trimming
+  error       String?
+  basicColumns Boolean  @default(false) // fell back to the tested columns without ids
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, updatedAt])
+  @@index([accountId, specKey, startDate, endDate])
+}
+
+// Amazon ads numbers, one row per account / day (or week) / ad type / level / object. Short field names in the database
+// keep the collection small: search terms grow fastest. Trimmed on the way in (search terms only with a click, spend or
+// order; other levels only with activity), rolled up to weeks after 60 days (all but campaigns), deleted after 13 months.
+model AmazonAdsDaily {
+  id           String  @id @default(cuid()) @map("_id")
+  accountId    String  @map("a")
+  period       String  @default("D") @map("p") // D = one day; W = the week starting on `date` (a Monday)
+  date         String  @map("d")  // yyyy-MM-dd
+  adType       String  @map("t")  // SP | SB | SD
+  level        String  @map("l")  // CAMPAIGN | AD_GROUP | TARGET | SEARCH_TERM | PLACEMENT
+  campaignId   String? @map("ci")
+  campaignName String? @map("cn")
+  adGroupId    String? @map("gi")
+  adGroupName  String? @map("gn")
+  targetId     String? @map("ti") // keywordId (SP/SB) or targetingId (SD)
+  keywordText  String? @map("kw")
+  matchType    String? @map("mt") // BROAD | PHRASE | EXACT | TARGETING_EXPRESSION ...
+  targeting    String? @map("tg") // targeting expression / text (product, category, auto)
+  searchTerm   String? @map("st")
+  placement    String? @map("pl")
+  impressions  Int     @default(0) @map("im")
+  clicks       Int     @default(0) @map("ck")
+  cost         Float   @default(0) @map("co")
+  sales        Float   @default(0) @map("sa") // SP: sales14d; SB/SD: sales
+  orders       Int     @default(0) @map("or") // SP: purchases14d; SB/SD: purchases
+  units        Int     @default(0) @map("un") // SP: unitsSoldClicks14d; SB/SD: unitsSold
+
+  @@index([accountId, level, date], map: "a_l_d")
 }
 
 

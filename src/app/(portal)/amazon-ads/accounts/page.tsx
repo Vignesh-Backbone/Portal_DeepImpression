@@ -88,9 +88,9 @@ export default function AmazonAccountsPage() {
   const connected = !!conn?.connected;
   const warn = conn?.state === 'warn';
 
-  async function run(a: AmazonAccountRow, checkWrite: boolean) {
+  async function run(a: AmazonAccountRow, checkWrite: boolean, days?: number) {
     setBusyId(a.id);
-    try { await refresh.mutateAsync({ id: a.id, checkWrite }); } catch { /* toast already shown */ } finally { setBusyId(null); }
+    try { await refresh.mutateAsync({ id: a.id, checkWrite, days }); } catch { /* toast already shown */ } finally { setBusyId(null); }
   }
 
   return (
@@ -226,12 +226,15 @@ export default function AmazonAccountsPage() {
                       <td className="px-3 py-3 text-xs">
                         {a.lastSyncError
                           ? <span className="flex max-w-[15rem] items-start gap-1.5 text-rose-600 dark:text-rose-400" title={a.lastSyncError}><AlertTriangle className="mt-0.5 size-3.5 shrink-0" /><span className="line-clamp-2">{a.lastSyncError}</span></span>
+                          : a.lastSyncedAt ? <span className="text-zinc-500">Data from {a.syncedFrom} · synced {formatDistanceToNow(new Date(a.lastSyncedAt), { addSuffix: true })}</span>
                           : a.lastSeenAt ? <span className="text-zinc-500">Seen {formatDistanceToNow(new Date(a.lastSeenAt), { addSuffix: true })}</span> : <span className="text-zinc-400">-</span>}
+                        {a.reportsWaiting > 0 && <span className="mt-0.5 flex items-center gap-1 text-zinc-400"><Loader2 className="size-3 animate-spin" /> {a.reportsWaiting} report{a.reportsWaiting === 1 ? '' : 's'} on the way</span>}
                       </td>
                       <td className="px-4 py-3 text-right">
                         {busyId === a.id ? <span className="inline-flex items-center gap-1.5 text-xs text-zinc-500"><Loader2 className="size-3.5 animate-spin" /> Working…</span> : (
                           <div className="inline-flex gap-1.5">
                             <button disabled={!connected} onClick={() => run(a, false)} title="Re-read this account's details from Amazon" className="flex items-center gap-1 rounded-md border border-black/10 px-2 py-1 text-xs font-medium text-zinc-600 transition-colors hover:bg-black/[0.04] disabled:opacity-40 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/[0.06]"><RefreshCw className="size-3" /> Refresh</button>
+                            <button disabled={!connected || !a.isEnabled} onClick={() => run(a, false, 7)} title="Pull the last 7 days of reports again" className="flex items-center gap-1 rounded-md border border-black/10 px-2 py-1 text-xs font-medium text-zinc-600 transition-colors hover:bg-black/[0.04] disabled:opacity-40 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/[0.06]">7d</button>
                             <button disabled={!connected} onClick={() => run(a, true)} title="Test whether Desk may change this account: re-saves one Sponsored Products campaign with the state it already has (nothing changes)" className="flex items-center gap-1 rounded-md border border-black/10 px-2 py-1 text-xs font-medium text-zinc-600 transition-colors hover:bg-black/[0.04] disabled:opacity-40 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/[0.06]"><ShieldCheck className="size-3" /> Check access</button>
                           </div>
                         )}
@@ -243,7 +246,7 @@ export default function AmazonAccountsPage() {
             </table>
           </div>
           <p className="border-t border-black/10 px-4 py-3 text-xs text-zinc-500 dark:border-white/10">
-            Linking is always your choice: nothing is matched by name. New accounts arrive switched off. Only tracked accounts linked to a client are shown to the team, and each person sees only the clients they may see.
+            Linking is always your choice: nothing is matched by name. New accounts arrive switched off; switching one on pulls its history (90 days Sponsored Products, 60 Brands and Display), then fresh numbers every morning. Only tracked accounts linked to a client are shown to the team, and each person sees only the clients they may see.
           </p>
         </Card>
       )}

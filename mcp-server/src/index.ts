@@ -625,14 +625,17 @@ server.tool(
 server.tool(
   'sync_amazon_account',
   'Refresh one Amazon Ads account from Amazon right now (its name, currency, timezone and whether Amazon still lists it for our login). '
+    + 'days N also re-pulls the reports for the last N days (admins up to 90, others up to 7); they arrive within about 15-30 minutes, '
+    + 'since Amazon builds each report in 1-15 minutes. Desk already pulls yesterday every morning at 08:00 IST. '
   + 'checkWrite true (Admin only) also tests whether Desk may change the account, by re-saving one campaign with the state it already has; '
   + 'nothing changes in the account. Allowed for admins and for people who may see the account\'s client.',
   {
     id:         z.string().describe('Desk Amazon account id (from list_amazon_accounts)'),
     checkWrite: z.boolean().optional(),
+    days:       z.number().int().min(1).max(90).optional(),
   },
-  async ({ id, checkWrite }) => {
-    try { return ok(await desk.post(`/api/amazon/accounts/${id}/sync`, { checkWrite })); }
+  async ({ id, checkWrite, days }) => {
+    try { return ok(await desk.post(`/api/amazon/accounts/${id}/sync`, { checkWrite, days })); }
     catch (e) { return err(e); }
   },
 );

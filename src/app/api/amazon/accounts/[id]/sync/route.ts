@@ -7,14 +7,16 @@ import { checkWriteAccess, profileToFields } from '@/lib/amazon/accounts';
 import { amazonScopeOf, canSeeClient } from '@/lib/amazon/access';
 import { getAccessToken } from '@/lib/amazon/connection';
 import { isRegion } from '@/lib/amazon/regions';
+import { queueManual } from '@/lib/amazon/reportJobs';
 
 export const maxDuration = 60;
 
-const schema = z.object({ checkWrite: z.boolean().optional() });
+const schema = z.object({ checkWrite: z.boolean().optional(), days: z.number().int().min(1).max(90).optional() });
 
 // ── POST - refresh one account now ────────────────────────────────────────────
-// Re-reads the account's details from Amazon. checkWrite:true (admins only) also tests whether Desk may change it.
-// Allowed for admins and for anyone who may see the account's client. (Pulling report data is added in step 2.)
+// Re-reads the account's details from Amazon. days:N also queues the reports for the last N days (admins up to 90,
+// others up to 7); the 15-minute worker fetches them. checkWrite:true (admins only) tests whether Desk may change it.
+// Allowed for admins and for anyone who may see the account's client.
 
 export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const { id } = await props.params;
@@ -29,6 +31,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
   if (parsed.data.checkWrite && !isAdmin) return NextResponse.json({ error: 'Only an admin can run the write-access check.' }, { status: 403 });
+  if (parsed.data.days && !isAdmin && parsed.data.days > 7) return NextResponse.json({ error: 'Pulls longer than 7 days are for admins.' }, { status: 403 });
+  if (parsed.data.days && !account.isEnabled) return NextResponse.json({ error: 'Switch tracking on for this account first.' }, { status: 409 });
 
   try {
     const { accessToken, clientId } = await getAccessToken(account.connectionId);
@@ -43,7 +47,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
     const fields = profileToFields(p, region, account.apiHost);
     await prisma.amazonAdAccount.update({ where: { id }, data: { ...fields, lastSeenAt: new Date(), lastSyncError: null } });
     const write = parsed.data.checkWrite ? await checkWriteAccess(account) : null;
-    return NextResponse.json({ data: { id, name: fields.name, refreshed: true, write } });
+    const queued = parsed.data.days ? await queueManual({ ...account, timezone: fields.timezone }, parsed.data.days) : 0;
+    return NextResponse.json({ data: { id, name: fields.name, refreshed: true, write, queued, note: queued ? 'Reports queued: Amazon takes 1-15 minutes each, and Desk collects them every 15 minutes.' : undefined } });
   } catch (e) {
     if (e instanceof AmazonApiError) {
       await prisma.amazonAdAccount.update({ where: { id }, data: { lastSyncError: e.message.slice(0, 300) } }).catch(() => {});

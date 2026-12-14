@@ -17,7 +17,7 @@ export interface AmazonAccountRow {
   id: string; profileId: string; name: string; countryCode: string; currency: string; timezone: string;
   accountType: string; region: string; isEnabled: boolean; clientId: string | null; clientName: string | null; brand: string | null;
   canWrite: boolean | null; writeCheckedAt: string | null; lastSeenAt: string | null;
-  lastSyncedAt: string | null; lastSyncError: string | null; syncedFrom: string | null;
+  lastSyncedAt: string | null; lastSyncError: string | null; syncedFrom: string | null; reportsWaiting: number;
 }
 
 async function api<T>(url: string, init?: RequestInit, fallback = 'Something went wrong'): Promise<T> {
@@ -54,8 +54,11 @@ export function useUpdateAmazonAccount() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, ...body }: { id: string; clientId?: string | null; brand?: string | null; isEnabled?: boolean }) =>
-      api(`/api/amazon/accounts/${id}`, jsonInit('PATCH', body)),
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['amazon'] }); },
+      api<{ backfillQueued?: number }>(`/api/amazon/accounts/${id}`, jsonInit('PATCH', body)),
+    onSuccess: (r) => {
+      if (r?.backfillQueued) toast.success(`Tracking on: ${r.backfillQueued} history reports queued`, { description: 'Amazon keeps 90 days for Sponsored Products and 60 for Brands and Display. The first numbers arrive within about 30 minutes.' });
+      void qc.invalidateQueries({ queryKey: ['amazon'] });
+    },
     onError: (e) => toast.error((e as Error).message),
   });
 }
@@ -63,10 +66,11 @@ export function useUpdateAmazonAccount() {
 export function useRefreshAmazonAccount() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, checkWrite }: { id: string; checkWrite?: boolean }) =>
-      api<{ name: string; write: { canWrite: boolean | null; note: string } | null }>(`/api/amazon/accounts/${id}/sync`, jsonInit('POST', { checkWrite })),
+    mutationFn: ({ id, checkWrite, days }: { id: string; checkWrite?: boolean; days?: number }) =>
+      api<{ name: string; write: { canWrite: boolean | null; note: string } | null; queued: number; note?: string }>(`/api/amazon/accounts/${id}/sync`, jsonInit('POST', { checkWrite, days })),
     onSuccess: (r) => {
-      if (r.write) (r.write.canWrite === false ? toast.warning : toast.success)(`${r.name}: ${r.write.note}`);
+      if (r.queued) toast.success(`${r.name}: ${r.queued} reports queued`, { description: r.note });
+      else if (r.write) (r.write.canWrite === false ? toast.warning : toast.success)(`${r.name}: ${r.write.note}`);
       else toast.success(`${r.name}: details refreshed`);
       void qc.invalidateQueries({ queryKey: ['amazon'] });
     },

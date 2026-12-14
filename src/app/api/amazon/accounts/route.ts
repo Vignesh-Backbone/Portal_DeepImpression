@@ -14,14 +14,16 @@ export async function GET() {
   try {
     const isAdmin = user.role === 'ADMIN';
     const scope = await amazonScopeOf(user);
-    const [data, connection] = await Promise.all([
+    const [data, connection, waiting] = await Promise.all([
       prisma.amazonAdAccount.findMany({
         where: accountWhere(scope, { includeAll: isAdmin }),
         include: { client: { select: { id: true, name: true } } },
         orderBy: [{ isEnabled: 'desc' }, { name: 'asc' }],
       }),
       connectionSummary(),
+      prisma.amazonReportJob.groupBy({ by: ['accountId'], where: { status: { in: ['QUEUED', 'PENDING'] } }, _count: { _all: true } }),
     ]);
+    const waitingBy = new Map(waiting.map((w) => [w.accountId, w._count._all]));
     return NextResponse.json({
       connection: { connected: connection.connected, state: connection.state, daysLeft: connection.daysLeft, expiresAt: connection.expiresAt },
       data: data.map((a) => ({
@@ -29,7 +31,7 @@ export async function GET() {
         accountType: a.accountType, region: a.region, isEnabled: a.isEnabled,
         clientId: a.clientId, clientName: a.client?.name ?? null, brand: a.brand,
         canWrite: a.canWrite, writeCheckedAt: a.writeCheckedAt,
-        lastSeenAt: a.lastSeenAt, lastSyncedAt: a.lastSyncedAt, lastSyncError: a.lastSyncError, syncedFrom: a.syncedFrom,
+        lastSeenAt: a.lastSeenAt, lastSyncedAt: a.lastSyncedAt, lastSyncError: a.lastSyncError, syncedFrom: a.syncedFrom, reportsWaiting: waitingBy.get(a.id) ?? 0,
       })),
     });
   } catch {

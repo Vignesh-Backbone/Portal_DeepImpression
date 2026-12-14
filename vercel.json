@@ -86,6 +86,34 @@
     {
       "path": "/api/cron/fathom?run=4",
       "schedule": "0 15 * * *"
+    },
+    {
+      "path": "/api/cron/amazon-daily",
+      "schedule": "30 2 * * *"
+    },
+    {
+      "path": "/api/cron/amazon-reports?run=1",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/amazon-reports?run=2",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/amazon-reports?run=3",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/cron/amazon-reports?run=4",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/amazon-reports?run=5",
+      "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/cron/amazon-reports?run=6",
+      "schedule": "0 11 * * *"
     }
   ]
 }

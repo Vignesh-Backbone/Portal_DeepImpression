@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { requireAdmin } from '@/lib/requireAdmin';
 import { createAuditLog } from '@/lib/audit';
+import { queueBackfill } from '@/lib/amazon/reportJobs';
 
 const schema = z.object({
   clientId:  z.string().min(1).nullable().optional(),
@@ -48,13 +49,17 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
       include: { client: { select: { name: true } } },
     });
 
+    // switched on for the first time: queue its history (SP 90 / SB 60 / SD 60 days, all Amazon keeps)
+    let backfill = 0;
+    if (updated.isEnabled && !before.isEnabled && !updated.backfilledAt) backfill = await queueBackfill(updated);
+
     await createAuditLog(user.id, 'AMAZON_ACCOUNT_UPDATED', id, 'AmazonAdAccount', {
       ...(before.clientId !== updated.clientId ? { clientId: { before: before.clientId, after: updated.clientId } } : {}),
       ...(before.brand !== updated.brand ? { brand: { before: before.brand, after: updated.brand } } : {}),
       ...(before.isEnabled !== updated.isEnabled ? { isEnabled: { before: before.isEnabled, after: updated.isEnabled } } : {}),
     });
 
-    return NextResponse.json({ data: { id: updated.id, isEnabled: updated.isEnabled, clientId: updated.clientId, clientName: updated.client?.name ?? null, brand: updated.brand } });
+    return NextResponse.json({ data: { id: updated.id, isEnabled: updated.isEnabled, clientId: updated.clientId, clientName: updated.client?.name ?? null, brand: updated.brand, backfillQueued: backfill } });
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
