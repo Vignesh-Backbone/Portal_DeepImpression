@@ -6,7 +6,7 @@ import { loadCaseMail } from '@/lib/google/gmail';
 export const maxDuration = 60;
 
 /**
- * GET /api/cron/task-mail: every hour from 9:30 AM to 9:30 PM India time (vercel.json). Reads the last 2 days of mails
+ * GET /api/cron/task-mail: four times a day, 11:30 AM, 2:30 PM, 5:30 PM and 8:30 PM India time (vercel.json; the Hobby plan allows each job once a day, hence four entries). Reads the last 2 days of mails
  * copied to info@ that it has not read yet and moves the sender's own open tasks forward where a mail shows the work
  * happened. Does nothing until the info@ mailbox is connected (Cases page).
  */
