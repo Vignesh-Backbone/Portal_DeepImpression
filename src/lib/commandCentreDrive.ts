@@ -110,7 +110,7 @@ export const DASHBOARDS: Record<string, { file: string; label: string; brand: st
     downloads: [{ file: 'Boat_UAE_Noon_Report.xlsx', label: 'Noon UAE report (Excel)' }, { file: 'Boat_KSA_Noon_Report.xlsx', label: 'Noon KSA report (Excel)' }] },   // `needs` tells a real page from the placeholder
   'dh-ads': { file: 'DH_Manjilas_Dashboard.html', label: 'Double Horse · Ads & Sales', brand: 'double-horse', region: 'India', clientLabel: 'Amazon · Ads & Sales', about: 'Amazon India sales, advertising and stock.' },
   'dh-noon': { file: 'DH_Noon_Dashboard.html', label: 'Double Horse · Noon', brand: 'double-horse', region: 'UAE', clientLabel: 'Noon · Sales & Ads', about: 'Noon UAE sales, advertising, stock and returns.',
-    downloads: [{ file: 'DH_Noon_Ads_Performance.xlsx', label: 'Ads performance report (Excel)' }, { file: 'DH_Noon_Sales_Inventory.xlsx', label: 'Sales & inventory report (Excel)' }] },
+    downloads: [{ file: 'DH_Noon_Ads_Performance.xlsx', label: 'Ads performance report (Excel)' }, { file: 'DH_Noon_Sales_Inventory.xlsx', label: 'Sales & inventory report (Excel)' }, { file: 'DH_Noon_GobbleCube_Variance.xlsx', label: 'GobbleCube vs actual, by month (Excel)' }] },
 };
 const pages = new Map<string, { at: number; html: string; saved: string }>();
 /** One dashboard page, as last saved on Drive. Null when the key is unknown or no page has been saved yet. */
