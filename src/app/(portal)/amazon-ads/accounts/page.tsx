@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
 import { useClients } from '@/hooks/useClients';
 import {
-  useAmazonAccounts, useAmazonStatus, useDisconnectAmazon, useDiscoverAmazonAccounts, useRefreshAmazonAccount, useUpdateAmazonAccount,
+  useAmazonAccounts, useAmazonStatus, useDisconnectAmazon, useDiscoverAmazonAccounts, useRefreshAmazonAccount, useSetAmazonTargetAcos, useUpdateAmazonAccount,
   type AmazonAccountRow,
 } from '@/hooks/useAmazon';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -34,6 +34,27 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
       className={cn('relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors', checked ? 'bg-brand' : 'bg-zinc-300 dark:bg-zinc-700')}>
       <span className={cn('pointer-events-none inline-block size-4 rounded-full bg-white shadow transition-transform', checked ? 'translate-x-4' : 'translate-x-0')} />
     </button>
+  );
+}
+
+function TargetAcos({ a }: { a: AmazonAccountRow }) {
+  const save = useSetAmazonTargetAcos();
+  const [value, setValue] = useState(a.targetAcos?.toString() ?? '');
+  useEffect(() => { setValue(a.targetAcos?.toString() ?? ''); }, [a.targetAcos]);
+  const commit = () => {
+    const n = value.trim() === '' ? null : Number(value);
+    if (n !== null && (!Number.isFinite(n) || n < 1 || n > 200)) { toast.error('Target ACOS is a % between 1 and 200'); setValue(a.targetAcos?.toString() ?? ''); return; }
+    if (n !== a.targetAcos) save.mutate({ id: a.id, targetAcos: n });
+  };
+  return (
+    <div className="flex items-center gap-1">
+      <input
+        value={value} onChange={(e) => setValue(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+        inputMode="decimal" placeholder="30" title="Target ACOS (%). Claude's suggestions use it; empty = 30% placeholder."
+        className="w-14 rounded-md border border-black/10 bg-transparent px-2 py-1 text-right text-xs dark:border-white/10"
+      />
+      <span className="text-xs text-zinc-400">%</span>
+    </div>
   );
 }
 
@@ -184,16 +205,17 @@ export default function AmazonAccountsPage() {
                   <th className="px-3 py-2.5 text-left font-medium">Client</th>
                   <th className="px-3 py-2.5 text-left font-medium">Brand</th>
                   <th className="px-3 py-2.5 text-left font-medium">Access</th>
+                  <th className="px-3 py-2.5 text-left font-medium">Target ACOS</th>
                   <th className="px-3 py-2.5 text-left font-medium">Status</th>
                   <th className="px-4 py-2.5 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-black/5 dark:divide-white/5">
                 {accounts.isLoading && Array.from({ length: 4 }).map((_, i) => (
-                  <tr key={i}><td colSpan={7} className="px-4 py-3"><div className="h-5 animate-pulse rounded bg-black/5 dark:bg-white/10" /></td></tr>
+                  <tr key={i}><td colSpan={8} className="px-4 py-3"><div className="h-5 animate-pulse rounded bg-black/5 dark:bg-white/10" /></td></tr>
                 ))}
                 {!accounts.isLoading && list.length === 0 && (
-                  <tr><td colSpan={7} className="px-4 py-12 text-center text-sm text-zinc-500">
+                  <tr><td colSpan={8} className="px-4 py-12 text-center text-sm text-zinc-500">
                     {(accounts.data ?? []).length === 0 ? 'No ad accounts yet. Click “Find ad accounts” to ask Amazon what this login can see.' : 'Nothing matches your filters.'}
                   </td></tr>
                 )}
@@ -223,6 +245,7 @@ export default function AmazonAccountsPage() {
                         ) : <span className="text-xs text-zinc-400">{a.clientId ? 'Whole client' : '-'}</span>}
                       </td>
                       <td className="px-3 py-3"><Access a={a} /></td>
+                      <td className="px-3 py-3"><TargetAcos a={a} /></td>
                       <td className="px-3 py-3 text-xs">
                         {a.lastSyncError
                           ? <span className="flex max-w-[15rem] items-start gap-1.5 text-rose-600 dark:text-rose-400" title={a.lastSyncError}><AlertTriangle className="mt-0.5 size-3.5 shrink-0" /><span className="line-clamp-2">{a.lastSyncError}</span></span>

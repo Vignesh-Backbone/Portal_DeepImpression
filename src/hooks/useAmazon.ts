@@ -17,7 +17,7 @@ export interface AmazonAccountRow {
   id: string; profileId: string; name: string; countryCode: string; currency: string; timezone: string;
   accountType: string; region: string; isEnabled: boolean; clientId: string | null; clientName: string | null; brand: string | null;
   canWrite: boolean | null; writeCheckedAt: string | null; lastSeenAt: string | null;
-  lastSyncedAt: string | null; lastSyncError: string | null; syncedFrom: string | null; reportsWaiting: number;
+  lastSyncedAt: string | null; lastSyncError: string | null; syncedFrom: string | null; reportsWaiting: number; targetAcos: number | null;
 }
 
 async function api<T>(url: string, init?: RequestInit, fallback = 'Something went wrong'): Promise<T> {
@@ -59,6 +59,16 @@ export function useUpdateAmazonAccount() {
       if (r?.backfillQueued) toast.success(`Tracking on: ${r.backfillQueued} history reports queued`, { description: 'Amazon keeps 90 days for Sponsored Products and 60 for Brands and Display. The first numbers arrive within about 30 minutes.' });
       void qc.invalidateQueries({ queryKey: ['amazon'] });
     },
+    onError: (e) => toast.error((e as Error).message),
+  });
+}
+
+export function useSetAmazonTargetAcos() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, targetAcos }: { id: string; targetAcos: number | null }) =>
+      api(`/api/amazon/accounts/${id}/settings`, jsonInit('PATCH', { targetAcos })),
+    onSuccess: () => { toast.success('Target ACOS saved'); void qc.invalidateQueries({ queryKey: ['amazon'] }); },
     onError: (e) => toast.error((e as Error).message),
   });
 }

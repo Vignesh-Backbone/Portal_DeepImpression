@@ -30,7 +30,7 @@ export async function GET() {
         id: a.id, profileId: a.profileId, name: a.name, countryCode: a.countryCode, currency: a.currency, timezone: a.timezone,
         accountType: a.accountType, region: a.region, isEnabled: a.isEnabled,
         clientId: a.clientId, clientName: a.client?.name ?? null, brand: a.brand,
-        canWrite: a.canWrite, writeCheckedAt: a.writeCheckedAt,
+        canWrite: a.canWrite, writeCheckedAt: a.writeCheckedAt, targetAcos: a.targetAcos,
         lastSeenAt: a.lastSeenAt, lastSyncedAt: a.lastSyncedAt, lastSyncError: a.lastSyncError, syncedFrom: a.syncedFrom, reportsWaiting: waitingBy.get(a.id) ?? 0,
       })),
     });

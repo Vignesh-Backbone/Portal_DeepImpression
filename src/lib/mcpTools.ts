@@ -1,6 +1,13 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
+// Short form of the Backbone AMS playbook (the full text comes back with each Amazon read).
+const PLAYBOOK_HINT = 'Backbone AMS playbook: negate search terms/targets with spend and no order (~10+ clicks, or spend above the '
+  + 'account\'s cost per order; never the brand\'s own terms); cut bids where ACOS is above the account\'s target (at most 30% per '
+  + 'step); raise bids (up to 30%) on good-ACOS targets with few impressions and harvest converting search terms as exact keywords; '
+  + 'raise budgets (at most 50%) on budget-capped campaigns at or below target. Always say which account and currency, and only '
+  + 'suggest: never claim a change was made.';
+
 // Wraps the exact same REST endpoints the browser uses, so every business
 // rule (transition order, blocked-task checks, dependency-cycle rejection,
 // notifications) is enforced identically — this never touches Prisma
@@ -694,6 +701,123 @@ export function registerMcpTools(server: McpServer, ctx: DeskContext) {
     },
     async ({ id, checkWrite, days }) => {
       try { return ok(await desk.post(`/api/amazon/accounts/${id}/sync`, { checkWrite, days })); }
+      catch (e) { return toolErr(e); }
+    },
+  );
+
+  server.tool(
+    'amazon_campaign_summary',
+    'Amazon Ads performance for one account (accountId) or every account of a client (clientId), or all accounts you may see: '
+    + 'spend, sales, orders, units, ACOS, ROAS, CPC, CTR, CVR, the % change on the previous period of the same length, the split by '
+    + 'SP/SB/SD, the top campaigns by spend (overTarget = ACOS above the account\'s target) and spend on campaigns with no order. '
+    + 'Default range: the 30 days ending yesterday on the account\'s own calendar. Money is in each account\'s own currency: never add '
+    + 'accounts in different currencies. Data comes from Desk\'s daily Amazon reports (updated each morning); SP sales keep arriving for '
+    + 'up to 14 days, so the last few days look a little low. Start here, then drill in with the other amazon_ tools. ' + PLAYBOOK_HINT,
+    {
+      accountId: z.string().optional().describe('Desk Amazon account id (from list_amazon_accounts)'),
+      clientId:  z.string().optional().describe('Desk client id: every tracked account of that client'),
+      from:      z.string().optional().describe('yyyy-MM-dd'),
+      to:        z.string().optional().describe('yyyy-MM-dd'),
+      adType:    z.enum(['SP', 'SB', 'SD']).optional(),
+    },
+    async (args) => {
+      try { return ok(await desk.get(`/api/amazon/insights/summary${qs(args)}`)); }
+      catch (e) { return toolErr(e); }
+    },
+  );
+
+  server.tool(
+    'amazon_search_terms',
+    'The customer search terms that triggered one account\'s SP and SB ads (only terms with a click, spend or order are kept), with '
+    + 'ACOS/ROAS/CPC/CTR/CVR and the keyword or target that matched them. Each row carries playbook signals: negative_candidate '
+    + '(spend, no order), bid_cut (ACOS above target), harvest_candidate (converting well and not yet an exact keyword). Filter with '
+    + 'signal, minClicks, campaignId or search; sort by spend (default), sales, orders, acos or clicks. isAsin marks product (ASIN) '
+    + 'searches, which are negated as ASINs, not keywords. Suggest only: changes need amazon_preview_change (coming next). ' + PLAYBOOK_HINT,
+    {
+      accountId:  z.string().describe('Desk Amazon account id (from list_amazon_accounts)'),
+      from:       z.string().optional(), to: z.string().optional(),
+      adType:     z.enum(['SP', 'SB']).optional(),
+      campaignId: z.string().optional(),
+      signal:     z.enum(['negative_candidate', 'bid_cut', 'harvest_candidate']).optional(),
+      minClicks:  z.number().int().min(0).optional(),
+      search:     z.string().optional().describe('Only terms containing this text'),
+      sort:       z.enum(['spend', 'sales', 'orders', 'acos', 'clicks']).optional(),
+      limit:      z.number().int().min(1).max(100).optional().describe('Default 50'),
+    },
+    async (args) => {
+      try { return ok(await desk.get(`/api/amazon/insights/search-terms${qs(args)}`)); }
+      catch (e) { return toolErr(e); }
+    },
+  );
+
+  server.tool(
+    'amazon_keywords_targets',
+    'Keywords and product/audience targets of one account with their performance AND their live state and bid read from Amazon now '
+    + '(bidIsDefault = no own bid, the ad group default applies). Signals: bid_cut (ACOS above target, with suggestedBid at most 30% '
+    + 'lower), bid_raise (good ACOS, 2+ orders, few impressions; suggestedBid +20%), negative_candidate. enabledWithNoData counts live '
+    + 'targets that got no impressions in the range. Filter with signal, campaignId, minClicks or search. ' + PLAYBOOK_HINT,
+    {
+      accountId:  z.string().describe('Desk Amazon account id (from list_amazon_accounts)'),
+      from:       z.string().optional(), to: z.string().optional(),
+      adType:     z.enum(['SP', 'SB', 'SD']).optional(),
+      campaignId: z.string().optional(),
+      signal:     z.enum(['bid_cut', 'bid_raise', 'negative_candidate']).optional(),
+      minClicks:  z.number().int().min(0).optional(),
+      search:     z.string().optional(),
+      sort:       z.enum(['spend', 'sales', 'orders', 'acos', 'clicks']).optional(),
+      limit:      z.number().int().min(1).max(100).optional().describe('Default 50'),
+    },
+    async (args) => {
+      try { return ok(await desk.get(`/api/amazon/insights/targets${qs(args)}`)); }
+      catch (e) { return toolErr(e); }
+    },
+  );
+
+  server.tool(
+    'amazon_placements',
+    'Performance by placement (top of search, rest of search, product pages; SB home/other) per campaign for one account, with ACOS '
+    + 'and ROAS. Use it to judge placement bid adjustments: a placement far below target ACOS may deserve a higher top-of-search '
+    + 'adjustment, one far above it a lower one.',
+    {
+      accountId:  z.string().describe('Desk Amazon account id (from list_amazon_accounts)'),
+      from:       z.string().optional(), to: z.string().optional(),
+      adType:     z.enum(['SP', 'SB']).optional(),
+      campaignId: z.string().optional(),
+      sort:       z.enum(['spend', 'sales', 'orders', 'acos', 'clicks']).optional(),
+      limit:      z.number().int().min(1).max(200).optional(),
+    },
+    async (args) => {
+      try { return ok(await desk.get(`/api/amazon/insights/placements${qs(args)}`)); }
+      catch (e) { return toolErr(e); }
+    },
+  );
+
+  server.tool(
+    'amazon_budget_status',
+    'Live campaign budgets of one account read from Amazon now: state, daily budget, how much of today\'s budget is used (where Amazon '
+    + 'reports it), average daily spend over the last 7 days (or from-to) against the budget, and ACOS. budgetCappedWinner marks '
+    + 'campaigns that spend (nearly) their whole budget at or below target ACOS: candidates for a budget raise of at most 50% per step.',
+    {
+      accountId: z.string().describe('Desk Amazon account id (from list_amazon_accounts)'),
+      from:      z.string().optional(), to: z.string().optional(),
+      adType:    z.enum(['SP', 'SB', 'SD']).optional(),
+    },
+    async (args) => {
+      try { return ok(await desk.get(`/api/amazon/insights/budgets${qs(args)}`)); }
+      catch (e) { return toolErr(e); }
+    },
+  );
+
+  server.tool(
+    'set_amazon_target_acos',
+    'Set one Amazon account\'s target ACOS in % (e.g. 30), or null to clear it. The amazon_ tools judge bids, negatives and budgets '
+    + 'against it. Admins and the account lead of the linked client only.',
+    {
+      accountId:  z.string().describe('Desk Amazon account id (from list_amazon_accounts)'),
+      targetAcos: z.number().min(1).max(200).nullable(),
+    },
+    async ({ accountId, targetAcos }) => {
+      try { return ok(await desk.patch(`/api/amazon/accounts/${accountId}/settings`, { targetAcos })); }
       catch (e) { return toolErr(e); }
     },
   );

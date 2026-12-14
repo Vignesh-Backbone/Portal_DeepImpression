@@ -1272,6 +1272,7 @@ model AmazonAdAccount {
   lastSyncedAt   DateTime?
   lastSyncError  String?
   syncedFrom     String?   // earliest day we hold, yyyy-MM-dd
+  targetAcos     Float?    // the account's target ACOS in % (30 = 30%); suggestions use it. Set by an admin or the client's account lead
   backfilledAt   DateTime? // when the first-connect history (SP 90 / SB 60 / SD 60 days) was queued
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
