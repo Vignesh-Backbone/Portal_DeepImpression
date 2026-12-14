@@ -105,7 +105,8 @@ async function boatRows(days: number): Promise<DeltaRow[]> {
 /** `region`: the country a page covers, so a client with pages for several countries sees them grouped (Double Horse: India and UAE). */
 /** `downloads`: workbooks the engine saves on Drive next to the page, offered from the page's Download button. */
 export const DASHBOARDS: Record<string, { file: string; label: string; brand: string; needs?: string; clientLabel?: string; about?: string; region?: string; downloads?: { file: string; label: string }[] }> = {
-  boat: { file: BOAT_PAGE_FILE, label: 'boAt · Noon + Amazon', brand: 'boat', needs: 'let DATA = {', clientLabel: 'Noon UAE, Noon KSA and Amazon UAE', about: 'Sales, advertising, stock, returns and action items. Updated every morning, Monday to Saturday.' },   // `needs` tells a real page from the placeholder
+  boat: { file: BOAT_PAGE_FILE, label: 'boAt · Noon + Amazon', brand: 'boat', needs: 'let DATA = {', clientLabel: 'Noon UAE, Noon KSA and Amazon UAE', about: 'Sales, advertising, stock, returns and action items. Updated every morning, Monday to Saturday.',
+    downloads: [{ file: 'Boat_UAE_Noon_Report.xlsx', label: 'Noon UAE report (Excel)' }, { file: 'Boat_KSA_Noon_Report.xlsx', label: 'Noon KSA report (Excel)' }] },   // `needs` tells a real page from the placeholder
   'dh-ads': { file: 'DH_Manjilas_Dashboard.html', label: 'Double Horse · Ads & Sales', brand: 'double-horse', region: 'India', clientLabel: 'Amazon · Ads & Sales', about: 'Amazon India sales, advertising and stock.' },
   'dh-noon': { file: 'DH_Noon_Dashboard.html', label: 'Double Horse · Noon', brand: 'double-horse', region: 'UAE', clientLabel: 'Noon · Sales & Ads', about: 'Noon UAE sales, advertising, stock and returns.',
     downloads: [{ file: 'DH_Noon_Ads_Performance.xlsx', label: 'Ads performance report (Excel)' }, { file: 'DH_Noon_Sales_Inventory.xlsx', label: 'Sales & inventory report (Excel)' }] },
