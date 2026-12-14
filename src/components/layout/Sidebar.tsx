@@ -2,7 +2,7 @@
 
 import { useSession } from 'next-auth/react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { NotebookPen, Siren } from 'lucide-react';
+import { MessageCircle, NotebookPen, Siren } from 'lucide-react';
 import { ESCALATION_LEAD_ID } from '@/lib/taskEscalation';
 import { X, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Gauge, Warehouse, Target, Trophy, LifeBuoy, type LucideIcon, Activity, Eye } from 'lucide-react';
 import {
@@ -60,6 +60,7 @@ const NAV_GROUPS: NavGroup[] = [
     { label: 'People Directory', href: '/hr', icon: Users },
   ] },
   { key: 'COMM', label: 'Communication', items: [
+    { label: 'Chat', href: '/chat', icon: MessageCircle },
     { label: 'Announcements', href: '/communication', icon: Megaphone },
   ] },
   // Admins always see these two; anyone else only if an admin gave them access (see /api/finance/access)

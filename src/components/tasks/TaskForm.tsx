@@ -38,7 +38,13 @@ type NewProjectValues = z.infer<typeof newProjectSchema>;
 interface TaskFormProps {
   defaultStatus?:    'TO_DO' | 'IN_PROGRESS' | 'INTERNAL_REVIEW' | 'CLIENT_REVIEW' | 'DONE' | 'CLOSED';
   defaultProjectId?: string;
+  /** Prefill, e.g. when a task is made from a chat message. */
+  defaultTitle?:       string;
+  defaultDescription?: string;
+  defaultAssigneeId?:  string;
   onClose:           () => void;
+  /** Called with the new task once it is made. */
+  onCreated?:        (task: { id: string; humanId: string }) => void;
 }
 
 // ── Inline Create Client panel ────────────────────────────────────────────────
@@ -176,7 +182,7 @@ function InlineProjectForm({ clientId, onCreated, onCancel, fieldClass }: Inline
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function TaskForm({ defaultStatus = 'TO_DO', defaultProjectId, onClose }: TaskFormProps) {
+export function TaskForm({ defaultStatus = 'TO_DO', defaultProjectId, defaultTitle, defaultDescription, defaultAssigneeId, onClose, onCreated }: TaskFormProps) {
   const createTask = useCreateTask();
   const { data: employees   = [] } = useEmployeeList();
   const { data: clients     = [] } = useClients();
@@ -212,6 +218,9 @@ export function TaskForm({ defaultStatus = 'TO_DO', defaultProjectId, onClose }:
       dependsOn:        [],
       isGate:           false,
       isPrivate:        false,
+      ...(defaultTitle ? { title: defaultTitle } : {}),
+      ...(defaultDescription ? { description: defaultDescription } : {}),
+      ...(defaultAssigneeId ? { assigneeId: defaultAssigneeId } : {}),
     },
   });
 
@@ -223,7 +232,7 @@ export function TaskForm({ defaultStatus = 'TO_DO', defaultProjectId, onClose }:
 
   const onSubmit = async (data: FormValues) => {
     if (groupInvalid) return;
-    await createTask.mutateAsync({
+    const made = await createTask.mutateAsync({
       ...data,
       projectId:  data.projectId || undefined,
       assignMode,
@@ -231,6 +240,7 @@ export function TaskForm({ defaultStatus = 'TO_DO', defaultProjectId, onClose }:
       // a group has no single assignee: the server decides the owner (together) or leaves it open (anyone)
       assigneeId: assignMode === 'SINGLE' ? data.assigneeId || undefined : undefined,
     });
+    onCreated?.(made);
     onClose();
   };
 

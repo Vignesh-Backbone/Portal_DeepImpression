@@ -2094,3 +2094,52 @@ model BeebiUsage {
 
   @@index([userId, day])
 }
+
+// ── Team chat ─────────────────────────────────────────────────────────────────
+// One-to-one and group chats between Desk members. Kept apart from User (plain ids) so chat never touches the user model.
+
+enum ChatRoomKind {
+  DIRECT
+  GROUP
+}
+
+model ChatRoom {
+  id              String       @id @default(cuid()) @map("_id")
+  kind            ChatRoomKind
+  name            String?      // groups only
+  memberIds       String[]
+  directKey       String?      // DIRECT only: the two member ids, sorted, joined by ":"
+  createdById     String
+  lastMessageAt   DateTime?
+  lastMessageText String?
+  lastAuthorId    String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([memberIds])
+  @@index([directKey])
+}
+
+model ChatMessage {
+  id        String    @id @default(cuid()) @map("_id")
+  roomId    String
+  authorId  String
+  text      String
+  taskRefs  Json?     // [{ id, humanId }] for task IDs written in the text (TASK-095)
+  taskId    String?   // a task made from this message
+  editedAt  DateTime?
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([roomId, createdAt])
+}
+
+model ChatRead {
+  id         String   @id @default(cuid()) @map("_id")
+  roomId     String
+  userId     String
+  lastReadAt DateTime
+
+  @@index([userId])
+  @@index([roomId, userId])
+}

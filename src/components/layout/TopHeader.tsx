@@ -4,7 +4,8 @@ import { useRef, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Bell, CheckSquare, PanelLeft, Search, Sun, Moon } from 'lucide-react';
+import { Bell, CheckSquare, MessageCircle, PanelLeft, Search, Sun, Moon } from 'lucide-react';
+import { useChatUnread } from '@/hooks/useChat';
 import { cn } from '@/lib/utils';
 import { useUIStore } from '@/store/useUIStore';
 import { useNotificationStore } from '@/store/useNotificationStore';
@@ -88,6 +89,26 @@ function TasksButton() {
       <span className="hidden sm:inline">My tasks</span>
       {open > 0 && <span className="rounded-full bg-brand px-1.5 py-px text-[10px] font-semibold tabular-nums text-white">{open > 99 ? '99+' : open}</span>}
     </button>
+  );
+}
+
+function ChatButton() {
+  const pathname = usePathname();
+  const onChat = pathname?.startsWith('/chat');
+  const { data } = useChatUnread();
+  const n = data?.total ?? 0;
+  return (
+    <Link
+      href="/chat"
+      title={n ? `${n} unread chat message${n === 1 ? '' : 's'}` : 'Chat'}
+      className={cn(
+        'relative mr-1 inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150',
+        onChat ? 'bg-brand/10 text-brand' : 'text-zinc-600 hover:bg-black/5 hover:text-brand dark:text-zinc-300 dark:hover:bg-white/5 dark:hover:text-white',
+      )}
+    >
+      <MessageCircle className="size-[18px]" />
+      {n > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-brand px-1 text-center text-[10px] font-semibold leading-4 text-white tabular-nums">{n > 99 ? '99+' : n}</span>}
+    </Link>
   );
 }
 
@@ -249,6 +270,7 @@ export function TopHeader() {
 
         {/* One click to the Task Board from anywhere, with your open count */}
         <TasksButton />
+        <ChatButton />
 
         {/* Next meeting as a boarding chip (only when Google Calendar is connected) */}
         <FlightChip />
