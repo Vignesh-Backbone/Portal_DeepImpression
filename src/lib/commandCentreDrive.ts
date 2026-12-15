@@ -382,3 +382,17 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
   marketPages.set(slug, built);
   return built;
 }
+
+/** The n8n Mail Log sheet (info@ mail log, Brand map, WhatsApp log), shared read-only with the robot. */
+export const MAIL_LOG_SHEET = process.env.MAIL_LOG_SHEET_ID || '1h8Iv2zvdUbeA-ZZ3Fpm4jpLnJeZ7Zw-_317M1EqZYMw';
+
+/** The named tabs of the Mail Log sheet, as rows keyed by their heading. Missing tabs come back empty. */
+export async function loadMailLogTabs(names: string[]): Promise<Record<string, Record<string, unknown>[]>> {
+  const wb = XLSX.read(await bytes(MAIL_LOG_SHEET, SHEET), { type: 'buffer', cellDates: false });
+  const out: Record<string, Record<string, unknown>[]> = {};
+  for (const n of names) {
+    const ws = wb.Sheets[n];
+    out[n] = ws ? XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '', raw: true }) : [];
+  }
+  return out;
+}

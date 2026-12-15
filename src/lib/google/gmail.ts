@@ -23,7 +23,11 @@ export interface CaseMailState {
   unmatched?: { caseId: string; text: string; subject: string; at: string; platform?: string; status?: string }[];
   /** Mails already read for task updates (newest first), so a mail never moves a task twice. */
   taskMailSeen?: string[];
-  lastTaskScan?: { at: string; scanned: number; moved: number; created?: number; proposals?: number };
+  lastTaskScan?: { at: string; scanned: number; moved: number; created?: number; proposals?: number; replyTasks?: number; replied?: number };
+  /** WhatsApp log (Mail Log sheet) read up to this message time (ms), and Desk chat up to this time (ISO). */
+  waLastTs?: number;
+  chatLastAt?: string;
+  lastTalkScan?: { at: string; whatsapp: number; chat: number; moved: number; created: number };
 }
 
 export const gmailClient = (): OAuthClient | null => oauthClient();
@@ -106,9 +110,19 @@ function textOf(p: Part, mime: string): string {
 const stripHtml = (h: string) => h.replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|tr|li)>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;|&quot;/g, "'");
 
 export async function getMessage(id: string) {
-  const m = await api<{ id: string; internalDate: string; payload: Part }>(`/messages/${id}?format=full`);
+  const m = await api<{ id: string; threadId: string; internalDate: string; payload: Part }>(`/messages/${id}?format=full`);
   const h = (n: string) => m.payload.headers?.find((x) => x.name.toLowerCase() === n)?.value ?? '';
   const from = h('from'), fromEmail = (from.match(/<([^>]+)>/)?.[1] ?? from).trim().toLowerCase();
   const fromName = from.replace(/<[^>]+>/, '').replace(/"/g, '').trim() || fromEmail;
-  return { id: m.id, at: new Date(Number(m.internalDate)), subject: h('subject'), fromEmail, fromName, to: h('to'), cc: h('cc'), files: filesOf(m.payload), body: textOf(m.payload, 'text/plain') || stripHtml(textOf(m.payload, 'text/html')) };
+  return { id: m.id, threadId: m.threadId, at: new Date(Number(m.internalDate)), subject: h('subject'), fromEmail, fromName, to: h('to'), cc: h('cc'), files: filesOf(m.payload), body: textOf(m.payload, 'text/plain') || stripHtml(textOf(m.payload, 'text/html')) };
+}
+
+/** A thread's messages, headers only (From, To, Cc), oldest first, with a short snippet each. */
+export async function getThreadHeaders(threadId: string) {
+  const t = await api<{ messages?: { id: string; internalDate: string; snippet?: string; payload: Part }[] }>(`/threads/${threadId}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Subject`);
+  return (t.messages ?? []).map((m) => {
+    const h = (n: string) => m.payload.headers?.find((x) => x.name.toLowerCase() === n)?.value ?? '';
+    const from = h('from');
+    return { id: m.id, at: new Date(Number(m.internalDate)), fromEmail: (from.match(/<([^>]+)>/)?.[1] ?? from).trim().toLowerCase(), to: h('to'), cc: h('cc'), subject: h('subject'), snippet: m.snippet ?? '' };
+  });
 }
