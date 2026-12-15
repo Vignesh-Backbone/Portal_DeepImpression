@@ -24,6 +24,7 @@ import { StockHealth, stockHead, stockRows } from '@/components/brands/StockHeal
 import { ForecastPanel } from '@/components/brands/ForecastPanel';
 import { CasesBoard } from '@/components/cases/CasesBoard';
 import { ClientPortalUsers } from '@/components/clients/ClientPortalUsers';
+import { AlertsDialog, type AlertFilter } from '@/components/brands/AlertsDialog';
 import { BudgetsBoard } from '@/components/budgets/BudgetsBoard';
 
 type Brand = KamHome['brands'][number];
@@ -178,7 +179,10 @@ export default function MyBrandsPage() {
     queryKey: ['my-brands', fresh],
     queryFn: async (): Promise<Data> => { const r = await fetch(`/api/my-brands${fresh ? '?fresh=1' : ''}`), j = await r.json(); if (!r.ok) throw new Error(j.error ?? 'Could not load your brands.'); return j.data; },
     staleTime: 5 * 60_000,
+    placeholderData: (was) => was, // a refresh keeps the page (and an open pop-up) in place while it reads
   });
+  const [alertsOf, setAlertsOf] = useState<{ slug: string; tone: AlertFilter } | null>(null);
+  const alertBrand = alertsOf ? data?.brands.find((b) => b.slug === alertsOf.slug) : undefined;
   const tasks = useMyTasks();
   useEffect(() => { setPageTitle(data?.allBrands ? 'All Brands' : 'My Brands'); }, [setPageTitle, data?.allBrands]);
 
@@ -194,7 +198,7 @@ export default function MyBrandsPage() {
     setTimeout(() => document.getElementById(`brand-${slug}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
   }, [data, linked]);
   const brands = useMemo(() => (data?.brands ?? []).filter((b) => kam === 'all' || (kam === 'none' ? !b.kam : b.kam === kam)), [data, kam]);
-  const signals = useMemo(() => brands.flatMap((b) => b.signals), [brands]);
+  const signals = useMemo(() => brands.flatMap((b) => b.signals.filter((s) => !s.handled)), [brands]);
   const rank = { bad: 0, warn: 1, good: 2 };
   const wrong = signals.filter((s) => s.tone !== 'good').sort((a, b) => rank[a.tone] - rank[b.tone]), good = signals.filter((s) => s.tone === 'good');
   const actions = wrong.filter((s) => s.action);
@@ -229,6 +233,8 @@ export default function MyBrandsPage() {
         </div>
       </div>
 
+      {alertsOf && alertBrand ? <AlertsDialog key={`${alertsOf.slug}${alertsOf.tone}`} b={alertBrand} start={alertsOf.tone} refreshing={isFetching} onClose={() => setAlertsOf(null)} onSaved={() => void qc.invalidateQueries({ queryKey: ['my-brands'] })} onRefresh={() => setFresh((n) => n + 1)}
+        walletEditor={(w) => <WalletEditor w={w} onSaved={() => void qc.invalidateQueries({ queryKey: ['my-brands'] })} />} /> : null}
       {error ? <div className={cn(card, 'text-sm text-red-700 dark:text-red-300')}>{(error as Error).message}</div> : null}
       {isLoading ? <div className={cn(card, muted, 'text-sm')}>Reading the brand files from Google Drive. This takes a few seconds.</div> : null}
 
@@ -241,16 +247,17 @@ export default function MyBrandsPage() {
           </div>
 
           <div className={cn(card, 'overflow-x-auto p-0')}>
-            <div className="flex items-center justify-between px-4 pt-4"><div className={h2}>Brand performance and plan against achievement</div><div className={muted}>Click a brand for platforms, plan and stock. Next to a name: <span className="font-medium text-red-700 dark:text-red-300">red</span> = alerts to act on today, <span className="font-medium text-amber-700 dark:text-amber-300">amber</span> = things to check</div></div>
+            <div className="flex items-center justify-between px-4 pt-4"><div className={h2}>Brand performance and plan against achievement</div><div className={muted}>Click a brand for platforms, plan and stock. Click a number next to a name to see and update its alerts: <span className="font-medium text-red-700 dark:text-red-300">red</span> = alerts to act on today, <span className="font-medium text-amber-700 dark:text-amber-300">amber</span> = things to check</div></div>
             <table className="mt-2 w-full">
               <thead><tr>{['Brand', ...(data.allBrands ? ['KAM'] : []), 'Sales this month', 'On last month', 'Plan', 'Achieved', 'Month-end at this rate', 'Ad spend', 'ACoS', 'Last 14 days', 'Figures to'].map((x) => <th key={x} className={th}>{x}</th>)}</tr></thead>
               <tbody className="divide-y divide-gray-100 dark:divide-white/5">
                 {brands.map((b) => {
-                  const [pt, ptext] = PLAN_TEXT[b.plan.status], bad = b.signals.filter((s) => s.tone === 'bad').length, warn = b.signals.filter((s) => s.tone === 'warn').length;
+                  const [pt, ptext] = PLAN_TEXT[b.plan.status], bad = b.signals.filter((s) => s.tone === 'bad' && !s.handled).length, warn = b.signals.filter((s) => s.tone === 'warn' && !s.handled).length;
+                  const number = (t: 'bad' | 'warn', n: number) => n ? <button type="button" onClick={(e) => { e.stopPropagation(); setAlertsOf({ slug: b.slug, tone: t }); }} aria-label={`${b.name}: ${n} alert${n === 1 ? '' : 's'} ${t === 'bad' ? 'to act on today' : 'to check'}`} title="See the alerts and update them" className="rounded-full hover:ring-2 hover:ring-brand/40"><Chip t={t}>{n}</Chip></button> : null;
                   return (
                     <Fragment key={b.slug}>
                       <tr id={`brand-${b.slug}`} className="scroll-mt-20 cursor-pointer hover:bg-gray-50 dark:hover:bg-white/5" onClick={() => setOpen(open === b.slug ? null : b.slug)} aria-expanded={open === b.slug}>
-                        <td className={cn(td, 'font-medium')}><div className="flex items-center gap-2"><BrandLogo name={b.name} clientId={b.clientId} /><span>{b.name}</span>{bad ? <span title={`${bad} alert${bad === 1 ? '' : 's'} to act on today (stock out, ads balance, plan far behind). Click the brand to see them.`}><Chip t="bad">{bad}</Chip></span> : null}{warn ? <span title={`${warn} thing${warn === 1 ? '' : 's'} to check (low stock, behind plan, sales dip). Click the brand to see them.`}><Chip t="warn">{warn}</Chip></span> : null}</div></td>
+                        <td className={cn(td, 'font-medium')}><div className="flex items-center gap-2"><BrandLogo name={b.name} clientId={b.clientId} /><span>{b.name}</span>{number('bad', bad)}{number('warn', warn)}</div></td>
                         {data.allBrands ? <td className={td}>{b.kam ?? <span className={muted}>Not set</span>}</td> : null}
                         <td className={td}>{money(b.revenue, b.currency)}<div className={muted}>{b.units.toLocaleString('en-IN')} units</div></td>
                         <td className={td}><Chip t={b.revenueChange == null ? 'plain' : b.revenueChange <= -0.4 ? 'bad' : b.revenueChange <= -0.2 ? 'warn' : 'good'}>{delta(b.revenueChange)}</Chip></td>

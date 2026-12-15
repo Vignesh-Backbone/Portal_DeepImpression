@@ -18,7 +18,7 @@ export interface Decision {
   slug?: string;
 }
 
-export interface SignalLike { tone: 'bad' | 'warn' | 'good'; area: string; brandName: string; platform: string; title: string; detail: string; action?: string }
+export interface SignalLike { tone: 'bad' | 'warn' | 'good'; area: string; brandName: string; platform: string; title: string; detail: string; action?: string; /** Someone marked it as handled on My Brands. */ handled?: boolean }
 
 const AREA_LABEL: Record<string, string> = { wallet: 'Ad wallet recharge', stock: 'Stock / PO requirement', plan: 'Monthly plan', sales: 'Sales drop', ads: 'Ad spend' };
 const AREA_ORDER = ['wallet', 'stock', 'plan', 'sales', 'ads'];
@@ -30,7 +30,7 @@ const AREA_ORDER = ['wallet', 'stock', 'plan', 'sales', 'ads'];
 export function brandDecisions(brands: { slug: string; name: string; clientId?: string | null; kam?: string | null; signals: SignalLike[] }[], own: boolean, areas?: readonly string[]): Decision[] {
   const out: Decision[] = [];
   for (const b of brands) for (const s of b.signals) {
-    if (s.tone === 'good' || !AREA_LABEL[s.area]) continue;
+    if (s.tone === 'good' || s.handled || !AREA_LABEL[s.area]) continue;
     if (areas && !areas.includes(s.area)) continue;
     if (!own && s.tone !== 'bad') continue;
     if (own && s.tone === 'warn' && (s.area === 'sales' || s.area === 'ads')) continue;

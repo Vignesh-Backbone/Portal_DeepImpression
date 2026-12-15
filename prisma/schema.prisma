@@ -352,6 +352,22 @@ model ClientUser {
   @@index([clientId])
 }
 
+// What people did about a brand's alerts on My Brands. Every update is a new row; the latest one counts.
+model BrandAlertUpdate {
+  id        String   @id @default(cuid()) @map("_id")
+  brand     String   // Command Centre brand slug
+  key       String   // which alert (brandAlerts.ts)
+  title     String   // the alert as it read then
+  tone      String   // bad | warn
+  status    String   // WORKING | HANDLED | OPEN
+  note      String
+  byId      String
+  byName    String
+  createdAt DateTime @default(now())
+
+  @@index([brand, createdAt])
+}
+
 // The ads balance of one brand on one platform, typed in by the KAM on "My Brands". One row per brand and platform
 // (kept unique in code). `brand` is the Command Centre name of the brand ("fulva", "boat-uae").
 model AdWallet {

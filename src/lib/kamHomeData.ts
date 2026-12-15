@@ -6,6 +6,7 @@ import { loadAmazonStock, loadCommandCentre, loadPlans, loadWalletSheets, DASHBO
 import type { BrandView } from '@/lib/commandCentre';
 import { istDayKey } from '@/lib/recurringSchedule';
 import { inboundKey, type InboundMap } from '@/lib/kamHome';
+import { QUIET_DAYS, withUpdates } from '@/lib/brandAlerts';
 import { forecastMonth, nextMonth, runRate, type ForecastEvent } from '@/lib/forecast';
 import { RETIRED_BRANDS, alertSignals, anomaliesOf, planFor, planSheetFor, planSignals, sortSignals, stockOf, stockSignals, walletSignals, walletsOf, mergeWallets, sheetWallets, type PlanSheet, type WalletRow, type WalletSheet } from '@/lib/kamHome';
 
@@ -33,13 +34,14 @@ export async function loadKamHome(scope: Scope, fresh = false) {
     loadCommandCentre(today, fresh, { kind: 'mtd' }, only),
     loadPlans(month, fresh).catch((): PlanSheet[] => []),
     loadAmazonStock(fresh).catch(() => new Map<string, Map<string, number>>()),
-    prisma.client.findMany({ select: { id: true, name: true, brands: true, accountLead: { select: { name: true } } } }),
+    prisma.client.findMany({ select: { id: true, name: true, brands: true, accountLead: { select: { id: true, name: true } } } }),
   ]);
   const fmonth = nextMonth(today), slugs = cc.brands.map((b) => b.slug);
-  const [wallets, inbound, fsets] = await Promise.all([
+  const [wallets, inbound, fsets, updates] = await Promise.all([
     walletRows(cc.brands, fresh),
     prisma.stockInbound.findMany({ where: { brand: { in: slugs }, status: 'OPEN' }, orderBy: { createdAt: 'desc' } }),
     prisma.brandForecast.findMany({ where: { brand: { in: slugs }, month: fmonth } }),
+    prisma.brandAlertUpdate.findMany({ where: { brand: { in: slugs }, createdAt: { gte: new Date(Date.now() - 4 * QUIET_DAYS * 86_400_000) } } }),
   ]);
   const inboundOf = (slug: string): InboundMap => {
     const m: InboundMap = new Map();
@@ -50,9 +52,9 @@ export async function loadKamHome(scope: Scope, fresh = false) {
   const kamOf = (slug: string) => clientOf(slug)?.accountLead?.name ?? null;
   const brands = cc.brands.map((raw) => {
     const b = withStock(raw, stock.get(raw.slug)), plan = planFor(b, planSheetFor(b.slug, plans), today), st = stockOf(b, inboundOf(b.slug)), w = walletsOf(b, wallets, today);
-    const signals = sortSignals([...alertSignals(b.alerts), ...anomaliesOf(b), ...planSignals(b, plan), ...stockSignals(b, st), ...walletSignals(w)]);
+    const signals = withUpdates(sortSignals([...alertSignals(b.alerts), ...anomaliesOf(b), ...planSignals(b, plan), ...stockSignals(b, st), ...walletSignals(w)]), updates.filter((u) => u.brand === b.slug).map((u) => ({ ...u, at: u.createdAt })), new Date());
     return {
-      slug: b.slug, name: b.name, currency: b.currency, kam: kamOf(b.slug), clientId: clientOf(b.slug)?.id ?? null, lastDate: b.lastDate,
+      slug: b.slug, name: b.name, currency: b.currency, kam: kamOf(b.slug), kamId: clientOf(b.slug)?.accountLead?.id ?? null, clientId: clientOf(b.slug)?.id ?? null, lastDate: b.lastDate,
       revenue: b.cur.revenue, units: b.cur.units, adSpend: b.cur.adSpend, adSales: b.cur.adSales, revenueChange: b.revenueChange, acos: b.acos, tacos: b.tacos,
       platforms: b.platforms.map((p) => ({ platform: p.platform, lastDate: p.lastDate, revenue: p.cur.revenue, revenueChange: p.revenueChange, adSpend: p.cur.adSpend, acos: p.acos })),
       spark: b.days.slice(-14).map((d) => d.revenue),
