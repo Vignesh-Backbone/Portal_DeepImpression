@@ -70,6 +70,22 @@
     {
       "path": "/api/cron/task-chat?run=4",
       "schedule": "30 15 * * *"
+    },
+    {
+      "path": "/api/cron/fathom?run=1",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/fathom?run=2",
+      "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/cron/fathom?run=3",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/cron/fathom?run=4",
+      "schedule": "0 15 * * *"
     }
   ]
 }

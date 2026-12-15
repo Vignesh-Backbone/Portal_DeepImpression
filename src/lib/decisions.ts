@@ -1,7 +1,8 @@
 /**
  * "Needs your decision" on the Dashboard: the few things each person has to decide or act on now.
- * A KAM gets the brand calls (ads balance, stock / PO, plan), an admin gets the money calls (cash, payments,
- * approvals), and whoever brings a weekly finance file gets that. Pure, so it can be tested.
+ * A KAM gets the calls on their own brands; who else gets what is in alertOwners.ts (Arun the brands, Anju the ads,
+ * Waseem finance and operations, Vineeth the money to collect and pay and the proposals), and whoever brings a weekly
+ * finance file gets that. Pure, so it can be tested.
  */
 export interface Decision {
   tone: 'bad' | 'warn';
@@ -10,6 +11,7 @@ export interface Decision {
   detail: string;
   action?: string;
   brand?: string;
+  /** Where to act on it; empty when the person cannot open that page. */
   href: string;
   /** For a brand alert: the brand, so the Dashboard can make a task for it or open it on My Brands. */
   clientId?: string | null;
@@ -25,10 +27,11 @@ const AREA_ORDER = ['wallet', 'stock', 'plan', 'sales', 'ads'];
  * Brand signals that need a call. `own` = these are the person's own brands (a KAM): amber ones count too.
  * For someone who sees every brand, only the red ones are shown, so the list stays short.
  */
-export function brandDecisions(brands: { slug: string; name: string; clientId?: string | null; kam?: string | null; signals: SignalLike[] }[], own: boolean): Decision[] {
+export function brandDecisions(brands: { slug: string; name: string; clientId?: string | null; kam?: string | null; signals: SignalLike[] }[], own: boolean, areas?: readonly string[]): Decision[] {
   const out: Decision[] = [];
   for (const b of brands) for (const s of b.signals) {
     if (s.tone === 'good' || !AREA_LABEL[s.area]) continue;
+    if (areas && !areas.includes(s.area)) continue;
     if (!own && s.tone !== 'bad') continue;
     if (own && s.tone === 'warn' && (s.area === 'sales' || s.area === 'ads')) continue;
     out.push({
@@ -81,6 +84,42 @@ export function approvalDecision(leaves: number, regularizations: number): Decis
   if (!n) return [];
   const parts = [leaves ? `${leaves} leave request${leaves === 1 ? '' : 's'}` : '', regularizations ? `${regularizations} attendance correction${regularizations === 1 ? '' : 's'}` : ''].filter(Boolean);
   return [{ tone: 'warn', label: 'Approvals', title: `${n} approval${n === 1 ? '' : 's'} waiting for you`, detail: `${parts.join(' and ')}.`, href: '/approvals' }];
+}
+
+const FOLLOW_UPLOADS = new Set(['Cash position cannot be read yet', 'Bank balance is out of date']);
+
+/** Vineeth's share of the money calls: what is owed to Backbone and what Backbone has to pay, not the file chasing. */
+export const ownerMoney = (items: Decision[]): Decision[] => items.filter((d) => !FOLLOW_UPLOADS.has(d.title));
+
+/**
+ * The share of whoever runs finance and operations without the Finance section: payments falling due and files to
+ * bring in. Never the bank balance or what clients owe, which stay with the admins.
+ */
+export function opsMoney(c: CashInput): Decision[] {
+  const masked: CashInput = { ...c, bankTotal: null, tallyThrough: c.bankTotal != null ? c.tallyThrough ?? c.today : c.tallyThrough, receivables: [] };
+  return cashDecisions(masked).map((d) => ({ ...d, href: '' }));
+}
+
+export interface LeadLine {
+  id: string; name: string; company: string | null; stage: string; nextFollowUp: string | null;
+  /** The brand's last mail that nobody has answered yet. */
+  reply?: { at: string; text: string } | null;
+  /** The last thing done on the lead (yyyy-MM-dd). */
+  lastTouch: string;
+}
+export const QUIET_DAYS = 5;
+
+/** The proposals waiting on Vineeth: a brand replied, a follow-up is due, or a proposal has gone quiet. */
+export function leadDecisions(leads: LeadLine[], today: string): Decision[] {
+  const out: (Decision & { rank: number })[] = [];
+  for (const l of leads) {
+    if (l.stage === 'WON' || l.stage === 'LOST') continue;
+    const who = l.company || l.name;
+    if (l.reply) out.push({ rank: 0, tone: 'bad', label: 'Proposal reply', title: `${who} replied and is waiting for you`, detail: l.reply.text, action: 'Answer the mail.', href: '/sales' });
+    else if (l.nextFollowUp && l.nextFollowUp <= today) out.push({ rank: 1, tone: l.nextFollowUp < addDays(today, -2) ? 'bad' : 'warn', label: 'Follow-up due', title: `Follow up with ${who}`, detail: l.nextFollowUp === today ? 'The follow-up is due today.' : `The follow-up was due on ${nice(l.nextFollowUp)}.`, action: 'Call or write, then set the next follow-up date.', href: '/sales' });
+    else if ((l.stage === 'PROPOSAL' || l.stage === 'NEGOTIATION') && !l.nextFollowUp && l.lastTouch <= addDays(today, -QUIET_DAYS)) out.push({ rank: 2, tone: 'warn', label: 'Proposal sent', title: `No answer yet from ${who}`, detail: `Nothing has happened since ${nice(l.lastTouch)}.`, action: 'Ask for their decision, or set a follow-up date.', href: '/sales' });
+  }
+  return out.sort((a, b) => a.rank - b.rank).map(({ rank: _rank, ...d }) => d);
 }
 
 /** A weekly finance file that has not reached last week yet. */

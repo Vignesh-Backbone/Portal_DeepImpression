@@ -25,23 +25,23 @@ export const ALL_MEETINGS = new Set(['cmx9vaffz0000qt851pq2qa1v', 'c493nlazeaubf
 /** Every brand's meetings, but not internal or prospect ones: Arun. */
 export const ALL_BRAND_MEETINGS = new Set(['cbsdang7pee2e9bgyb6iohs97']);
 
-export interface MeetingAccess { all: boolean; allBrands: boolean; myClients: Set<string>; myPoints: Set<string> }
+export interface MeetingAccess { me: string; all: boolean; allBrands: boolean; myClients: Set<string>; myPoints: Set<string> }
 
 /**
  * Which meetings a staff member may see. Vineeth and Anju: all of them. Arun: every brand meeting.
- * A KAM: the meetings of the brands they lead. Everyone: a meeting one of whose action points is their task.
+ * A KAM: the meetings of the brands they lead. Everyone: a meeting they recorded, or one whose action point is their task.
  */
 export async function meetingAccess(user: AuthenticatedUser): Promise<MeetingAccess> {
-  if (ALL_MEETINGS.has(user.id)) return { all: true, allBrands: true, myClients: new Set(), myPoints: new Set() };
+  if (ALL_MEETINGS.has(user.id)) return { me: user.id, all: true, allBrands: true, myClients: new Set(), myPoints: new Set() };
   const [led, mine] = await Promise.all([
     prisma.client.findMany({ where: { accountLeadId: user.id }, select: { id: true } }),
     prisma.task.findMany({ where: { assigneeId: user.id, momId: { not: null } }, select: { momId: true }, take: 3000 }),
   ]);
-  return { all: false, allBrands: ALL_BRAND_MEETINGS.has(user.id), myClients: new Set(led.map((c) => c.id)), myPoints: new Set(mine.map((t) => t.momId as string)) };
+  return { me: user.id, all: false, allBrands: ALL_BRAND_MEETINGS.has(user.id), myClients: new Set(led.map((c) => c.id)), myPoints: new Set(mine.map((t) => t.momId as string)) };
 }
 
-export function canSeeMeeting(a: MeetingAccess, m: { kind: string; clientId: string | null; items: unknown }): boolean {
-  if (a.all) return true;
+export function canSeeMeeting(a: MeetingAccess, m: { kind: string; clientId: string | null; recordedById?: string | null; items: unknown }): boolean {
+  if (a.all || m.recordedById === a.me) return true;
   if (m.kind === 'CLIENT' && (a.allBrands || (!!m.clientId && a.myClients.has(m.clientId)))) return true;
   return (Array.isArray(m.items) ? (m.items as MeetingItem[]) : []).some((i) => !!i.momId && a.myPoints.has(i.momId));
 }

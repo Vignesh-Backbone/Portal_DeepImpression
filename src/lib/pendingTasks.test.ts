@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { groupPending, myPending } from './pendingTasks';
 import type { GridTask } from './taskGrid';
-import { approvalDecision, brandDecisions, cashDecisions, rankDecisions, uploadDecisions } from './decisions';
+import { approvalDecision, brandDecisions, cashDecisions, leadDecisions, opsMoney, rankDecisions, uploadDecisions } from './decisions';
+import { alertRole, ROLE_AREAS } from './alertOwners';
 
 const P = (id: string, name: string) => ({ id, name, avatarUrl: null });
 const T = (o: Partial<GridTask> & { id: string }): GridTask => ({ humanId: `TASK-${o.id}`, title: o.id, status: 'TO_DO', priority: 'P2', ...o });
@@ -62,5 +63,29 @@ describe('needs your decision', () => {
     const r = rankDecisions([D('warn', 'cash'), D('bad', 'cash2')], Array.from({ length: 9 }, (_, i) => D('bad', `brand${i}`)));
     expect(r.map((x) => x.label)).toEqual(['cash2', 'cash', 'brand0', 'brand1', 'brand2', 'brand3', 'brand4']);
     expect(rankDecisions([], Array.from({ length: 9 }, (_, i) => D('bad', `b${i}`)))).toHaveLength(8);
+  });
+});
+
+describe('who gets which dashboard alert', () => {
+  const sig = (area: string) => ({ tone: 'bad' as const, area, title: area, detail: '', action: null, platform: null });
+  const home = [{ slug: 'b', name: 'Brand', clientId: 'c', signals: ['sales', 'stock', 'plan', 'ads', 'wallet'].map(sig) }] as unknown as Parameters<typeof brandDecisions>[0];
+  it('gives brands to Arun, ads to Anju, stock to Waseem and none to Vineeth', () => {
+    const of = (id: string) => brandDecisions(home, false, ROLE_AREAS[alertRole(id)!]).map((d) => d.title).length;
+    expect(of('cbsdang7pee2e9bgyb6iohs97')).toBe(3);
+    expect(of('c493nlazeaubf233ra73l5a5o')).toBe(2);
+    expect(of('ctyoulvxxqoct8mrrpau0zcu8')).toBe(1);
+    expect(of('cmx9vaffz0000qt851pq2qa1v')).toBe(0);
+    expect(alertRole('someone-else')).toBeNull();
+  });
+  it('never shows Waseem the bank balance or what clients owe', () => {
+    const c = { today: '2026-12-15', bankTotal: 123456, tallyThrough: '2026-12-14', receivables: [{ client: 'Owes Ltd', amount: 98765, oldestDays: 60, daysOverdue: 60, dueDate: '2026-11-01' }], dueSoon: [{ name: 'Rent', dueDate: '2026-12-16', amount: 500000 }] } as unknown as Parameters<typeof opsMoney>[0];
+    const text = JSON.stringify(opsMoney(c));
+    expect(text).not.toMatch(/1,23,456|123456|Owes Ltd|98,765/);
+    expect(opsMoney(c).every((d) => d.href === '')).toBe(true);
+  });
+  it('raises replies first, then follow-ups due, then quiet proposals', () => {
+    const l = (o: object) => ({ id: 'x', name: 'N', company: 'Co', stage: 'PROPOSAL', nextFollowUp: null, reply: null, lastTouch: '2026-12-15', ...o });
+    const out = leadDecisions([l({ company: 'Quiet', lastTouch: '2026-12-09' }), l({ company: 'Due', nextFollowUp: '2026-12-15' }), l({ company: 'Replied', reply: { at: '', text: 'Hi' } }), l({ company: 'Fresh' }), l({ company: 'Won', stage: 'WON', nextFollowUp: '2026-12-01' })], '2026-12-15');
+    expect(out.map((d) => d.title)).toEqual(['Replied replied and is waiting for you', 'Follow up with Due', 'No answer yet from Quiet']);
   });
 });

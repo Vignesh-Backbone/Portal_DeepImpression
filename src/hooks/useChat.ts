@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { ChatKind } from '@/lib/notifyPrefs';
 import { CHAT_POLL_BADGE, CHAT_POLL_OPEN, type ChatAlert } from '@/lib/chat';
 
 export interface ChatMember { id: string; name: string; avatarUrl: string | null }
@@ -20,7 +21,7 @@ async function json<T>(res: Response): Promise<T> {
 export function useChatUnread() {
   return useQuery({
     queryKey: ['chat', 'unread'],
-    queryFn: async () => (await json<{ data: { total: number; chats: number; latest: ChatAlert[] } }>(await fetch('/api/chat/unread'))).data,
+    queryFn: async () => (await json<{ data: { total: number; chats: number; latest: ChatAlert[]; prefs: Record<ChatKind, boolean> } }>(await fetch('/api/chat/unread'))).data,
     // keeps polling in a background tab too, so a new message still pops up (as a desktop alert) while you work elsewhere
     refetchInterval: CHAT_POLL_BADGE, refetchIntervalInBackground: true,
   });

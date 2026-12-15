@@ -73,6 +73,17 @@ export function matchLead(title: string, guestEmails: string[], leads: LeadRef[]
 /** A client wins over a lead (a lead that became a client is a client now); neither is an internal meeting. */
 export const kindOf = (clientId: string | null, leadId: string | null): MeetingKind => (clientId ? 'CLIENT' : leadId ? 'PROSPECT' : 'INTERNAL');
 
+/**
+ * Two recordings that start within minutes of each other: the same meeting recorded by two people? Same title, unless
+ * it is a made-up one ("Impromptu Google Meet Meeting"), and not with entirely different outside guests.
+ */
+export function sameMeeting(a: { title: string; attendees: string | null }, b: { title: string; attendees: string | null }): boolean {
+  if (!norm(a.title) || norm(a.title) !== norm(b.title) || /^(impromptu|meeting$|untitled)/.test(norm(a.title))) return false;
+  const people = (s: string | null) => String(s ?? '').split(',').map(norm).filter(Boolean);
+  const x = people(a.attendees), y = people(b.attendees);
+  return !x.length || !y.length || x.some((n) => y.includes(n));
+}
+
 /** The text logged on the lead in the Sales Funnel for a prospect meeting. */
 export function leadActivityText(m: { title: string; summary: string | null; items: MeetingItem[]; link: string | null }, url: string): string {
   const parts = [`Meeting: ${m.title}`];

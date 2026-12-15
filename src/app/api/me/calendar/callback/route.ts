@@ -5,7 +5,7 @@ import { CalendarError, calendarClient, exchangeCalendarCode, saveCalendarLink }
 
 const STATE_COOKIE = 'di-cal-state';
 
-/** Google sends you back here; the portal keeps read-only access to your calendar events. */
+/** Google sends you back here; the portal keeps access to your calendar events. */
 export async function GET(req: NextRequest) {
   const origin = req.nextUrl.origin;
   const back = (msg?: string) => {
@@ -26,8 +26,8 @@ export async function GET(req: NextRequest) {
   if (!code || !client) return back('Google did not send back what was needed. Please try again.');
 
   try {
-    const { refreshToken, email } = await exchangeCalendarCode(client, code, `${origin}/api/me/calendar/callback`);
-    await saveCalendarLink(user.id, refreshToken, email);
+    const { refreshToken, email, canCreate } = await exchangeCalendarCode(client, code, `${origin}/api/me/calendar/callback`);
+    await saveCalendarLink(user.id, refreshToken, email, canCreate);
     return back();
   } catch (e) {
     console.error('calendar connect failed', e);

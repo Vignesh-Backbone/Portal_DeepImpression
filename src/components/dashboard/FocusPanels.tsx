@@ -114,16 +114,16 @@ function DecisionItem({ d, open, onToggle, userId }: { d: Decision; open: boolea
         <p className={cn('mt-0.5 text-xs text-gray-600 dark:text-violet-200/65', !open && 'line-clamp-2')}>{d.detail}</p>
         {d.action && <p className="mt-1 text-xs font-medium text-gray-800 dark:text-gray-100">→ {d.action}</p>}
       </button>
-      {open && (
+      {open && (d.clientId || d.href) && (
         <div className="flex flex-wrap items-center gap-2 border-t border-black/5 px-3.5 py-2.5 dark:border-white/10">
           {d.clientId && (made ? (
             <button type="button" onClick={() => openPanel(made.id)} className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white">{made.humanId} made · open it</button>
           ) : (
             <button type="button" disabled={busy} onClick={makeTask} className="rounded-lg bg-brand px-2.5 py-1 text-xs font-medium text-white disabled:opacity-60">{busy ? 'Making…' : 'Make it my task (due tomorrow)'}</button>
           ))}
-          <Link href={d.href} className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-violet-300 dark:border-violet-900/40 dark:bg-[#131317] dark:text-violet-200">
+          {d.href && <Link href={d.href} className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-violet-300 dark:border-violet-900/40 dark:bg-[#131317] dark:text-violet-200">
             {d.slug ? `Open ${d.brand?.replace(/ \(.*\)$/, '') ?? 'the brand'}` : 'Open'}<ArrowRight className="h-3 w-3" />
-          </Link>
+          </Link>}
         </div>
       )}
     </div>

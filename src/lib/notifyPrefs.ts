@@ -33,7 +33,20 @@ const OWN_EMAIL: ReadonlySet<NotificationType> = new Set<NotificationType>([
   'LEAVE_APPROVED', 'LEAVE_REJECTED', 'REGULARIZATION_APPROVED', 'REGULARIZATION_REJECTED', 'REGULARIZATION_REQUEST',
 ]);
 
-export interface NotifyPrefs { email?: Partial<Record<EmailKind, boolean>> }
+/** How a person hears about new chat messages. All on until turned off; a muted chat stays quiet whatever these say. */
+export const CHAT_KINDS = [
+  { key: 'popup',  label: 'Pop-up on the chat icon',  desc: 'Shows who wrote and the message, wherever you are on Desk.' },
+  { key: 'sound',  label: 'Sound',                    desc: 'A short chime with each pop-up.' },
+  { key: 'device', label: 'Phone and desktop alerts', desc: 'An alert on every device where you turned alerts on, even when Desk is closed.' },
+] as const;
+export type ChatKind = (typeof CHAT_KINDS)[number]['key'];
+
+export interface NotifyPrefs { email?: Partial<Record<EmailKind, boolean>>; chat?: Partial<Record<ChatKind, boolean>> }
+
+export function chatChoices(prefs: unknown): Record<ChatKind, boolean> {
+  const chat = (prefs && typeof prefs === 'object' ? (prefs as NotifyPrefs).chat : undefined) ?? {};
+  return Object.fromEntries(CHAT_KINDS.map((k) => [k.key, chat[k.key] !== false])) as Record<ChatKind, boolean>;
+}
 
 /** Everything is emailed unless the person turned that kind off. */
 export function wantsEmail(prefs: unknown, type: NotificationType): boolean {

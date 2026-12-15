@@ -27,13 +27,20 @@ self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch (e) { data = { title: 'Backbone', body: event.data ? event.data.text() : '' }; }
   const title = data.title || 'Backbone';
-  event.waitUntil(self.registration.showNotification(title, {
+  event.waitUntil((async () => {
+    // A chat message pops up on the chat icon while Desk is in front, so no second alert (iPhone needs one for every push).
+    if (String(data.tag || '').startsWith('chat-') && !/iPhone|iPad|iPod/.test(self.navigator.userAgent)) {
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      if (wins.some((w) => w.focused)) return;
+    }
+    await self.registration.showNotification(title, {
     body: data.body || '',
     icon: '/icons/icon-192.png',
     badge: '/icons/badge-96.png',
     tag: data.tag || undefined,
     data: { url: data.url || '/notifications' },
-  }));
+    });
+  })());
 });
 
 self.addEventListener('notificationclick', (event) => {

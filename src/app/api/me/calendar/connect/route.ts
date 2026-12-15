@@ -5,7 +5,7 @@ import { calendarAuthUrl, calendarClient } from '@/lib/google/calendar';
 
 const STATE_COOKIE = 'di-cal-state';
 
-/** Sends you to Google to let the portal read your calendar events (read-only). */
+/** Sends you to Google to let the portal read your calendar events and create the meetings you ask for. */
 export async function GET(req: NextRequest) {
   const { error } = await requireAuth();
   if (error) return error;

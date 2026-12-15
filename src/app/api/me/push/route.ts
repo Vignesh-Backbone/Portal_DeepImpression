@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
-import { pushConfigured, pushToUser } from '@/lib/push';
+import { pushKey, pushToUser } from '@/lib/push';
 
 const subSchema = z.object({
   endpoint: z.string().url().max(1000),
@@ -14,14 +14,15 @@ export async function GET() {
   const { user, error } = await requireAuth();
   if (error) return error;
   const devices = await prisma.pushSubscription.count({ where: { userId: user.id } });
-  return NextResponse.json({ data: { available: pushConfigured(), publicKey: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null, devices } });
+  const publicKey = await pushKey();
+  return NextResponse.json({ data: { available: !!publicKey, publicKey, devices } });
 }
 
 /** POST — turn alerts on for this browser/app. Body: the browser's PushSubscription JSON. ?test=1 also sends a test alert. */
 export async function POST(req: NextRequest) {
   const { user, error } = await requireAuth();
   if (error) return error;
-  if (!pushConfigured()) return NextResponse.json({ error: 'Phone alerts are not set up on the server yet.' }, { status: 503 });
+  if (!(await pushKey())) return NextResponse.json({ error: 'Phone alerts are not set up on the server yet.' }, { status: 503 });
 
   const parsed = subSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Invalid subscription' }, { status: 400 });

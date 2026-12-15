@@ -1,6 +1,8 @@
 /** Server side of team chat: who may see a room, unread counts, and the room list for one person. */
 import { prisma } from '@/lib/prisma';
-import { BRAND_TEAM_DAYS, roomTitle, type ChatAlert } from '@/lib/chat';
+import { BRAND_TEAM_DAYS, preview, roomTitle, type ChatAlert } from '@/lib/chat';
+import { chatChoices } from '@/lib/notifyPrefs';
+import { pushToUser } from '@/lib/push';
 
 /** Not deleted: some records store deletedAt as null, others leave it out. */
 const LIVE = { AND: [{ OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] }] };
@@ -20,7 +22,7 @@ export async function unreadByRoom(userId: string, rooms: { id: string; lastMess
     if (!r.lastMessageAt) return out.set(r.id, 0);
     const since = lastRead.get(r.id);
     if (since && since >= r.lastMessageAt) return out.set(r.id, 0);
-    out.set(r.id, await prisma.chatMessage.count({ where: { roomId: r.id, deletedAt: null, authorId: { not: userId }, ...(since ? { createdAt: { gt: since } } : {}) } }));
+    out.set(r.id, await prisma.chatMessage.count({ where: { roomId: r.id, ...LIVE, authorId: { not: userId }, ...(since ? { createdAt: { gt: since } } : {}) } }));
   }));
   return out;
 }
@@ -84,6 +86,21 @@ export async function chatAlerts(userId: string, rooms: { id: string; kind: stri
     roomId: r.id, kind: r.kind as 'DIRECT' | 'GROUP', title: roomTitle(r, userId, names),
     author: names.get(r.lastAuthorId ?? '') ?? 'Someone', text: r.lastMessageText ?? '', at: r.lastMessageAt!.toISOString(), unread: unread.get(r.id) ?? 0,
   }));
+}
+
+/** Phone and desktop alert for a new message, to everyone else in the chat who has not muted it or turned these off. */
+export async function alertMembers(room: { id: string; kind: string; name: string | null; memberIds: string[]; mutedBy: string[] }, authorId: string, text: string) {
+  try {
+    const people = await prisma.user.findMany({ where: { id: { in: room.memberIds } }, select: { id: true, name: true, isActive: true, notifyPrefs: true } });
+    const names = new Map(people.map((p) => [p.id, p.name]));
+    const author = names.get(authorId) ?? 'Someone';
+    await Promise.all(people
+      .filter((p) => p.id !== authorId && p.isActive && !(room.mutedBy ?? []).includes(p.id) && chatChoices(p.notifyPrefs).device)
+      .map((p) => pushToUser(p.id, {
+        title: roomTitle(room, p.id, names), body: room.kind === 'GROUP' ? `${author.split(' ')[0]}: ${preview(text)}` : preview(text),
+        url: `/chat?room=${room.id}`, tag: `chat-${room.id}`,
+      })));
+  } catch (e) { console.error('[chat] alert failed', (e as Error).message); }
 }
 
 /** A group's picture: its own photo, else (brand group) the brand's logo, else none. */

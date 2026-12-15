@@ -1,7 +1,7 @@
 /**
- * Each person's own Google Calendar, read-only, for the meeting "flights".
- * Uses the same Google OAuth client as "Connect Google Drive" (GOOGLE_DRIVE_CLIENT_ID/SECRET),
- * but asks only for permission to read calendar events.
+ * Each person's own Google Calendar: read for the meeting "flights", and written to only when they create a Google
+ * Meet meeting from Desk. Uses the same Google OAuth client as "Connect Google Drive" (GOOGLE_DRIVE_CLIENT_ID/SECRET).
+ * Links made before 15 Dec 2026 are read-only (canCreate false) until the person connects again.
  */
 import { prisma } from '@/lib/prisma';
 import { decryptToken, encryptToken } from '@/lib/meta/crypto';
@@ -10,13 +10,14 @@ import { emailFromIdToken, oauthClient, type OAuthClient } from '@/lib/google/dr
 const AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN = 'https://oauth2.googleapis.com/token';
 const REVOKE = 'https://oauth2.googleapis.com/revoke';
-export const CALENDAR_SCOPES = 'openid email https://www.googleapis.com/auth/calendar.events.readonly';
+const WRITE_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
+export const CALENDAR_SCOPES = `openid email ${WRITE_SCOPE}`;
 
 export class CalendarError extends Error {
-  constructor(message: string, public code: 'not_configured' | 'not_connected' | 'revoked' | 'google') { super(message); }
+  constructor(message: string, public code: 'not_configured' | 'not_connected' | 'revoked' | 'read_only' | 'google') { super(message); }
 }
 
-export interface CalendarLink { refreshToken: string; email: string | null; connectedAt: string }
+export interface CalendarLink { refreshToken: string; email: string | null; connectedAt: string; canCreate: boolean }
 
 export function calendarClient(): OAuthClient | null { return oauthClient(); }
 
@@ -34,25 +35,27 @@ async function postForm(url: string, body: Record<string, string>) {
   return { ok: res.ok, status: res.status, json };
 }
 
-export async function exchangeCalendarCode(client: OAuthClient, code: string, redirectUri: string): Promise<{ refreshToken: string; email: string | null }> {
+export async function exchangeCalendarCode(client: OAuthClient, code: string, redirectUri: string): Promise<{ refreshToken: string; email: string | null; canCreate: boolean }> {
   const r = await postForm(TOKEN, { code, client_id: client.id, client_secret: client.secret, redirect_uri: redirectUri, grant_type: 'authorization_code' });
   if (!r.ok) throw new CalendarError(`Google refused the sign-in: ${r.json.error_description ?? r.json.error ?? r.status}`, 'google');
   const refreshToken = r.json.refresh_token as string | undefined;
   if (!refreshToken) throw new CalendarError('Google did not give lasting access. Remove the portal at myaccount.google.com/permissions and connect again.', 'google');
-  return { refreshToken, email: emailFromIdToken(r.json.id_token as string | undefined) };
+  const granted = String(r.json.scope ?? '').split(' ');
+  if (!granted.includes(WRITE_SCOPE)) throw new CalendarError('Google was not allowed to open your calendar. Connect again and leave the calendar box ticked.', 'google');
+  return { refreshToken, email: emailFromIdToken(r.json.id_token as string | undefined), canCreate: true };
 }
 
-export async function saveCalendarLink(userId: string, refreshToken: string, email: string | null) {
-  const link = { refreshToken: encryptToken(refreshToken), email, connectedAt: new Date().toISOString() };
+export async function saveCalendarLink(userId: string, refreshToken: string, email: string | null, canCreate: boolean) {
+  const link = { refreshToken: encryptToken(refreshToken), email, canCreate, connectedAt: new Date().toISOString() };
   await prisma.user.update({ where: { id: userId }, data: { calendarLink: link } });
   tokens.delete(userId);
 }
 
 export async function loadCalendarLink(userId: string): Promise<CalendarLink | null> {
   const u = await prisma.user.findUnique({ where: { id: userId }, select: { calendarLink: true } });
-  const raw = u?.calendarLink as { refreshToken?: string; email?: string | null; connectedAt?: string } | null | undefined;
+  const raw = u?.calendarLink as { refreshToken?: string; email?: string | null; connectedAt?: string; canCreate?: boolean } | null | undefined;
   if (!raw?.refreshToken) return null;
-  try { return { refreshToken: decryptToken(raw.refreshToken), email: raw.email ?? null, connectedAt: raw.connectedAt ?? '' }; } catch { return null; }
+  try { return { refreshToken: decryptToken(raw.refreshToken), email: raw.email ?? null, connectedAt: raw.connectedAt ?? '', canCreate: raw.canCreate === true }; } catch { return null; }
 }
 
 export async function clearCalendarLink(userId: string) {
@@ -120,4 +123,44 @@ export async function listMeetings(userId: string, from: Date, to: Date, max = 2
       attendees: e.attendees?.length ?? 0,
       private: e.visibility === 'private' || e.visibility === 'confidential',
     }));
+}
+
+export interface NewMeeting {
+  /** 32 hex characters made by the form: the same press sent twice makes one meeting. */
+  key: string;
+  title: string; start: Date; end: Date; note?: string | null; guests: string[];
+}
+
+/** Puts a meeting with a Google Meet link on the person's calendar; Google mails the invitation to every guest. */
+export async function createMeeting(userId: string, m: NewMeeting): Promise<{ meetLink: string | null; eventLink: string | null }> {
+  const link = await loadCalendarLink(userId);
+  if (!link) throw new CalendarError('Connect your Google Calendar first.', 'not_connected');
+  if (!link.canCreate) throw new CalendarError('Connect your Google Calendar once more, so Desk may create meetings.', 'read_only');
+  const token = await accessToken(userId);
+  const base = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+  const call = (url: string, init?: RequestInit) => fetch(url, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15_000) });
+  let res = await call(`${base}?conferenceDataVersion=1&sendUpdates=all`, {
+    method: 'POST',
+    body: JSON.stringify({
+      id: m.key, summary: m.title, description: m.note || undefined,
+      start: { dateTime: m.start.toISOString(), timeZone: 'Asia/Kolkata' }, end: { dateTime: m.end.toISOString(), timeZone: 'Asia/Kolkata' },
+      attendees: m.guests.map((email) => ({ email })),
+      conferenceData: { createRequest: { requestId: m.key, conferenceSolutionKey: { type: 'hangoutsMeet' } } },
+    }),
+  });
+  if (res.status === 409) res = await call(`${base}/${m.key}`); // this press already made it
+  if (!res.ok) {
+    if (res.status === 401) tokens.delete(userId);
+    const why = (await res.json().catch(() => null) as { error?: { message?: string } } | null)?.error?.message;
+    throw new CalendarError(`Google did not create the meeting${why ? `: ${why}` : ` (${res.status})`}.`, 'google');
+  }
+  let e = await res.json() as GEvent;
+  const meetOf = (x: GEvent) => x.hangoutLink ?? x.conferenceData?.entryPoints?.find((p) => p.entryPointType === 'video')?.uri ?? null;
+  // Google sometimes needs a moment to make the Meet link
+  for (let i = 0; i < 3 && !meetOf(e); i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    const again = await call(`${base}/${m.key}`);
+    if (again.ok) e = await again.json() as GEvent;
+  }
+  return { meetLink: meetOf(e), eventLink: e.htmlLink ?? null };
 }

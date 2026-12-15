@@ -4,6 +4,7 @@ import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { User, Shield, Bell, Palette, Building2, Plug, Bot, Plane } from 'lucide-react';
 import { CalendarCard } from '@/components/settings/CalendarCard';
+import { FathomCard } from '@/components/settings/FathomCard';
 import { ConnectLLMTab } from '@/components/settings/ConnectLLMTab';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useAuth } from '@/hooks/useAuth';
@@ -27,7 +28,7 @@ const NAV_ITEMS: { id: SettingsTab; label: string; icon: React.ElementType; admi
   { id: 'security',      label: 'Account & Security', icon: Shield },
   { id: 'notifications', label: 'Notifications',      icon: Bell },
   { id: 'appearance',    label: 'Appearance',          icon: Palette },
-  { id: 'calendar',      label: 'Calendar',            icon: Plane },
+  { id: 'calendar',      label: 'Calendar & meetings',            icon: Plane },
   { id: 'connectLLM',    label: 'Connect your AI',    icon: Bot },
   { id: 'company',       label: 'Company Settings',   icon: Building2, adminOnly: true },
   { id: 'integrations',  label: 'Integrations',       icon: Plug,      adminOnly: true },
@@ -82,7 +83,7 @@ function SettingsInner() {
           {activeTab === 'security'      && <SecurityTab />}
           {activeTab === 'notifications' && <NotificationsTab />}
           {activeTab === 'appearance'    && <AppearanceTab />}
-          {activeTab === 'calendar'      && <CalendarCard />}
+          {activeTab === 'calendar'      && <div className="space-y-10"><CalendarCard /><FathomCard /></div>}
           {activeTab === 'connectLLM'    && <ConnectLLMTab />}
           {activeTab === 'company'       && isAdmin && <CompanyTab />}
           {activeTab === 'integrations'  && isAdmin && <IntegrationsTab />}

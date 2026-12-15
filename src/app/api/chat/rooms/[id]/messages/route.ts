@@ -1,9 +1,9 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
 import { CHAT_MAX_TEXT, preview, taskIdsIn } from '@/lib/chat';
-import { markRead, roomFor } from '@/lib/chatServer';
+import { alertMembers, markRead, roomFor } from '@/lib/chatServer';
 
 /** Not deleted: some records store deletedAt as null, others leave it out. */
 const LIVE = { AND: [{ OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] }] };
@@ -27,5 +27,6 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   const msg = await prisma.chatMessage.create({ data: { roomId: id, authorId: user.id, text: p.data.text, taskRefs: refs.length ? refs : undefined, createdAt: now } });
   await prisma.chatRoom.update({ where: { id }, data: { lastMessageAt: now, lastMessageText: preview(p.data.text), lastAuthorId: user.id } });
   await markRead(id, user.id);
+  after(() => alertMembers(room, user.id, p.data.text));
   return NextResponse.json({ data: { id: msg.id, createdAt: msg.createdAt } }, { status: 201 });
 }

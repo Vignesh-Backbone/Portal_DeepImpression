@@ -83,8 +83,9 @@ model User {
   slackUserId    String?        // their Slack member id, found by matching work email
   slackLookupAt  DateTime?      // when we last tried to find it (so we do not ask Slack on every notification)
   slackMuted     Boolean?       // true = they turned Slack notifications off
-  notifyPrefs    Json?          // { email: { task_assigned: false, ... } } - which bell notifications also come by email (all on by default)
-  calendarLink   Json?          // their own Google Calendar (read-only): { refreshToken (encrypted), email, connectedAt } - for the meeting "flights"
+  notifyPrefs    Json?          // { email: { task_assigned: false, ... }, chat: { popup, sound, device } } - which bell notifications also come by email (all on by default)
+  calendarLink   Json?          // their own Google Calendar: { refreshToken (encrypted), email, connectedAt, canCreate } - for the meeting "flights" and creating Google Meet meetings
+  fathomLink     Json?          // their own Fathom: { apiKey (encrypted), email, connectedAt, lastPullAt, lastError } - Desk reads their meeting minutes
   apiTokens      ApiToken[]
   oauthAuthCodes OAuthAuthorizationCode[]
   oauthRefreshTokens OAuthRefreshToken[]
@@ -738,6 +739,7 @@ model CompanySettings {
   wmsPoolSheetId  String?  // the Google Sheet holding the shared warehouse pool (see src/lib/wms/pool.ts)
   wmsPoolClientId String?  // the client whose logins see that pool
   wmsShiprocketPickups String[] @default([]) // Shiprocket pickup locations that are our warehouse; orders from the others are not pulled (empty = all)
+  pushKeys       Json?    // the key pair Desk signs phone/desktop alerts with, made by Desk itself: { publicKey, privateKey (encrypted) }
   caseMail       Json?    // the mailbox Cases are read from: { refreshToken (encrypted), email, connectedAt, lastScanAt, lastScan, unmatched[] }
   gstin          String?
   officeAddress  String?  // where the team works (the Google Business address)
@@ -2067,6 +2069,7 @@ model Meeting {
   startAt     DateTime?
   minutes     Int?
   recordedBy  String?
+  recordedById String?  // the staff member whose Fathom recorded it: they may always read it
   attendees   String?   // the people outside Backbone, as names (no emails kept)
   summary     String?
   items       Json      // [{ text, owner, momId }]

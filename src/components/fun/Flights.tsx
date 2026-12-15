@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import { funEnabled } from '@/lib/fun/client';
 import type { Meeting } from '@/lib/google/calendar';
 
-export interface CalendarToday { ready: boolean; connected: boolean; email: string | null; meetings: Meeting[]; error?: string }
+export interface CalendarToday { ready: boolean; connected: boolean; canCreate?: boolean; email: string | null; meetings: Meeting[]; error?: string }
 
 export function useCalendarToday() {
   return useQuery({

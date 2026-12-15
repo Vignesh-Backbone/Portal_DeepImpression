@@ -15,6 +15,7 @@ import { createNotification } from '@/lib/notifications';
 import { generateHumanId } from '@/lib/taskIds';
 import { captureProposal } from '@/lib/finance/leadCaptureServer';
 import { proposalInMail } from '@/lib/finance/leadCapture';
+import { keepLeadAnswer, keepLeadReply, mailLeads } from '@/lib/finance/leadReplies';
 import { brandOfMail, noReplyNeeded, replyOwner, threadLink, threadOf } from '@/lib/taskTalk';
 import { progressFromTalk, talkContext, type TalkContext } from '@/lib/taskTalkSync';
 import { loadMailLogTabs } from '@/lib/commandCentreDrive';
@@ -61,6 +62,7 @@ export async function scanTaskMail(days = 2, budgetMs = 50_000): Promise<TaskSca
   try { brandMap = (await loadMailLogTabs(['Brand map']))['Brand map'] ?? []; } catch (e) { console.error('brand map', (e as Error).message); }
   const ctx: TalkContext = await talkContext(brandMap);
   const { team, clients, internal, ai } = ctx;
+  const leads = await mailLeads();
 
   // New mails first, then read oldest first: a brand's mail makes its Reply task before the team's answer closes it.
   const mails: Mail[] = [];
@@ -89,10 +91,14 @@ export async function scanTaskMail(days = 2, budgetMs = 50_000): Promise<TaskSca
       if (isPortalMail(mail.body)) return;
       const sender = await prisma.user.findFirst({ where: { email: { equals: mail.fromEmail, mode: 'insensitive' }, isActive: true }, select: { id: true, name: true } });
       if (!sender) {
-        if (!isTeamAddress(mail.fromEmail)) await fromBrand(mail);
+        if (isTeamAddress(mail.fromEmail)) return;
+        // A prospect's answer goes on its lead (the Dashboard then shows it to Vineeth); a brand's mail to the brand.
+        if (!noReplyNeeded(mail.fromEmail, mail.subject) && !brandOfMail(mail, ctx.rules) && await keepLeadReply(mail, cleanBody(mail.body), leads)) return;
+        await fromBrand(mail);
         return;
       }
       await closeReplies(mail, sender);
+      await keepLeadAnswer(mail, sender.id, leads);
 
       const rows = await prisma.task.findMany({
         where: {

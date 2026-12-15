@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { useUIStore } from '@/store/useUIStore';
 import { cn } from '@/lib/utils';
 import { ITEM_STATE_TEXT, type ItemState } from '@/lib/meetings';
+import { NewMeeting } from '@/components/meetings/NewMeeting';
 import { TaskLink } from '@/components/tasks/TaskLink';
 
 interface Item { text: string; owner: string | null; momId: string | null; state: ItemState; task: { id: string; humanId: string; assignee: string | null; dueDate: string | null } | null }
@@ -108,10 +109,10 @@ function Meetings() {
   });
   const { data: clients = [] } = useQuery({
     queryKey: ['clients', 'names'],
-    queryFn: async (): Promise<{ id: string; name: string; status: string }[]> => { const r = await fetch('/api/clients'); if (!r.ok) return []; return (await r.json()).data; },
+    queryFn: async (): Promise<{ id: string; name: string; status: string; contactName?: string | null; contactEmail?: string | null }[]> => { const r = await fetch('/api/clients'); if (!r.ok) return []; return (await r.json()).data; },
     staleTime: 300_000,
   });
-  const active = useMemo(() => clients.filter((c) => c.status === 'ACTIVE').map((c) => ({ id: c.id, name: c.name })), [clients]);
+  const active = useMemo(() => clients.filter((c) => c.status === 'ACTIVE').map((c) => ({ id: c.id, name: c.name, contactName: c.contactName, contactEmail: c.contactEmail })), [clients]);
   const rows = data.filter((m) => (!kind || m.kind === kind) && (!client || m.clientId === client));
   const openPoints = data.reduce((n, m) => n + m.items.filter((i) => i.state !== 'DONE').length, 0);
   useEffect(() => { if (open) document.getElementById(`m-${open}`)?.scrollIntoView({ block: 'center' }); }, [open, data.length]);
@@ -129,9 +130,10 @@ function Meetings() {
           {active.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
         <span className="text-sm text-gray-500 dark:text-violet-300/60">{openPoints} open action points</span>
+        <NewMeeting clients={active} />
       </div>
       {isLoading ? <p className="text-sm text-gray-500">Loading…</p>
-        : !rows.length ? <p className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500 dark:border-violet-900/40 dark:bg-surface-dark-3">No meetings here yet. Minutes appear on their own once a Fathom or Wispr Flow meeting is over.</p>
+        : !rows.length ? <p className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500 dark:border-violet-900/40 dark:bg-surface-dark-3">No meetings here yet. Connect your Fathom in Settings → Calendar &amp; meetings and the minutes come in on their own.</p>
         : rows.map((m) => <MeetingCard key={m.id} m={m} open={open === m.id} onToggle={() => setOpen(open === m.id ? null : m.id)} clients={active} />)}
     </div>
   );
