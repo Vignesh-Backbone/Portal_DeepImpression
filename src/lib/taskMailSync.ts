@@ -20,6 +20,9 @@ import { progressFromTalk, talkContext, type TalkContext } from '@/lib/taskTalkS
 import { loadMailLogTabs } from '@/lib/commandCentreDrive';
 import { acceptMoves, acceptNewTasks, moveNote, REPORT_MOVES, STATUS_WORDS, TASK_MAIL_QUERY, TASK_MAIL_SYSTEM, taskMailPrompt, type MailTask, type TaskStatus } from '@/lib/taskMail';
 
+/** Not deleted: some records store deletedAt as null, others leave it out. */
+const LIVE = { AND: [{ OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] }] };
+
 /** Matching a mail to tasks is a short read: a mid-size model is plenty. TASK_MAIL_MODEL overrides it. */
 const MODEL = process.env.TASK_MAIL_MODEL || 'claude-sonnet-5-5';
 const OPEN = ['TO_DO', 'IN_PROGRESS', 'INTERNAL_REVIEW', 'CLIENT_REVIEW'];
@@ -93,7 +96,7 @@ export async function scanTaskMail(days = 2, budgetMs = 50_000): Promise<TaskSca
 
       const rows = await prisma.task.findMany({
         where: {
-          deletedAt: null, status: { in: OPEN as never[] }, createdAt: { lte: mail.at },
+          ...LIVE, status: { in: OPEN as never[] }, createdAt: { lte: mail.at },
           OR: [{ assigneeId: sender.id }, { participants: { some: { userId: sender.id } } }],
         },
         select: { id: true, humanId: true, title: true, description: true, status: true, dueDate: true, assigneeId: true, assignMode: true, client: { select: { name: true } } },
@@ -133,7 +136,7 @@ export async function scanTaskMail(days = 2, budgetMs = 50_000): Promise<TaskSca
       const input = use && 'input' in use ? use.input : null;
       const owners = [...new Set(((input as { new_tasks?: { owner?: string }[] })?.new_tasks ?? []).map((t) => String(t.owner ?? '').toLowerCase()))];
       const ownerIds = team.filter((p) => owners.includes(p.email.toLowerCase())).map((p) => p.id);
-      const open = ownerIds.length ? await prisma.task.findMany({ where: { deletedAt: null, status: { in: OPEN as never[] }, assigneeId: { in: ownerIds } }, select: { assigneeId: true, title: true }, take: 500 }) : [];
+      const open = ownerIds.length ? await prisma.task.findMany({ where: { ...LIVE, status: { in: OPEN as never[] }, assigneeId: { in: ownerIds } }, select: { assigneeId: true, title: true }, take: 500 }) : [];
       const openTitles = new Map<string, string[]>();
       for (const t of open) if (t.assigneeId) openTitles.set(t.assigneeId, [...(openTitles.get(t.assigneeId) ?? []), t.title]);
       const news = acceptNewTasks(input, { team, brands: clients.map((c) => c.name), mailText: `${mail.subject} ${body}`, openTitles });
@@ -166,7 +169,7 @@ export async function scanTaskMail(days = 2, budgetMs = 50_000): Promise<TaskSca
   /** A team member answered the brand in this thread: its Reply task is done. */
   async function closeReplies(mail: Mail, sender: { id: string; name: string | null }) {
     if (!mail.threadId || ![...addrs(mail.to), ...addrs(mail.cc)].some((a) => !isTeamAddress(a))) return;
-    const open = await prisma.task.findMany({ where: { deletedAt: null, status: { in: OPEN as never[] }, title: { startsWith: 'Reply:' }, description: { contains: `#all/${mail.threadId}` } }, select: { id: true, humanId: true, title: true, status: true, assigneeId: true } });
+    const open = await prisma.task.findMany({ where: { ...LIVE, status: { in: OPEN as never[] }, title: { startsWith: 'Reply:' }, description: { contains: `#all/${mail.threadId}` } }, select: { id: true, humanId: true, title: true, status: true, assigneeId: true } });
     for (const t of open) {
       await prisma.task.update({ where: { id: t.id }, data: { status: 'DONE' } });
       await createTaskHistory({ taskId: t.id, actorId: sender.id, action: 'STATUS_CHANGED', fieldName: 'status', oldValue: STATUS_WORDS[t.status as TaskStatus] ?? t.status, newValue: STATUS_WORDS.DONE, oldRawValue: t.status, newRawValue: 'DONE', metadata: { source: 'MAIL', mailId: mail.id, subject: mail.subject } }, prisma);
@@ -186,7 +189,7 @@ export async function scanTaskMail(days = 2, budgetMs = 50_000): Promise<TaskSca
     if (!rule) return;
     const body = cleanBody(mail.body);
     if (mail.threadId && !noReplyNeeded(mail.fromEmail, mail.subject)) {
-      const already = await prisma.task.findFirst({ where: { deletedAt: null, status: { in: OPEN as never[] }, description: { contains: `#all/${mail.threadId}` } }, select: { id: true } });
+      const already = await prisma.task.findFirst({ where: { ...LIVE, status: { in: OPEN as never[] }, description: { contains: `#all/${mail.threadId}` } }, select: { id: true } });
       const owner = already ? null : replyOwner({ to: mail.to, body }, team, rule.kamId, CASE_MAILBOX);
       if (owner) {
         const subject = mail.subject.replace(/^\s*((re|fw|fwd)\s*:\s*)+/i, '') || '(no subject)';
@@ -269,7 +272,7 @@ export async function tidyReplyTasks(budgetMs = 50_000): Promise<ReplyTidyResult
   try { brandMap = (await loadMailLogTabs(['Brand map']))['Brand map'] ?? []; } catch { /* Desk's own brand data is enough */ }
   const ctx = await talkContext(brandMap);
   const tasks = await prisma.task.findMany({
-    where: { deletedAt: null, status: 'TO_DO', title: { startsWith: 'Reply:' }, description: { contains: '#all/' } },
+    where: { ...LIVE, status: 'TO_DO', title: { startsWith: 'Reply:' }, description: { contains: '#all/' } },
     select: { id: true, humanId: true, title: true, description: true, assigneeId: true, reporterId: true, clientId: true }, take: 200,
   });
   for (const t of tasks) {

@@ -2,6 +2,9 @@
 import { prisma } from '@/lib/prisma';
 import { BRAND_TEAM_DAYS, roomTitle, type ChatAlert } from '@/lib/chat';
 
+/** Not deleted: some records store deletedAt as null, others leave it out. */
+const LIVE = { AND: [{ OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] }] };
+
 /** The room, only if this person is in it. */
 export async function roomFor(roomId: string, userId: string) {
   const room = await prisma.chatRoom.findUnique({ where: { id: roomId } });
@@ -63,7 +66,7 @@ export async function brandTeam(clientId: string): Promise<string[]> {
   const since = new Date(Date.now() - BRAND_TEAM_DAYS * 86_400_000);
   const [client, tasks] = await Promise.all([
     prisma.client.findUnique({ where: { id: clientId }, select: { accountLeadId: true } }),
-    prisma.task.findMany({ where: { clientId, deletedAt: null, updatedAt: { gte: since } }, select: { id: true, assigneeId: true }, take: 2000 }),
+    prisma.task.findMany({ where: { clientId, ...LIVE, updatedAt: { gte: since } }, select: { id: true, assigneeId: true }, take: 2000 }),
   ]);
   const parts = tasks.length ? await prisma.taskParticipant.findMany({ where: { taskId: { in: tasks.map((t) => t.id) } }, select: { userId: true } }) : [];
   const ids = [client?.accountLeadId, ...tasks.map((t) => t.assigneeId), ...parts.map((p) => p.userId)].filter((x): x is string => !!x);

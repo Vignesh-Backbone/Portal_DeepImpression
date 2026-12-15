@@ -16,6 +16,9 @@ import { loadCaseMail, saveCaseMail } from '@/lib/google/gmail';
 import { acceptMoves, acceptNewTasks, REPORT_MOVES, STATUS_WORDS, type MailTask, type TaskStatus } from '@/lib/taskMail';
 import { TALK_SYSTEM, chunk, domainOf, lineOf, lineText, matchTeamName, talkPrompt, websiteDomain, type BrandRule, type TalkLine, type TeamPerson } from '@/lib/taskTalk';
 
+/** Not deleted: some records store deletedAt as null, others leave it out. */
+const LIVE = { AND: [{ OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] }] };
+
 const MODEL = process.env.TASK_MAIL_MODEL || 'claude-sonnet-5-5';
 const OPEN = ['TO_DO', 'IN_PROGRESS', 'INTERNAL_REVIEW', 'CLIENT_REVIEW'];
 const doc = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
@@ -64,7 +67,7 @@ async function tasksFor(userIds: string[], clientId: string | null, opts: { skip
   if (clientId) or.push({ clientId });
   if (!or.length) return [];
   const rows = await prisma.task.findMany({
-    where: { deletedAt: null, status: { in: OPEN as never[] }, OR: or },
+    where: { ...LIVE, status: { in: OPEN as never[] }, OR: or },
     select: { id: true, humanId: true, title: true, description: true, status: true, dueDate: true, assigneeId: true, reporterId: true, assignMode: true, clientId: true, client: { select: { name: true } } },
     take: 80, orderBy: { dueDate: 'asc' },
   });
@@ -120,7 +123,7 @@ export async function progressFromTalk(ctx: TalkContext, a: {
   if (a.newTasks === false) return out;
   const owners = [...new Set(((input as { new_tasks?: { owner?: string }[] })?.new_tasks ?? []).map((t) => String(t.owner ?? '').toLowerCase()))];
   const ownerIds = ctx.team.filter((p) => owners.includes(p.email.toLowerCase())).map((p) => p.id);
-  const open = ownerIds.length ? await prisma.task.findMany({ where: { deletedAt: null, status: { in: OPEN as never[] }, assigneeId: { in: ownerIds } }, select: { assigneeId: true, title: true }, take: 500 }) : [];
+  const open = ownerIds.length ? await prisma.task.findMany({ where: { ...LIVE, status: { in: OPEN as never[] }, assigneeId: { in: ownerIds } }, select: { assigneeId: true, title: true }, take: 500 }) : [];
   const openTitles = new Map<string, string[]>();
   for (const t of open) if (t.assigneeId) openTitles.set(t.assigneeId, [...(openTitles.get(t.assigneeId) ?? []), t.title]);
   const last = a.lines[a.lines.length - 1]?.at ?? new Date();
@@ -213,7 +216,7 @@ export async function scanTalk(budgetMs = 45_000, opts: { sinceHours?: number } 
   // Desk chat.
   let chatCursor = since ? new Date(since) : st.chatLastAt ? new Date(st.chatLastAt) : new Date(Date.now() - DAY);
   if (Date.now() - t0 < budgetMs) {
-    const msgs = await prisma.chatMessage.findMany({ where: { deletedAt: null, createdAt: { gt: chatCursor } }, orderBy: { createdAt: 'asc' }, take: 600, select: { roomId: true, authorId: true, text: true, createdAt: true } });
+    const msgs = await prisma.chatMessage.findMany({ where: { ...LIVE, createdAt: { gt: chatCursor } }, orderBy: { createdAt: 'asc' }, take: 600, select: { roomId: true, authorId: true, text: true, createdAt: true } });
     out.chat.messages = msgs.length;
     const rooms = await prisma.chatRoom.findMany({ where: { id: { in: [...new Set(msgs.map((m) => m.roomId))] } }, select: { id: true, kind: true, name: true, clientId: true, memberIds: true } });
     const byRoom = new Map<string, typeof msgs>();

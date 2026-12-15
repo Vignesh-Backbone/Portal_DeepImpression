@@ -5,6 +5,9 @@ import { requireAuth } from '@/lib/requireAuth';
 import { CHAT_MAX_TEXT, preview, taskIdsIn } from '@/lib/chat';
 import { markRead, roomFor } from '@/lib/chatServer';
 
+/** Not deleted: some records store deletedAt as null, others leave it out. */
+const LIVE = { AND: [{ OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] }] };
+
 const schema = z.object({ text: z.string().trim().min(1).max(CHAT_MAX_TEXT) });
 
 /** POST /api/chat/rooms/:id/messages: send a message. Task IDs in it (TASK-095) are kept so they show as links. */
@@ -18,7 +21,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   if (!p.success) return NextResponse.json({ error: 'Write a message first.' }, { status: 400 });
   const ids = taskIdsIn(p.data.text);
   const refs = ids.length
-    ? (await prisma.task.findMany({ where: { humanId: { in: ids }, deletedAt: null }, select: { id: true, humanId: true } }))
+    ? (await prisma.task.findMany({ where: { humanId: { in: ids }, ...LIVE }, select: { id: true, humanId: true } }))
     : [];
   const now = new Date();
   const msg = await prisma.chatMessage.create({ data: { roomId: id, authorId: user.id, text: p.data.text, taskRefs: refs.length ? refs : undefined, createdAt: now } });
