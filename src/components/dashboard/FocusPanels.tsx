@@ -23,7 +23,7 @@ export function FocusPanels({ userId }: { userId: string }) {
   if (!userId) return null;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <DecisionsPanel />
+      <DecisionsPanel userId={userId} />
       <PendingTasksPanel userId={userId} />
     </div>
   );
@@ -31,7 +31,8 @@ export function FocusPanels({ userId }: { userId: string }) {
 
 // ── Needs your decision ──────────────────────────────────────────────────────────────────────────────
 
-function DecisionsPanel() {
+function DecisionsPanel({ userId }: { userId: string }) {
+  const [openIdx, setOpenIdx] = useState<number | null>(null);
   const q = useQuery({
     queryKey: ['dashboard', 'decisions'],
     queryFn: async () => {
@@ -64,21 +65,68 @@ function DecisionsPanel() {
         <ul className="mt-3 flex flex-col gap-2">
           {items.map((d, i) => (
             <li key={i}>
-              <Link href={d.href} className={cn('block rounded-xl border px-3.5 py-3 transition-colors hover:border-violet-300 dark:hover:border-violet-500/50', d.tone === 'bad' ? 'border-rose-200 bg-rose-50/60 dark:border-rose-500/30 dark:bg-rose-500/5' : 'border-amber-200 bg-amber-50/50 dark:border-amber-500/25 dark:bg-amber-500/5')}>
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-semibold uppercase tracking-wide">
-                  <span className={d.tone === 'bad' ? 'text-rose-700 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300'}>{d.label}</span>
-                  {d.brand && <span className="font-medium normal-case tracking-normal text-gray-500 dark:text-violet-300/60">{d.brand}</span>}
-                </p>
-                <p className="mt-0.5 text-sm font-medium text-gray-900 dark:text-white">{d.title}</p>
-                <p className="mt-0.5 line-clamp-2 text-xs text-gray-600 dark:text-violet-200/65">{d.detail}</p>
-                {d.action && <p className="mt-1 text-xs font-medium text-gray-800 dark:text-gray-100">→ {d.action}</p>}
-              </Link>
+              <DecisionItem d={d} open={openIdx === i} onToggle={() => setOpenIdx(openIdx === i ? null : i)} userId={userId} />
             </li>
           ))}
         </ul>
       )}
       {(q.data?.missing.length ?? 0) > 0 && <p className="mt-3 text-xs text-gray-400">Some figures could not be read just now ({q.data!.missing.join(', ')}), so this list may be incomplete.</p>}
     </section>
+  );
+}
+
+/**
+ * One alert. Click to read it in full here, with what to do about it, and either make it a task for yourself or
+ * open the brand on My Brands (that brand opens straight away).
+ */
+function DecisionItem({ d, open, onToggle, userId }: { d: Decision; open: boolean; onToggle: () => void; userId: string }) {
+  const openPanel = useTaskPanelStore((st) => st.openTask);
+  const [made, setMade] = useState<{ id: string; humanId: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function makeTask() {
+    if (!d.clientId) return;
+    setBusy(true);
+    try {
+      const due = new Date(Date.now() + 86400e3); due.setUTCHours(12, 30, 0, 0);
+      const res = await fetch('/api/tasks', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: (d.action ?? d.title).replace(/\.$/, '').slice(0, 200), clientId: d.clientId, assigneeId: userId, priority: d.tone === 'bad' ? 'P1' : 'P2',
+          dueDate: due.toISOString(), estimatedHours: 0, estimatedMinutes: 30,
+          description: `${d.label}: ${d.title}\n\n${d.detail}${d.action ? `\n\nSuggested: ${d.action}` : ''}\n\nMade from the Dashboard alert.`,
+        }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j?.data?.id) throw new Error('failed');
+      setMade({ id: j.data.id, humanId: j.data.humanId });
+    } catch { setMade(null); alert('Could not make the task just now. Try again.'); }
+    finally { setBusy(false); }
+  }
+  const tone = d.tone === 'bad' ? 'border-rose-200 bg-rose-50/60 dark:border-rose-500/30 dark:bg-rose-500/5' : 'border-amber-200 bg-amber-50/50 dark:border-amber-500/25 dark:bg-amber-500/5';
+  return (
+    <div className={cn('rounded-xl border transition-colors', tone, open ? 'border-violet-300 dark:border-violet-500/50' : 'hover:border-violet-300 dark:hover:border-violet-500/50')}>
+      <button type="button" onClick={onToggle} aria-expanded={open} className="block w-full px-3.5 py-3 text-left">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-semibold uppercase tracking-wide">
+          <span className={d.tone === 'bad' ? 'text-rose-700 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300'}>{d.label}</span>
+          {d.brand && <span className="font-medium normal-case tracking-normal text-gray-500 dark:text-violet-300/60">{d.brand}</span>}
+        </p>
+        <p className="mt-0.5 text-sm font-medium text-gray-900 dark:text-white">{d.title}</p>
+        <p className={cn('mt-0.5 text-xs text-gray-600 dark:text-violet-200/65', !open && 'line-clamp-2')}>{d.detail}</p>
+        {d.action && <p className="mt-1 text-xs font-medium text-gray-800 dark:text-gray-100">→ {d.action}</p>}
+      </button>
+      {open && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-black/5 px-3.5 py-2.5 dark:border-white/10">
+          {d.clientId && (made ? (
+            <button type="button" onClick={() => openPanel(made.id)} className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white">{made.humanId} made · open it</button>
+          ) : (
+            <button type="button" disabled={busy} onClick={makeTask} className="rounded-lg bg-brand px-2.5 py-1 text-xs font-medium text-white disabled:opacity-60">{busy ? 'Making…' : 'Make it my task (due tomorrow)'}</button>
+          ))}
+          <Link href={d.href} className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-violet-300 dark:border-violet-900/40 dark:bg-[#131317] dark:text-violet-200">
+            {d.slug ? `Open ${d.brand?.replace(/ \(.*\)$/, '') ?? 'the brand'}` : 'Open'}<ArrowRight className="h-3 w-3" />
+          </Link>
+        </div>
+      )}
+    </div>
   );
 }
 

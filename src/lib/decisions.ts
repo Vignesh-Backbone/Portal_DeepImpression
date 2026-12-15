@@ -11,6 +11,9 @@ export interface Decision {
   action?: string;
   brand?: string;
   href: string;
+  /** For a brand alert: the brand, so the Dashboard can make a task for it or open it on My Brands. */
+  clientId?: string | null;
+  slug?: string;
 }
 
 export interface SignalLike { tone: 'bad' | 'warn' | 'good'; area: string; brandName: string; platform: string; title: string; detail: string; action?: string }
@@ -22,7 +25,7 @@ const AREA_ORDER = ['wallet', 'stock', 'plan', 'sales', 'ads'];
  * Brand signals that need a call. `own` = these are the person's own brands (a KAM): amber ones count too.
  * For someone who sees every brand, only the red ones are shown, so the list stays short.
  */
-export function brandDecisions(brands: { slug: string; name: string; kam?: string | null; signals: SignalLike[] }[], own: boolean): Decision[] {
+export function brandDecisions(brands: { slug: string; name: string; clientId?: string | null; kam?: string | null; signals: SignalLike[] }[], own: boolean): Decision[] {
   const out: Decision[] = [];
   for (const b of brands) for (const s of b.signals) {
     if (s.tone === 'good' || !AREA_LABEL[s.area]) continue;
@@ -30,7 +33,7 @@ export function brandDecisions(brands: { slug: string; name: string; kam?: strin
     if (own && s.tone === 'warn' && (s.area === 'sales' || s.area === 'ads')) continue;
     out.push({
       tone: s.tone, label: AREA_LABEL[s.area], title: `${[s.brandName, s.platform].filter(Boolean).join(' · ')}: ${s.title}`, detail: s.detail, action: s.action,
-      brand: !own && b.kam ? `${s.brandName} (${b.kam})` : s.brandName, href: '/my-brands',
+      brand: !own && b.kam ? `${s.brandName} (${b.kam})` : s.brandName, href: `/my-brands?brand=${encodeURIComponent(b.slug)}`, clientId: b.clientId ?? null, slug: b.slug,
     });
   }
   const area = (d: Decision) => AREA_ORDER.findIndex((a) => AREA_LABEL[a] === d.label);

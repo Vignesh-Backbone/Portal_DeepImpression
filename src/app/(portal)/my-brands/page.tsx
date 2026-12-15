@@ -183,6 +183,16 @@ export default function MyBrandsPage() {
   useEffect(() => { setPageTitle(data?.allBrands ? 'All Brands' : 'My Brands'); }, [setPageTitle, data?.allBrands]);
 
   const kams = useMemo(() => [...new Set((data?.brands ?? []).map((b) => b.kam).filter((k): k is string => !!k))].sort(), [data]);
+  // A Dashboard alert links here with ?brand=<slug>: open that brand and bring it into view, once.
+  const [linked, setLinked] = useState(false);
+  useEffect(() => {
+    if (linked || !data) return;
+    setLinked(true);
+    const slug = new URLSearchParams(window.location.search).get('brand');
+    if (!slug || !data.brands.some((b) => b.slug === slug)) return;
+    setOpen(slug);
+    setTimeout(() => document.getElementById(`brand-${slug}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+  }, [data, linked]);
   const brands = useMemo(() => (data?.brands ?? []).filter((b) => kam === 'all' || (kam === 'none' ? !b.kam : b.kam === kam)), [data, kam]);
   const signals = useMemo(() => brands.flatMap((b) => b.signals), [brands]);
   const rank = { bad: 0, warn: 1, good: 2 };
@@ -231,7 +241,7 @@ export default function MyBrandsPage() {
           </div>
 
           <div className={cn(card, 'overflow-x-auto p-0')}>
-            <div className="flex items-center justify-between px-4 pt-4"><div className={h2}>Brand performance and plan against achievement</div><div className={muted}>Click a brand for platforms, plan and stock</div></div>
+            <div className="flex items-center justify-between px-4 pt-4"><div className={h2}>Brand performance and plan against achievement</div><div className={muted}>Click a brand for platforms, plan and stock. Next to a name: <span className="font-medium text-red-700 dark:text-red-300">red</span> = alerts to act on today, <span className="font-medium text-amber-700 dark:text-amber-300">amber</span> = things to check</div></div>
             <table className="mt-2 w-full">
               <thead><tr>{['Brand', ...(data.allBrands ? ['KAM'] : []), 'Sales this month', 'On last month', 'Plan', 'Achieved', 'Month-end at this rate', 'Ad spend', 'ACoS', 'Last 14 days', 'Figures to'].map((x) => <th key={x} className={th}>{x}</th>)}</tr></thead>
               <tbody className="divide-y divide-gray-100 dark:divide-white/5">
@@ -239,8 +249,8 @@ export default function MyBrandsPage() {
                   const [pt, ptext] = PLAN_TEXT[b.plan.status], bad = b.signals.filter((s) => s.tone === 'bad').length, warn = b.signals.filter((s) => s.tone === 'warn').length;
                   return (
                     <Fragment key={b.slug}>
-                      <tr className="cursor-pointer hover:bg-gray-50 dark:hover:bg-white/5" onClick={() => setOpen(open === b.slug ? null : b.slug)} aria-expanded={open === b.slug}>
-                        <td className={cn(td, 'font-medium')}><div className="flex items-center gap-2"><BrandLogo name={b.name} clientId={b.clientId} /><span>{b.name}</span>{bad ? <Chip t="bad">{bad}</Chip> : null}{warn ? <Chip t="warn">{warn}</Chip> : null}</div></td>
+                      <tr id={`brand-${b.slug}`} className="scroll-mt-20 cursor-pointer hover:bg-gray-50 dark:hover:bg-white/5" onClick={() => setOpen(open === b.slug ? null : b.slug)} aria-expanded={open === b.slug}>
+                        <td className={cn(td, 'font-medium')}><div className="flex items-center gap-2"><BrandLogo name={b.name} clientId={b.clientId} /><span>{b.name}</span>{bad ? <span title={`${bad} alert${bad === 1 ? '' : 's'} to act on today (stock out, ads balance, plan far behind). Click the brand to see them.`}><Chip t="bad">{bad}</Chip></span> : null}{warn ? <span title={`${warn} thing${warn === 1 ? '' : 's'} to check (low stock, behind plan, sales dip). Click the brand to see them.`}><Chip t="warn">{warn}</Chip></span> : null}</div></td>
                         {data.allBrands ? <td className={td}>{b.kam ?? <span className={muted}>Not set</span>}</td> : null}
                         <td className={td}>{money(b.revenue, b.currency)}<div className={muted}>{b.units.toLocaleString('en-IN')} units</div></td>
                         <td className={td}><Chip t={b.revenueChange == null ? 'plain' : b.revenueChange <= -0.4 ? 'bad' : b.revenueChange <= -0.2 ? 'warn' : 'good'}>{delta(b.revenueChange)}</Chip></td>

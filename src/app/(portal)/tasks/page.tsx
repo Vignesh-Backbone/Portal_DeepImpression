@@ -26,6 +26,8 @@ const BugReportForm = dynamic(
 
 const LS_VIEW    = 'tp-tasks-view';
 const LS_PROJECT = 'tp-tasks-project';
+/** The board opens on the person's own tasks (Vineeth, 15 Dec 2026); "Team Tasks" shows the rest they may see. */
+const LS_MINE    = 'tp-tasks-mine';
 
 // ── Inner component — uses useSearchParams (must be inside Suspense) ──────────
 
@@ -54,9 +56,10 @@ function TasksInner() {
     }
     if (typeof window !== 'undefined') {
       const pid = localStorage.getItem(LS_PROJECT);
-      return pid ? { projectId: pid } : {};
+      const mine = localStorage.getItem(LS_MINE) !== '0';
+      return { ...(pid ? { projectId: pid } : {}), ...(mine ? { myTasks: true } : {}) };
     }
-    return {};
+    return { myTasks: true };
   });
 
   const [selectedTaskId,    setSelectedTaskId]    = useState<string | null>(searchParams?.get('task') ?? null);
@@ -83,6 +86,7 @@ function TasksInner() {
     setFilters(f);
     if (f.projectId) localStorage.setItem(LS_PROJECT, f.projectId);
     else             localStorage.removeItem(LS_PROJECT);
+    localStorage.setItem(LS_MINE, f.myTasks ? '1' : '0');
   }, []);
 
   const handleOpenTask = useCallback((task: Task) => {
