@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { brandFromSubject, brandKey, domainKey, findLead, stageAfterProposal } from './leadCapture';
+import { brandFromSubject, brandKey, domainKey, findLead, proposalInMail, stageAfterProposal } from './leadCapture';
 
 const leads = [
   { id: 'a', name: 'Ravi', company: 'Boat Lifestyle Pvt Ltd', email: 'ravi@boat-lifestyle.com', stage: 'MEETING', updatedAt: '2026-11-01' },
@@ -42,5 +42,20 @@ describe('WhatsApp forwards', () => {
   it('drops the word WhatsApp from the brand', () => {
     expect(brandFromSubject('WhatsApp proposal - Hoi Polloi')).toBe('Hoi Polloi');
     expect(brandFromSubject('Fwd: Proposal – Snack Zero (WhatsApp)')).toBe('Snack Zero');
+  });
+});
+
+describe('proposalInMail', () => {
+  const m = { fromEmail: 'vineeth@backboneindia.com', to: 'Ravi Kumar <ravi@boat-lifestyle.com>', cc: '', subject: 'Backbone x Boat: Amazon proposal', files: [] as string[] };
+  it('reads a proposal sent to a brand, and a WhatsApp one forwarded to info@', () => {
+    expect(proposalInMail(m)).toEqual({ channel: 'EMAIL', toEmail: 'ravi@boat-lifestyle.com', toName: 'Ravi Kumar' });
+    expect(proposalInMail({ ...m, subject: 'Fulva', files: ['Backbone_Proposal_Fulva.pdf'] })?.channel).toBe('EMAIL');
+    expect(proposalInMail({ ...m, to: 'info@backboneindia.com', subject: 'Proposal – Fulva' })?.channel).toBe('WHATSAPP');
+  });
+  it('ignores mails from outside, colleagues, replies without the file, and non-proposals', () => {
+    expect(proposalInMail({ ...m, fromEmail: 'ravi@boat-lifestyle.com' })).toBeNull();
+    expect(proposalInMail({ ...m, to: 'anju@backboneindia.com, info@backboneindia.com' })).toBeNull();
+    expect(proposalInMail({ ...m, subject: 'Re: Backbone x Boat: Amazon proposal' })).toBeNull();
+    expect(proposalInMail({ ...m, subject: 'Monthly report' })).toBeNull();
   });
 });

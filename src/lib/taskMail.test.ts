@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptMoves, moveNote, taskMailPrompt, type MailTask } from './taskMail';
+import { acceptMoves, acceptNewTasks, moveNote, taskMailPrompt, type MailTask } from './taskMail';
 
 const tasks: MailTask[] = [
   { id: 't1', humanId: 'TASK-071', title: 'Send the Bosch D2C proposal', status: 'TO_DO' },
@@ -44,5 +44,28 @@ describe('prompt and note', () => {
     const n = moveNote({ taskId: 't1', status: 'DONE', evidence: 'attached our proposal' }, 'TO_DO', { subject: 'Proposal: Bosch', at: new Date('2026-12-12T10:09:32Z') });
     expect(n).toMatch(/^Moved from To Do to Done by Desk, from the mail "Proposal: Bosch"/);
     expect(n).toContain('move it back');
+  });
+});
+
+describe('acceptNewTasks', () => {
+  const team = [{ id: 'u1', email: 'anju@backboneindia.com' }, { id: 'u2', email: 'vineeth@backboneindia.com' }];
+  const brands = ['Fulva', 'Double Horse'];
+  const mailText = 'Hi Anju, please share the Fulva A+ content by Friday. Thanks';
+  const base = { title: 'Share Fulva A+ content', owner: 'anju@backboneindia.com', brand: 'Fulva', due: '2026-12-18', sure: true, evidence: 'please share the Fulva A+ content by Friday' };
+  const now = new Date('2026-12-15T06:00:00Z');
+  it('keeps a sure task for a team member and a known brand, with its due date', () => {
+    const r = acceptNewTasks({ new_tasks: [base] }, { team, brands, mailText, openTitles: new Map(), now });
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ ownerId: 'u1', brand: 'Fulva', title: 'Share Fulva A+ content' });
+    expect(r[0].due?.toISOString()).toBe('2026-12-18T12:30:00.000Z');
+  });
+  it('drops unsure, unknown owner, unknown brand, made-up evidence and duplicates of open tasks', () => {
+    const ctx = { team, brands, mailText, openTitles: new Map([['u1', ['share fulva A+ content']]]), now };
+    expect(acceptNewTasks({ new_tasks: [{ ...base, sure: false }] }, { ...ctx, openTitles: new Map() })).toEqual([]);
+    expect(acceptNewTasks({ new_tasks: [{ ...base, owner: 'x@y.com' }] }, { ...ctx, openTitles: new Map() })).toEqual([]);
+    expect(acceptNewTasks({ new_tasks: [{ ...base, brand: 'Boat' }] }, { ...ctx, openTitles: new Map() })).toEqual([]);
+    expect(acceptNewTasks({ new_tasks: [{ ...base, evidence: 'send the invoice today please' }] }, { ...ctx, openTitles: new Map() })).toEqual([]);
+    expect(acceptNewTasks({ new_tasks: [base] }, ctx)).toEqual([]);
+    expect(acceptNewTasks(null, ctx)).toEqual([]);
   });
 });

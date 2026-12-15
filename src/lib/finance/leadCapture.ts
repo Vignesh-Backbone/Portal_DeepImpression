@@ -63,3 +63,28 @@ export function brandFromSubject(subject: string | null | undefined): string | n
     .replace(/[|:–\-_()[\]]+/g, ' ').replace(/\s+/g, ' ').trim();
   return s || null;
 }
+
+const emailsIn = (s: string) => (String(s || '').match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) ?? []).map((a) => a.toLowerCase());
+
+/**
+ * A proposal in a mail copied to info@: sent by the team, with "proposal" in the subject or an attachment name.
+ * Sent to someone outside = an email proposal to them; sent only to info@ by its sender = a WhatsApp proposal forwarded
+ * there. Mails between colleagues are not proposals. Null when it is not one.
+ */
+export function proposalInMail(m: { fromEmail: string; to: string; cc: string; subject: string; files?: string[] }, team = 'backboneindia.com', info = 'info@backboneindia.com') {
+  const from = m.fromEmail.toLowerCase();
+  if (!from.endsWith(`@${team}`)) return null;
+  if (!/proposal/i.test(m.subject) && !(m.files ?? []).some((f) => /proposal/i.test(f))) return null;
+  if (/^\s*(re|fw|fwd)\s*:/i.test(m.subject) && !(m.files ?? []).some((f) => /proposal/i.test(f))) return null; // a reply in the thread, not the proposal itself
+  const to = emailsIn(m.to), cc = emailsIn(m.cc);
+  const external = [...to, ...cc].filter((a) => !a.endsWith(`@${team}`));
+  if (external.length) {
+    const toEmail = external[0];
+    const named = `${m.to},${m.cc}`.split(',').find((p) => p.toLowerCase().includes(toEmail));
+    const toName = named?.match(/^\s*"?([^"<]+?)"?\s*</)?.[1]?.trim() ?? null;
+    return { channel: 'EMAIL' as const, toEmail, toName };
+  }
+  const others = [...to, ...cc].filter((a) => a !== info && a !== from);
+  if (!to.includes(info) || others.length) return null;
+  return { channel: 'WHATSAPP' as const, toEmail: null, toName: null };
+}

@@ -23,7 +23,7 @@ export interface CaseMailState {
   unmatched?: { caseId: string; text: string; subject: string; at: string; platform?: string; status?: string }[];
   /** Mails already read for task updates (newest first), so a mail never moves a task twice. */
   taskMailSeen?: string[];
-  lastTaskScan?: { at: string; scanned: number; moved: number };
+  lastTaskScan?: { at: string; scanned: number; moved: number; created?: number; proposals?: number };
 }
 
 export const gmailClient = (): OAuthClient | null => oauthClient();
@@ -95,7 +95,8 @@ export async function listMessages(q: string, pageToken?: string, max = 25) {
   return { ids: (r.messages ?? []).map((m) => m.id), next: r.nextPageToken ?? null };
 }
 
-interface Part { mimeType?: string; body?: { data?: string }; parts?: Part[]; headers?: { name: string; value: string }[] }
+interface Part { mimeType?: string; filename?: string; body?: { data?: string }; parts?: Part[]; headers?: { name: string; value: string }[] }
+const filesOf = (p: Part): string[] => [...(p.filename ? [p.filename] : []), ...(p.parts ?? []).flatMap(filesOf)];
 const b64 = (d: string) => Buffer.from(d.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
 function textOf(p: Part, mime: string): string {
   if (p.mimeType === mime && p.body?.data) return b64(p.body.data);
@@ -109,5 +110,5 @@ export async function getMessage(id: string) {
   const h = (n: string) => m.payload.headers?.find((x) => x.name.toLowerCase() === n)?.value ?? '';
   const from = h('from'), fromEmail = (from.match(/<([^>]+)>/)?.[1] ?? from).trim().toLowerCase();
   const fromName = from.replace(/<[^>]+>/, '').replace(/"/g, '').trim() || fromEmail;
-  return { id: m.id, at: new Date(Number(m.internalDate)), subject: h('subject'), fromEmail, fromName, to: h('to'), cc: h('cc'), body: textOf(m.payload, 'text/plain') || stripHtml(textOf(m.payload, 'text/html')) };
+  return { id: m.id, at: new Date(Number(m.internalDate)), subject: h('subject'), fromEmail, fromName, to: h('to'), cc: h('cc'), files: filesOf(m.payload), body: textOf(m.payload, 'text/plain') || stripHtml(textOf(m.payload, 'text/html')) };
 }

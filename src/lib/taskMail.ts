@@ -37,25 +37,34 @@ Decide which tasks, if any, the mail shows real progress on. Only report a task 
 - IN_PROGRESS: the mail shows the task was started but not finished (a first draft, a follow-up chasing someone, partial data).
 A task with several separate items is DONE only if the mail covers every item; if it covers some, use IN_PROGRESS.
 Do not guess from a similar brand or topic alone. A mail only discussing, planning or promising the work is not progress. Reminders, newsletters and automatic notifications are not progress.
-For each task you report, copy the words from the mail that prove it (at most 200 characters) into evidence. Report nothing when unsure.`;
+For each task you report, copy the words from the mail that prove it (at most 200 characters) into evidence. Report nothing when unsure.
+
+Separately, list NEW work the mail asks for or commits to that none of the listed open tasks already covers (new_tasks):
+- only concrete work with a clear owner on the team: a team member asked to do something ("Anju, please share the A+ content by Friday"), or the sender committing to do something ("I will send the revised listing tomorrow");
+- the owner must be one of the team members listed (by their email); the brand must be one of the brands listed, or empty when the work is for no brand;
+- title: a short action, e.g. "Share Fulva A+ content"; due: the date the mail asks for as YYYY-MM-DD, or empty;
+- copy the mail's own words that ask for the work into evidence;
+- nothing for greetings, thanks, FYIs, newsletters, automatic notifications, or work that is already done in this very mail. At most 3. Report none when unsure.`;
 
 const day = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
 
 /** The user message for the model: the mail, then the tasks it may move. */
-export function taskMailPrompt(mail: MailForTasks, tasks: MailTask[]): string {
+export function taskMailPrompt(mail: MailForTasks, tasks: MailTask[], ctx: { team?: { name: string; email: string }[]; brands?: string[] } = {}): string {
   const body = mail.body.length > 6000 ? `${mail.body.slice(0, 6000)} …` : mail.body;
   const list = tasks.map((t) => [
     `- id ${t.id} (${t.humanId}) · now ${STATUS_WORDS[t.status as TaskStatus] ?? t.status}${t.client ? ` · client ${t.client}` : ''}${t.due ? ` · due ${day(t.due)}` : ''}`,
     `  ${t.title}`,
     t.description?.trim() ? `  ${t.description.trim().replace(/\s+/g, ' ').slice(0, 300)}` : '',
   ].filter(Boolean).join('\n')).join('\n');
-  return `Mail sent ${day(mail.at)} by ${mail.fromName}\nTo: ${mail.to}\nCc: ${mail.cc}\nSubject: ${mail.subject}\n\n${body}\n\nOpen tasks of ${mail.fromName}:\n${list}`;
+  const team = ctx.team?.length ? `\n\nTeam members (owner for new tasks):\n${ctx.team.map((p) => `- ${p.name} <${p.email}>`).join('\n')}` : '';
+  const brands = ctx.brands?.length ? `\n\nBrands:\n${ctx.brands.join(', ')}` : '';
+  return `Mail sent ${day(mail.at)} by ${mail.fromName}\nTo: ${mail.to}\nCc: ${mail.cc}\nSubject: ${mail.subject}\n\n${body}\n\nOpen tasks of ${mail.fromName}:\n${list || '(none)'}${team}${brands}`;
 }
 
 /** The tool the model answers through. */
 export const REPORT_MOVES = {
   name: 'report_progress',
-  description: 'Report the tasks this mail shows progress on. Empty list when none.',
+  description: 'Report the tasks this mail shows progress on, and any new work it asks for. Empty lists when none.',
   input_schema: {
     type: 'object' as const,
     properties: {
@@ -70,6 +79,22 @@ export const REPORT_MOVES = {
             evidence: { type: 'string', description: 'The mail\'s own words that prove it' },
           },
           required: ['taskId', 'status', 'sure', 'evidence'],
+        },
+      },
+      new_tasks: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            title: { type: 'string', description: 'Short action, e.g. "Share Fulva A+ content"' },
+            details: { type: 'string', description: 'One or two lines on what is needed' },
+            owner: { type: 'string', description: 'Email of the team member who must do it (from the team list)' },
+            brand: { type: 'string', description: 'Brand name from the brand list, or empty' },
+            due: { type: 'string', description: 'YYYY-MM-DD, or empty' },
+            sure: { type: 'boolean' },
+            evidence: { type: 'string', description: 'The mail\'s own words that ask for this work' },
+          },
+          required: ['title', 'owner', 'sure', 'evidence'],
         },
       },
     },
@@ -105,3 +130,43 @@ export function acceptMoves(raw: unknown, tasks: MailTask[], mailText: string): 
 /** The note left on the task, so whoever owns it sees why it moved and can put it back. */
 export const moveNote = (m: MailMove, from: string, mail: { subject: string; at: Date }) =>
   `Moved from ${STATUS_WORDS[from as TaskStatus] ?? from} to ${STATUS_WORDS[m.status]} by Desk, from the mail "${mail.subject}" (${day(mail.at)}, copied to info@): "${m.evidence}". If this is wrong, move it back.`;
+
+export interface MailNewTask { title: string; details: string; ownerId: string; brand: string | null; due: Date | null; evidence: string }
+
+const brandSquash = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/**
+ * Keeps only the new tasks the rules allow: the model sure, an owner who is on the team, evidence really in the mail,
+ * a sensible title, a known brand (or none), not the same as a task the owner already has open. At most 3.
+ */
+export function acceptNewTasks(
+  raw: unknown, ctx: { team: { id: string; email: string }[]; brands: string[]; mailText: string; openTitles: Map<string, string[]>; now?: Date },
+): MailNewTask[] {
+  const list = (raw as { new_tasks?: unknown })?.new_tasks;
+  if (!Array.isArray(list)) return [];
+  const text = squash(ctx.mailText);
+  const out: MailNewTask[] = [];
+  const seen = new Set<string>();
+  for (const t of list as Record<string, unknown>[]) {
+    if (t?.sure !== true) continue;
+    const title = String(t.title ?? '').trim().replace(/\s+/g, ' ');
+    if (title.length < 4 || title.length > 200) continue;
+    const owner = ctx.team.find((p) => p.email.toLowerCase() === String(t.owner ?? '').trim().toLowerCase());
+    if (!owner) continue;
+    const evidence = String(t.evidence ?? '').trim();
+    const proof = squash(evidence);
+    if (proof.length < 8 || !text.includes(proof.slice(0, 120))) continue;
+    const b = brandSquash(String(t.brand ?? ''));
+    const brand = b ? ctx.brands.find((n) => brandSquash(n) === b) ?? null : null;
+    if (b && !brand) continue; // a brand Desk does not know: leave it to a person
+    const key = `${owner.id}:${squash(title)}`;
+    if (seen.has(key) || (ctx.openTitles.get(owner.id) ?? []).some((o) => squash(o) === squash(title))) continue;
+    seen.add(key);
+    const m = String(t.due ?? '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    let due: Date | null = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12, 30)) : null; // 6 PM India time
+    if (due && (Number.isNaN(+due) || due < new Date((ctx.now ?? new Date()).getTime() - 86_400_000))) due = null;
+    out.push({ title, details: String(t.details ?? '').trim().slice(0, 500), ownerId: owner.id, brand, due, evidence: evidence.slice(0, 300) });
+    if (out.length === 3) break;
+  }
+  return out;
+}
