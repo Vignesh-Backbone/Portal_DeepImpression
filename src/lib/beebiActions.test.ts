@@ -35,7 +35,7 @@ describe('buildAction', () => {
   });
   it('applies leave for future dates with a real reason', () => {
     const a = ok(buildAction('apply_leave', { fromDate: '2026-12-20', reason: 'Family function at home' }, {}, today));
-    expect(a.body).toEqual({ leaveType: 'EARNED', fromDate: '2026-12-20', toDate: '2026-12-20', reason: 'Family function at home' });
+    expect(a.body).toEqual({ leaveType: 'CASUAL', fromDate: '2026-12-20', toDate: '2026-12-20', reason: 'Family function at home' });
     expect(typeof buildAction('apply_leave', { fromDate: '2026-12-01', reason: 'Family function at home' }, {}, today)).toBe('string');
     expect(typeof buildAction('apply_leave', { fromDate: '2026-12-20', reason: 'short' }, {}, today)).toBe('string');
   });

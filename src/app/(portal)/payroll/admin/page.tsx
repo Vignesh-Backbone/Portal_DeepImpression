@@ -17,7 +17,6 @@ import {
 } from '@/hooks/usePayroll';
 import { SalaryCalculationModal } from '@/components/payroll/SalaryCalculationModal';
 import { PayslipViewer } from '@/components/payroll/PayslipViewer';
-import { LeaveSettlementPanel } from '@/components/payroll/LeaveSettlementPanel';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { SkeletonTable } from '@/components/shared/SkeletonTable';
 import { SkeletonCard } from '@/components/shared/SkeletonCard';
@@ -55,7 +54,7 @@ export default function AdminPayrollPage() {
   const { isAdmin, isLoading: authLoading } = useAuth();
   const { setPageTitle } = useUIStore();
 
-  const [tab,         setTab]         = useState<'run' | 'history' | 'leave'>('run');
+  const [tab,         setTab]         = useState<'run' | 'history'>('run');
   const [month,       setMonth]       = useState(now.getMonth() + 1);
   const [year,        setYear]        = useState(now.getFullYear());
   const [calcEmp,     setCalcEmp]     = useState<Pick<Employee, 'id' | 'name' | 'designation'> | null>(null);
@@ -113,7 +112,7 @@ export default function AdminPayrollPage() {
 
       {/* ── Tabs ── */}
       <div className="flex gap-1 bg-gray-100 dark:bg-surface-dark-3 p-1 rounded-lg w-fit">
-        {([['run', 'Run Payroll'], ['history', 'Payslip History'], ['leave', 'Year-end leave']] as const).map(([t, label]) => (
+        {([['run', 'Run Payroll'], ['history', 'Payslip History']] as const).map(([t, label]) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -125,7 +124,6 @@ export default function AdminPayrollPage() {
         ))}
       </div>
 
-      {tab === 'leave' && <LeaveSettlementPanel />}
 
       {/* ══ RUN PAYROLL TAB ══ */}
       {tab === 'run' && (

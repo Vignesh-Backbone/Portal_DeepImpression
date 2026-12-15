@@ -10,7 +10,7 @@ import { leaveTypeLabel } from '@/lib/constants';
 import type { LeaveType, Role } from '@prisma/client';
 
 const leaveFormSchema = z.object({
-  leaveType: z.enum(['EARNED', 'LOP']),
+  leaveType: z.enum(['CASUAL', 'SICK', 'EARNED', 'LOP']),
   fromDate:  z.string().min(1, 'Start date is required'),
   toDate:    z.string().min(1, 'End date is required'),
   reason:    z.string().min(10, 'Reason must be at least 10 characters long'),

@@ -64,15 +64,15 @@ export function buildAction(kind: string, input: Record<string, unknown>, found:
       return { kind, title: 'Create a task', lines, method: 'POST', path: '/api/tasks', body };
     }
     case 'apply_leave': {
-      const type = str(input.leaveType) || 'EARNED';
-      if (!['EARNED', 'LOP'].includes(type)) return 'leaveType must be EARNED or LOP.';
+      const type = str(input.leaveType) || 'CASUAL';
+      if (!['CASUAL', 'SICK', 'EARNED', 'LOP'].includes(type)) return 'leaveType must be CASUAL, SICK, EARNED (privilege leave) or LOP.';
       const from = str(input.fromDate), to = str(input.toDate) || from;
       if (!DAY.test(from) || !DAY.test(to) || to < from) return 'fromDate and toDate must be YYYY-MM-DD, with toDate on or after fromDate.';
       if (from < today) return 'Leave can only be applied for today or later here.';
       const reason = str(input.reason, 500);
       if (reason.length < 10) return 'A leave needs a reason of at least 10 characters. Ask the person.';
       const when = from === to ? niceDay(from) : `${niceDay(from)} to ${niceDay(to)}`;
-      return { kind, title: 'Apply for leave', lines: [`${type === 'LOP' ? 'Loss of pay' : 'Earned'} leave · ${when}`, `Reason: ${reason}`], method: 'POST', path: '/api/leaves', body: { leaveType: type, fromDate: from, toDate: to, reason } };
+      return { kind, title: 'Apply for leave', lines: [`${({ CASUAL: 'Casual leave', SICK: 'Sick leave', EARNED: 'Privilege leave', LOP: 'Loss of pay' } as Record<string, string>)[type]} · ${when}`, `Reason: ${reason}`], method: 'POST', path: '/api/leaves', body: { leaveType: type, fromDate: from, toDate: to, reason } };
     }
     default: return 'Beebi cannot do that.';
   }

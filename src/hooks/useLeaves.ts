@@ -5,18 +5,24 @@ import type { LeaveRequestInput } from '@/lib/validations/leave';
 import type { LeaveStatus, LeaveType } from '@prisma/client';
 import { errBody } from '@/lib/errBody';
 
+export interface LeavePoolItem {
+  type:      'CASUAL' | 'SICK' | 'EARNED';
+  label:     string; // Casual Leave, Sick Leave, Privilege Leave
+  short:     string; // CL, SL, PL
+  allowance: number;
+  used:      number;
+  unpaid:    number;
+  available: number;
+}
+
+/** This calendar year's leave (from 2027: Casual 5, Sick 5, Privilege 8). */
 export interface LeaveBalanceItem {
-  fiscalYear:     number; // 2026 = April 2026 to March 2027
-  monthlyAccrual: number;
-  carriedForward: number;
-  earnedSoFar:    number;
-  used:           number;
-  unpaid:         number;
-  cashedOut:      number;
-  available:      number;
-  stage:          string; // INTERN | PROBATION | CONFIRMED
-  earnsFrom:      string | null;
-  eligibilityNote: string;
+  year:      number;
+  pools:     LeavePoolItem[];
+  available: number;
+  used:      number;
+  unpaid:    number;
+  startsOn:  string | null; // set before 1 January 2027
 }
 
 // ── Balance ───────────────────────────────────────────────────────────────────

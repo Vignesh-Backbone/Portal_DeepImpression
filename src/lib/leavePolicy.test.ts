@@ -1,7 +1,63 @@
 import { describe, expect, it } from 'vitest';
 import {
-  leaveEligibility, resolveStage, canSettle, cashOutAmount, cashOutPerDay, fiscalYearLabel, fiscalYearMonths, fiscalYearOf, isPoolType, settleBalance, simulateYear,
+  leaveEligibility, resolveStage, fiscalYearLabel, fiscalYearMonths, fiscalYearOf, isPoolType, simulateYear,
+  allowanceFor, availableAfter, simulateCalendarYear, usesNewPolicy, LEAVE_RULE_LINES, type LeaveDay,
 } from './leavePolicy';
+
+describe('from 1 January 2027: CL 5, SL 5, PL 8 a calendar year', () => {
+  const full = { CASUAL: 5, SICK: 5, EARNED: 8 };
+  it('starts in January 2027', () => {
+    expect(usesNewPolicy({ year: 2026, month: 12 })).toBe(false);
+    expect(usesNewPolicy({ year: 2027, month: 1 })).toBe(true);
+  });
+  it('gives everyone who joined before the year the full allowance', () => {
+    expect(allowanceFor(2027, new Date('2025-06-10T12:00:00Z'))).toEqual(full);
+    expect(allowanceFor(2027, null)).toEqual(full);
+    expect(allowanceFor(2027, new Date('2027-01-05T12:00:00Z'))).toEqual(full); // January counts whole
+  });
+  it('gives someone who joins during the year the months left, rounded to half days', () => {
+    expect(allowanceFor(2027, new Date('2027-07-01T12:00:00Z'))).toEqual({ CASUAL: 2.5, SICK: 2.5, EARNED: 4 });
+    expect(allowanceFor(2027, new Date('2027-06-15T12:00:00Z'))).toEqual({ CASUAL: 3, SICK: 3, EARNED: 4.5 }); // 7 months
+    expect(allowanceFor(2027, new Date('2027-12-20T12:00:00Z'))).toEqual({ CASUAL: 0.5, SICK: 0.5, EARNED: 0.5 });
+    expect(allowanceFor(2027, new Date('2028-02-01T12:00:00Z'))).toEqual({ CASUAL: 0, SICK: 0, EARNED: 0 });
+  });
+  it('resets every year', () => {
+    expect(allowanceFor(2028, new Date('2027-07-01T12:00:00Z'))).toEqual(full);
+  });
+  const day = (key: string, type: LeaveDay['type'], leaveId = 'L1'): LeaveDay => ({ key, type, leaveId });
+  it('takes each kind of leave from its own balance', () => {
+    const r = simulateCalendarYear({ year: 2027, allowance: full, days: [day('2027-02-01', 'SICK'), day('2027-02-02', 'SICK'), day('2027-03-10', 'CASUAL', 'L2')] });
+    expect(r.pools.SICK).toEqual({ allowance: 5, used: 2, unpaid: 0, available: 3 });
+    expect(r.pools.CASUAL.available).toBe(4);
+    expect(r.pools.EARNED.available).toBe(8);
+    expect(r.unpaidByLeave.size).toBe(0);
+  });
+  it('makes days beyond a balance unpaid, even when another balance has days left', () => {
+    const days = ['01', '02', '03', '04', '05', '06', '08'].map((d) => day(`2027-04-${d}`, 'CASUAL'));
+    const r = simulateCalendarYear({ year: 2027, allowance: full, days });
+    expect(r.pools.CASUAL).toEqual({ allowance: 5, used: 5, unpaid: 2, available: 0 });
+    expect(r.pools.EARNED.available).toBe(8);
+    expect(r.unpaidByLeave.get('L1')).toEqual(['2027-04-06', '2027-04-08']);
+    expect(r.months['2027-04']).toEqual({ taken: 7, used: 5, lop: 2 });
+  });
+  it('splits a day when only half a day is left', () => {
+    const r = simulateCalendarYear({ year: 2027, allowance: { CASUAL: 0.5, SICK: 0.5, EARNED: 0.5 }, days: [day('2027-12-21', 'EARNED')] });
+    expect(r.pools.EARNED).toEqual({ allowance: 0.5, used: 0.5, unpaid: 0.5, available: 0 });
+  });
+  it('counts only up to the month asked for, and gives the total left after each month', () => {
+    const r = simulateCalendarYear({ year: 2027, allowance: full, upTo: { year: 2027, month: 2 }, days: [day('2027-02-01', 'SICK'), day('2027-05-03', 'EARNED')] });
+    expect(r.pools.EARNED.used).toBe(0);
+    expect(availableAfter(r, '2027-01')).toBe(18);
+    expect(availableAfter(r, '2027-02')).toBe(17);
+  });
+  it('shows the new rule in Settings, with no carry forward or cash-out', () => {
+    const text = LEAVE_RULE_LINES.map((l) => l.join(' ')).join(' ');
+    expect(text).toMatch(/Casual Leave \(CL\) 5 days/);
+    expect(text).toMatch(/Privilege Leave \(PL\) 8 days/);
+    expect(text).not.toMatch(/1\.5 days/);
+    expect(text).toMatch(/nothing is carried forward or cashed out/);
+  });
+});
 
 describe('accounting year (April to March)', () => {
   it('names the year by the April it starts in', () => {
@@ -20,7 +76,7 @@ describe('accounting year (April to March)', () => {
   });
 });
 
-describe('1.5 days a month', () => {
+describe('old rule (up to December 2026): 1.5 days a month', () => {
   it('credits 1.5 for every month of the year so far', () => {
     const r = simulateYear({ fiscalYear: 2026, upTo: { year: 2026, month: 10 } }); // Apr..Oct = 7 months
     expect(r.accrued).toBe(10.5);
@@ -58,29 +114,8 @@ describe('1.5 days a month', () => {
   });
 });
 
-describe('year end: carry forward or cash out', () => {
-  it('carries forward whatever is not cashed out', () => {
-    expect(settleBalance(10, 0)).toEqual({ cashOut: 0, carryForward: 10 });
-    expect(settleBalance(10, 10)).toEqual({ cashOut: 10, carryForward: 0 });
-    expect(settleBalance(10, 4)).toEqual({ cashOut: 4, carryForward: 6 });
-  });
-  it('never cashes out more than the balance, or a negative amount', () => {
-    expect(settleBalance(5, 9)).toEqual({ cashOut: 5, carryForward: 0 });
-    expect(settleBalance(5, -3)).toEqual({ cashOut: 0, carryForward: 5 });
-  });
-  it('pays a day as basic divided by 26', () => {
-    expect(cashOutPerDay(26000)).toBe(1000);
-    expect(cashOutAmount(4.5, 26000)).toBe(4500);
-  });
-  it('opens the settlement in March', () => {
-    expect(canSettle(2026, { year: 2027, month: 2 })).toBe(false);
-    expect(canSettle(2026, { year: 2027, month: 3 })).toBe(true);
-    expect(canSettle(2026, { year: 2027, month: 5 })).toBe(true);
-  });
-});
-
 describe('leave types', () => {
-  it('counts old sick and casual records as paid leave, and loss of pay as unpaid', () => {
+  it('has three kinds of paid leave with a balance; loss of pay is unpaid', () => {
     expect(isPoolType('EARNED')).toBe(true);
     expect(isPoolType('SICK')).toBe(true);
     expect(isPoolType('CASUAL')).toBe(true);

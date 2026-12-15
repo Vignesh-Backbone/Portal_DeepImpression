@@ -217,28 +217,12 @@ export function CompanyTab() {
               className={IC}
             />
           </div>
-
-          {/* Working days — display only */}
-          <div className="bg-gray-50 dark:bg-surface-dark-3/50 rounded-lg p-4 space-y-2">
-            <p className="text-xs font-medium text-gray-500 dark:text-violet-300/55 uppercase tracking-wider">Business Rules (Fixed)</p>
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-600 dark:text-violet-200/70">Working Days</span>
-              <span className="font-medium text-gray-900 dark:text-white">Monday to Saturday</span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-600 dark:text-violet-200/70">Holiday</span>
-              <span className="font-medium text-gray-900 dark:text-white">Sunday only</span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-600 dark:text-violet-200/70">Leave</span>
-              <span className="font-medium text-gray-900 dark:text-white">1.5 days per month</span>
-            </div>
-          </div>
         </div>
       </div>
 
       <div className="border-t border-gray-100 dark:border-violet-900/40 pt-6">
-        <h2 className="text-sm font-semibold text-gray-900 dark:text-white mb-4">Leave Policy</h2>
+        <h2 className="text-sm font-semibold text-gray-900 dark:text-white mb-1">Leave Policy</h2>
+        <p className="text-xs text-gray-400 dark:text-violet-300/45 mb-4">The same for every employee, from 1 January 2027.</p>
         <div className="bg-white dark:bg-surface-dark-3 rounded-xl border border-gray-200 dark:border-violet-900/40 divide-y divide-gray-50 dark:divide-violet-900/25">
           {LEAVE_RULE_LINES.map(([label, value]) => (
             <div key={label} className="flex items-start justify-between gap-6 px-5 py-3 text-sm">
@@ -247,7 +231,6 @@ export function CompanyTab() {
             </div>
           ))}
         </div>
-        <p className="text-xs text-gray-400 dark:text-violet-300/45 mt-2">The year-end carry forward and cash-out is done from Payroll → Year-end leave.</p>
       </div>
 
       <button onClick={handleSave} disabled={update.isPending || !isDirty} className="flex items-center gap-2 px-4 py-2 text-sm font-medium bg-brand text-white rounded-lg hover:bg-brand-hover disabled:opacity-60 transition-colors duration-150 active:scale-[0.98]">

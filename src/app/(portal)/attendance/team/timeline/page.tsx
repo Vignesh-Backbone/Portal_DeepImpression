@@ -44,7 +44,7 @@ const STATUS: Record<DayStatus, { code: string; label: string; cell: string; leg
 const LEGEND_ORDER: DayStatus[] = ['PRESENT', 'SHORT', 'HALF_DAY', 'WFH', 'WFH_PLANNED', 'WFH_PENDING', 'ANYWHERE', 'HOLIDAY', 'LEAVE', 'LEAVE_PENDING', 'ABSENT'];
 
 const LEAVE_LABEL: Record<string, string> = {
-  EARNED: 'Paid leave', CASUAL: 'Paid leave', SICK: 'Paid leave', LOP: 'Loss of pay',
+  EARNED: 'Privilege leave', CASUAL: 'Casual leave', SICK: 'Sick leave', LOP: 'Loss of pay',
   COMP_OFF: 'Comp off', MATERNITY: 'Maternity leave', PATERNITY: 'Paternity leave',
 };
 

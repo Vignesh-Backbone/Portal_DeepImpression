@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, use } from 'react';
-import { leaveEligibility, monthLabel } from '@/lib/leavePolicy';
+import { resolveStage } from '@/lib/leavePolicy';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, CalendarDays, Users, CheckSquare, Calendar, ClipboardList, Pencil, MoreVertical, UserX, KeyRound } from 'lucide-react';
@@ -287,8 +287,8 @@ export default function EmployeeProfilePage(props: EmployeeProfilePageProps) {
                 {isAdmin && (
                   <p className="text-xs text-gray-500 dark:text-violet-300/55 mt-1">
                     {(() => {
-                      const e = leaveEligibility({ stage: employee.employmentStage, designation: employee.designation, joiningDate: employee.joiningDate ? new Date(employee.joiningDate) : null, createdAt: new Date(employee.createdAt), probationEndsOn: employee.probationEndsOn ? new Date(employee.probationEndsOn) : null });
-                      return e.stage === 'INTERN' ? 'Intern · no paid leave' : e.stage === 'PROBATION' ? `On probation · leave from ${monthLabel(e.earnsFrom!)}` : `Confirmed · leave from ${monthLabel(e.earnsFrom!)}`;
+                      const st = resolveStage(employee.employmentStage, employee.designation).stage;
+                      return st === 'INTERN' ? 'Intern' : st === 'PROBATION' ? 'On probation' : 'Confirmed';
                     })()}
                   </p>
                 )}

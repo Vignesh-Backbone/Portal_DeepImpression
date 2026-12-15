@@ -8,8 +8,7 @@ import {
   getSundaysInMonth,
   calculatePayroll,
 } from '@/lib/payroll';
-import { payrollLeave, encashmentDueIn } from '@/lib/leaveBalance';
-import { cashOutAmount } from '@/lib/leavePolicy';
+import { payrollLeave } from '@/lib/leaveBalance';
 import { countDaysWorked } from '@/lib/payroll/daysWorked';
 
 const schema = z.object({
@@ -59,11 +58,9 @@ export async function POST(req: NextRequest) {
   });
 
   const leave = await payrollLeave(emp.id, month, year);
-  const dueDays = await encashmentDueIn(emp.id, month, year);
-  const encashment = dueDays > 0 ? { days: dueDays, amount: cashOutAmount(dueDays, emp.salary.basic) } : undefined;
 
   const daysWorked = await countDaysWorked(emp, month, year, leave, totalDays);
-  const result = calculatePayroll({ salary: emp.salary, workingDays, totalDays, daysWorked, leave, encashment, adjustment });
+  const result = calculatePayroll({ salary: emp.salary, workingDays, totalDays, daysWorked, leave, adjustment });
 
   return NextResponse.json({
     data: {

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const leaveRequestSchema = z.object({
-  leaveType: z.enum(['EARNED', 'LOP']),
+  leaveType: z.enum(['CASUAL', 'SICK', 'EARNED', 'LOP']),
   fromDate:  z.string().min(1, 'Start date is required'),
   toDate:    z.string().min(1, 'End date is required'),
   reason:    z.string().min(10, 'Reason must be at least 10 characters'),

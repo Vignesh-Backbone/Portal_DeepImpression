@@ -32,7 +32,7 @@ const PROPOSE: Anthropic.Beta.BetaTool = {
   name: 'propose_action',
   description: 'Offer a change for the person to confirm with a button. Kinds: task_status (taskId, status, actualMinutes when CLOSED); '
     + 'task_due (taskId, dueDate); task_comment (taskId, text); create_task (title, clientId, estimatedMinutes, optional assigneeId, dueDate, priority P0-P3, description); '
-    + 'apply_leave (leaveType EARNED|LOP, fromDate, toDate, reason). Dates YYYY-MM-DD. taskId may be the id or the TASK-123 number.',
+    + 'apply_leave (leaveType CASUAL|SICK|EARNED (privilege leave)|LOP, fromDate, toDate, reason). Dates YYYY-MM-DD. taskId may be the id or the TASK-123 number.',
   input_schema: {
     type: 'object',
     properties: {

@@ -99,7 +99,7 @@ function Chip({ label, value, color }: { label: string; value: number; color: st
 
 function LeaveChip({ balance }: { balance: LeaveBalanceEntry }) {
   const found = LEAVE_TYPES.find((l) => l.value === balance.type);
-  const label = balance.type === 'EARNED' ? 'Leave' : found?.label ?? balance.type;
+  const label = ({ CASUAL: 'CL', SICK: 'SL', EARNED: 'PL' } as Record<string, string>)[balance.type] ?? found?.label ?? balance.type;
   return (
     <div className="flex flex-col items-center bg-gray-50 dark:bg-surface-dark-3/50 rounded-lg px-3 py-1.5 shrink-0">
       <span className="text-sm font-semibold text-gray-900 dark:text-white">{balance.remaining}</span>

@@ -9,8 +9,7 @@ import {
   getTotalDaysInMonth,
   calculatePayroll,
 } from '@/lib/payroll';
-import { payrollLeave, encashmentDueIn } from '@/lib/leaveBalance';
-import { cashOutAmount } from '@/lib/leavePolicy';
+import { payrollLeave } from '@/lib/leaveBalance';
 import { getISTMidnight } from '@/lib/attendance';
 import { countDaysWorked } from '@/lib/payroll/daysWorked';
 
@@ -62,8 +61,6 @@ export async function POST(req: NextRequest) {
 
     // 1. The month's leave, by the company leave rule (1.5 days a month, April to March)
     const leave   = await payrollLeave(emp.id, month, year);
-    const dueDays = await encashmentDueIn(emp.id, month, year);
-    const encashment = dueDays > 0 ? { days: dueDays, amount: cashOutAmount(dueDays, emp.salary.basic) } : undefined;
 
     // 2. Run calculation
     const daysWorked = await countDaysWorked(emp, month, year, leave, totalDays);
@@ -72,7 +69,7 @@ export async function POST(req: NextRequest) {
     const adjustment = employeeId && parsed.data.adjustment !== undefined
       ? parsed.data.adjustment
       : existing?.adjustment ? { amount: existing.adjustment, reason: existing.adjustmentReason ?? '' } : null;
-    const result = calculatePayroll({ salary: emp.salary, workingDays, totalDays, daysWorked, leave, encashment, adjustment });
+    const result = calculatePayroll({ salary: emp.salary, workingDays, totalDays, daysWorked, leave, adjustment });
 
     const empDisplayId = `EMP${String(empIndexMap.get(emp.id) ?? 999).padStart(3, '0')}`;
 

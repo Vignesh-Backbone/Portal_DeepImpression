@@ -1,9 +1,7 @@
 'use client';
 
 import { cn } from '@/lib/utils';
-import {
-  EMPLOYMENT_STAGES, PROBATION_MONTHS, leaveEligibility, resolveStage, type EmploymentStage,
-} from '@/lib/leavePolicy';
+import { EMPLOYMENT_STAGES, PROBATION_MONTHS, resolveStage, type EmploymentStage } from '@/lib/leavePolicy';
 
 const IC = 'w-full px-3 py-2 text-sm bg-white dark:bg-surface-dark-3 border border-gray-200 dark:border-violet-900/40 rounded-lg text-gray-900 dark:text-white placeholder-gray-400 focus:ring-2 focus:ring-brand focus:outline-none transition-colors duration-150';
 const LABEL = 'text-xs font-medium text-gray-500 dark:text-violet-300/55 uppercase tracking-wider mb-1 block';
@@ -28,14 +26,13 @@ interface Props {
 }
 
 /**
- * One place to say whether someone is an intern, on probation or confirmed. That decides when they start earning
- * the 1.5 days of paid leave a month, and the line underneath says it in plain words.
+ * One place to say whether someone is an intern, on probation or confirmed. Leave does not depend on it: from
+ * 1 January 2027 everyone gets the same Casual, Sick and Privilege Leave (src/lib/leavePolicy.ts).
  */
 export function EmploymentStageField({ stage, probationEndsOn, joiningDate, designation, onChange }: Props) {
   const current = resolveStage(stage, designation).stage;
-  const joined  = joiningDate ? noon(joiningDate) : new Date();
   const ends    = probationEndsOn || null;
-  const preview = leaveEligibility({ stage: current, designation, joiningDate: joined, createdAt: joined, probationEndsOn: ends ? noon(ends) : null });
+  const help    = EMPLOYMENT_STAGES.find((s) => s.value === current)?.help ?? '';
   const today   = toYmd(new Date());
 
   function pick(next: EmploymentStage) {
@@ -79,7 +76,7 @@ export function EmploymentStageField({ stage, probationEndsOn, joiningDate, desi
       )}
 
       <p className="text-xs text-gray-500 dark:text-violet-300/55">
-        {preview.summary}
+        {help} Leave is the same for everyone: CL 5, SL 5 and PL 8 days a year, for the months left in the year they join.
         {!stage && ' (Not set yet: this is worked out from the designation until you save.)'}
       </p>
     </div>

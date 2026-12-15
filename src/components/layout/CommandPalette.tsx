@@ -7,7 +7,8 @@ import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Building2, CalendarDays, CheckSquare, CornerDownLeft, FileText, KeyRound, LayoutDashboard, Megaphone, PartyPopper, Search, Settings, Sparkles, Umbrella, User, Users, BookOpen } from 'lucide-react';
 import { cn, getInitials } from '@/lib/utils';
-import { detectIntent, prettyType, SUGGESTIONS, type Intent } from '@/lib/ask/intents';
+import { leaveTypeLabel } from '@/lib/constants';
+import { detectIntent, SUGGESTIONS, type Intent } from '@/lib/ask/intents';
 
 const PAGES: { label: string; href: string; icon: ElementType; words: string }[] = [
   { label: 'Dashboard',        href: '/dashboard',         icon: LayoutDashboard, words: 'home dashboard' },
@@ -45,9 +46,9 @@ function useAnswer(intent: Intent | null) {
       switch (intent) {
         case 'leave': {
           const { data } = await getJson<{ data: { leaveBalances: { type: string; remaining: number }[] } }>('/api/employees/me');
-          const left = data.leaveBalances.filter((b) => b.remaining > 0 || b.type === 'EARNED');
+          const left = data.leaveBalances;
           if (!left.length) return { text: 'No leave balance is set up for you yet.', href: '/attendance/leaves' };
-          return { text: 'Here is what you have left:', lines: left.map((b) => ({ label: `${prettyType(b.type)}: ${b.remaining} day${b.remaining === 1 ? '' : 's'}` })), href: '/attendance/leaves' };
+          return { text: 'Here is what you have left:', lines: left.map((b) => ({ label: `${leaveTypeLabel(b.type)}: ${b.remaining} day${b.remaining === 1 ? '' : 's'}` })), href: '/attendance/leaves' };
         }
         case 'due':
         case 'overdue': {

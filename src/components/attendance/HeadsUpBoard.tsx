@@ -9,7 +9,7 @@ import { formatNoticeTime, NOTICE_LABEL } from '@/lib/timeline';
 import type { HeadsUpItem } from '@/hooks/useTimeline';
 
 const LEAVE_LABEL: Record<string, string> = {
-  EARNED: 'Paid leave', CASUAL: 'Paid leave', SICK: 'Paid leave', LOP: 'Loss of pay',
+  EARNED: 'Privilege leave', CASUAL: 'Casual leave', SICK: 'Sick leave', LOP: 'Loss of pay',
   COMP_OFF: 'Comp off', MATERNITY: 'Maternity leave', PATERNITY: 'Paternity leave',
 };
 

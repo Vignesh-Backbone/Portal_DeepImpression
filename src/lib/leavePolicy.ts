@@ -1,32 +1,114 @@
 /**
  * The company's leave rule, in one place.
  *
- *  - Every employee earns 1.5 days of paid leave per month, credited on the 1st (from the month they join).
- *  - Leave is counted per accounting year, 1 April to 31 March.
- *  - At the end of the year the unused balance is either carried forward to the next year or cashed out
- *    (all of it, none of it, or part of it).
- *  - Leave taken beyond the balance is unpaid (loss of pay).
- *  - Interns earn no paid leave. After converting to full-time there is a 3-month probation, also without paid
- *    leave; the 1.5 days a month start from the month probation ends.
+ * From 1 January 2027 (calendar year, January to December):
+ *  - Every employee gets Casual Leave 5 days, Sick Leave 5 days and Privilege Leave 8 days a year, credited on
+ *    1 January. Someone who joins during the year gets the months left in that year, rounded to half days.
+ *  - Each kind of leave draws only from its own balance. Days beyond it are unpaid (loss of pay).
+ *  - Balances reset on 1 January: nothing is carried forward or cashed out.
+ *
+ * Up to 31 December 2026 the old rule (1.5 days of paid leave a month, April to March) still counts the leave of
+ * those months, so December 2026 payroll and old leave lists come out as they did. It is not shown anywhere.
  *
  * Nothing here touches the database, so the same rule runs the same way for the leave screens, payroll and tests.
  */
+
+// ── The rule from 1 January 2027 ─────────────────────────────────────────────
+
+export const NEW_POLICY_YEAR = 2027;
+export type PoolType = 'CASUAL' | 'SICK' | 'EARNED';
+/** The three kinds of paid leave with a yearly balance. EARNED is shown as Privilege Leave. */
+export const POOL_TYPES: readonly PoolType[] = ['CASUAL', 'SICK', 'EARNED'];
+export const isPoolType = (t: string): t is PoolType => (POOL_TYPES as readonly string[]).includes(t);
+export const ANNUAL_ALLOWANCE: Record<PoolType, number> = { CASUAL: 5, SICK: 5, EARNED: 8 };
+export const POOL_LABELS: Record<PoolType, string> = { CASUAL: 'Casual Leave', SICK: 'Sick Leave', EARNED: 'Privilege Leave' };
+export const POOL_SHORT: Record<PoolType, string> = { CASUAL: 'CL', SICK: 'SL', EARNED: 'PL' };
+
+/** What a person can apply for. */
+export const APPLY_TYPES = ['CASUAL', 'SICK', 'EARNED', 'LOP'] as const;
+
+/** Leave on these months is counted by the new rule. */
+export const usesNewPolicy = (ym: YearMonth) => ym.year >= NEW_POLICY_YEAR;
+
+const roundHalf = (n: number) => Math.round(n * 2) / 2;
+
+/** The year's allowance: the full 5 / 5 / 8, or the months left in the year for someone who joined during it. */
+export function allowanceFor(year: number, joined?: Date | null): Record<PoolType, number> {
+  let months = 12;
+  if (joined) {
+    const j = istMonth(joined);
+    if (j.year > year) months = 0;
+    else if (j.year === year) months = 13 - j.month;
+  }
+  return {
+    CASUAL: roundHalf(ANNUAL_ALLOWANCE.CASUAL * months / 12),
+    SICK:   roundHalf(ANNUAL_ALLOWANCE.SICK * months / 12),
+    EARNED: roundHalf(ANNUAL_ALLOWANCE.EARNED * months / 12),
+  };
+}
+
+export interface LeaveDay { key: string; type: PoolType; leaveId: string } // key = yyyy-MM-dd
+export interface PoolResult { allowance: number; used: number; unpaid: number; available: number }
+export interface CalendarMonth { taken: number; used: number; lop: number }
+export interface CalendarYearResult {
+  year:  number;
+  pools: Record<PoolType, PoolResult>;
+  /** By "YYYY-MM": paid-leave days taken, covered by a balance, and unpaid. */
+  months: Record<string, CalendarMonth>;
+  /** Day keys (yyyy-MM-dd) of each leave that a balance did not cover. */
+  unpaidByLeave: Map<string, string[]>;
+}
+
+/** Goes through the year's leave days in date order; each one uses its own kind's balance, the rest is unpaid. */
+export function simulateCalendarYear(opts: { year: number; allowance: Record<PoolType, number>; days: LeaveDay[]; upTo?: YearMonth }): CalendarYearResult {
+  const pools = Object.fromEntries(POOL_TYPES.map((t) => [t, { allowance: opts.allowance[t], used: 0, unpaid: 0, available: opts.allowance[t] }])) as Record<PoolType, PoolResult>;
+  const months: Record<string, CalendarMonth> = {};
+  const unpaidByLeave = new Map<string, string[]>();
+  const last = opts.upTo ? monthKey(opts.upTo) : `${opts.year}-12`;
+
+  for (const d of [...opts.days].sort((a, b) => a.key.localeCompare(b.key))) {
+    const mk = d.key.slice(0, 7);
+    if (mk > last) break;
+    const p = pools[d.type];
+    const covered = Math.min(1, Math.max(0, p.available));
+    p.used = round(p.used + covered);
+    p.unpaid = round(p.unpaid + 1 - covered);
+    p.available = round(p.available - covered);
+    const m = months[mk] ?? (months[mk] = { taken: 0, used: 0, lop: 0 });
+    m.taken += 1; m.used = round(m.used + covered); m.lop = round(m.lop + 1 - covered);
+    if (covered < 1) unpaidByLeave.set(d.leaveId, [...(unpaidByLeave.get(d.leaveId) ?? []), d.key]);
+  }
+  return { year: opts.year, pools, months, unpaidByLeave };
+}
+
+/** Paid leave left in all three balances together at the end of a month ("YYYY-MM"). */
+export function availableAfter(r: CalendarYearResult, mk: string): number {
+  const total = POOL_TYPES.reduce((n, t) => n + r.pools[t].allowance, 0);
+  const used = Object.entries(r.months).filter(([k]) => k <= mk).reduce((n, [, m]) => n + m.used, 0);
+  return round(total - used);
+}
+
+export const LEAVE_RULE_SUMMARY =
+  'Casual Leave 5, Sick Leave 5 and Privilege Leave 8 days a year (January to December), from 1 January 2027.';
+
+/** The rule as a short table (Settings). */
+export const LEAVE_RULE_LINES: [string, string][] = [
+  ['Casual Leave (CL)', `${ANNUAL_ALLOWANCE.CASUAL} days a year`],
+  ['Sick Leave (SL)', `${ANNUAL_ALLOWANCE.SICK} days a year`],
+  ['Privilege Leave (PL)', `${ANNUAL_ALLOWANCE.EARNED} days a year`],
+  ['Leave year', 'January to December. Balances reset on 1 January; nothing is carried forward or cashed out'],
+  ['Who gets it', 'Every employee. Someone who joins during the year gets it for the months left in that year, rounded to half days'],
+  ['Beyond the balance', 'Each kind of leave uses only its own balance. Days beyond it are unpaid (loss of pay)'],
+  ['Starts', '1 January 2027'],
+];
+
+// ── The old rule, only for leave up to 31 December 2026 ──────────────────────
 
 export const MONTHLY_ACCRUAL = 1.5;
 /** A new full-time employee is on probation for this many months (no paid leave until it ends). */
 export const PROBATION_MONTHS = 3;
 /** First month of the accounting year (April). */
 export const FY_START_MONTH = 4;
-/** A day's pay for leave cash-out: monthly basic ÷ 26 working days (Monday to Saturday), the portal's working month. */
-export const CASH_OUT_DIVISOR = 26;
-
-/** Leave types that draw from the balance. SICK and CASUAL only exist on old records; they count as paid leave. */
-export const POOL_TYPES = ['EARNED', 'SICK', 'CASUAL'] as const;
-export const isPoolType = (t: string) => (POOL_TYPES as readonly string[]).includes(t);
-
-/** The two things a person can apply for now. */
-export const APPLY_TYPES = ['EARNED', 'LOP'] as const;
-
 export interface YearMonth { year: number; month: number } // month 1-12
 
 const IST_MS = 5.5 * 60 * 60 * 1000;
@@ -103,46 +185,17 @@ export function simulateYear(opts: {
   return { fiscalYear: opts.fiscalYear, carriedForward, accrued: round(accrued), used: round(used), lop: round(lop), balance: round(balance), months };
 }
 
-/** Splits a closing balance into days cashed out and days carried into the next year. */
-export function settleBalance(closing: number, cashOutDays: number): { cashOut: number; carryForward: number } {
-  const cashOut = Math.min(Math.max(0, round(cashOutDays)), Math.max(0, round(closing)));
-  return { cashOut, carryForward: round(Math.max(0, closing) - cashOut) };
-}
-
-export const cashOutPerDay = (monthlyBasic: number) => round(monthlyBasic / CASH_OUT_DIVISOR);
-export const cashOutAmount = (days: number, monthlyBasic: number) => round(days * (monthlyBasic / CASH_OUT_DIVISOR));
-
 /** Half days are allowed, so everything is kept to 2 decimals. */
 export function round(n: number): number { return Math.round(n * 100) / 100; }
-
-/** The settlement can be run once the year is in its last month (March) or over. */
-export function canSettle(fiscalYear: number, now: YearMonth): boolean {
-  return index(now) >= index({ year: fiscalYear + 1, month: 3 });
-}
-
-export const LEAVE_RULE_SUMMARY =
-  `${MONTHLY_ACCRUAL} days of paid leave per month, counted per accounting year (April to March). ` +
-  'The balance can be carried forward or cashed out at the end of the year.';
-
-/** The rule as a short table (Settings). */
-export const LEAVE_RULE_LINES: [string, string][] = [
-  ['Paid leave', `${MONTHLY_ACCRUAL} days per month (${MONTHLY_ACCRUAL * 12} days a year), credited on the 1st, for confirmed employees`],
-  ['Interns', 'No paid leave. Leave taken is unpaid until they are converted to full-time and finish probation'],
-  ['Probation', `${PROBATION_MONTHS} months for every new full-time employee. No paid leave during probation; the ${MONTHLY_ACCRUAL} days a month start from the month it ends`],
-  ['Accounting year', 'April to March'],
-  ['At year end', 'The unused balance is carried forward to the next year or cashed out'],
-  ['Cash-out rate', `One day = monthly basic salary ÷ ${CASH_OUT_DIVISOR}`],
-  ['Beyond the balance', 'Leave taken after the balance is used up is unpaid (loss of pay)'],
-];
 
 // ── Who earns leave: interns, probation, confirmed ────────────────────────────
 
 export type EmploymentStage = 'INTERN' | 'PROBATION' | 'CONFIRMED';
 
 export const EMPLOYMENT_STAGES: { value: EmploymentStage; label: string; help: string }[] = [
-  { value: 'INTERN',    label: 'Intern',       help: 'No paid leave. Converting to full-time starts a 3-month probation.' },
-  { value: 'PROBATION', label: 'On probation', help: `First ${PROBATION_MONTHS} months as full-time. No paid leave until probation ends.` },
-  { value: 'CONFIRMED', label: 'Confirmed',    help: `Earns ${MONTHLY_ACCRUAL} days of paid leave a month.` },
+  { value: 'INTERN',    label: 'Intern',       help: 'Converting to full-time starts a 3-month probation.' },
+  { value: 'PROBATION', label: 'On probation', help: `First ${PROBATION_MONTHS} months as full-time.` },
+  { value: 'CONFIRMED', label: 'Confirmed',    help: 'Past probation.' },
 ];
 
 export interface EligibilityInput {

@@ -1,9 +1,9 @@
-// One paid leave for everyone (1.5 days a month, see src/lib/leavePolicy.ts). SICK and CASUAL stay in the list only so
-// that old records still show a name; they are called Paid Leave too and are never offered.
+// From 1 January 2027: Casual 5, Sick 5 and Privilege 8 days a year (see src/lib/leavePolicy.ts). EARNED is
+// Privilege Leave (before 2027 it was the one paid leave).
 export const LEAVE_TYPES = [
-  { value: 'EARNED',    label: 'Paid Leave',          color: '#2B246D' },
-  { value: 'SICK',      label: 'Paid Leave',          color: '#2B246D' },
-  { value: 'CASUAL',    label: 'Paid Leave',          color: '#2B246D' },
+  { value: 'CASUAL',    label: 'Casual Leave',        color: '#2B246D' },
+  { value: 'SICK',      label: 'Sick Leave',          color: '#0F9B8E' },
+  { value: 'EARNED',    label: 'Privilege Leave',     color: '#7C5CFF' },
   { value: 'LOP',       label: 'Loss of Pay',         color: '#DC2626' },
   { value: 'COMP_OFF',  label: 'Compensatory Off',    color: '#7C3AED' },
   { value: 'MATERNITY', label: 'Maternity Leave',     color: '#0891B2' },
@@ -11,7 +11,7 @@ export const LEAVE_TYPES = [
 ] as const;
 
 /** What people can apply for and filter by. */
-export const LEAVE_TYPE_OPTIONS = LEAVE_TYPES.filter((t) => t.value === 'EARNED' || t.value === 'LOP');
+export const LEAVE_TYPE_OPTIONS = LEAVE_TYPES.filter((t) => ['CASUAL', 'SICK', 'EARNED', 'LOP'].includes(t.value));
 
 export const leaveTypeLabel = (type: string): string => LEAVE_TYPES.find((t) => t.value === type)?.label ?? type;
 export const leaveTypeColor = (type: string): string => LEAVE_TYPES.find((t) => t.value === type)?.color ?? '#6B7280';

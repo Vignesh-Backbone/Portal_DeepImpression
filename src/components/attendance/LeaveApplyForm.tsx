@@ -12,7 +12,7 @@ import { useHolidays } from '@/hooks/useHolidays';
 // ── Schema ────────────────────────────────────────────────────────────────────
 
 const schema = z.object({
-  leaveType: z.enum(['EARNED', 'LOP']),
+  leaveType: z.enum(['CASUAL', 'SICK', 'EARNED', 'LOP']),
   fromDate:  z.string().min(1, 'Start date is required'),
   toDate:    z.string().min(1, 'End date is required'),
   reason:    z.string().min(10, 'Reason must be at least 10 characters'),
@@ -41,7 +41,7 @@ export function LeaveApplyForm({ onSuccess }: LeaveApplyFormProps) {
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { leaveType: 'EARNED', fromDate: '', toDate: '', reason: '' },
+    defaultValues: { leaveType: 'CASUAL', fromDate: '', toDate: '', reason: '' },
   });
 
   const selectedType = watch('leaveType');
@@ -57,6 +57,8 @@ export function LeaveApplyForm({ onSuccess }: LeaveApplyFormProps) {
   const workingDays = rangeValid ? calculateWorkingDays(new Date(fromDate), new Date(toDate), holidayKeys) : 0;
   const withoutHolidays = rangeValid ? calculateWorkingDays(new Date(fromDate), new Date(toDate)) : 0;
   const holidaysInRange = withoutHolidays - workingDays;
+  const pool = balance?.pools.find((p) => p.type === selectedType);
+  const beforeNewRule = !!fromDate && fromDate < '2027-01-01';
 
 
   const onSubmit = async (data: FormValues) => {
@@ -90,16 +92,16 @@ export function LeaveApplyForm({ onSuccess }: LeaveApplyFormProps) {
             <option key={t.value} value={t.value}>{t.label}</option>
           ))}
         </select>
-        {selectedType === 'EARNED' && balance && balance.stage !== 'CONFIRMED' && (
-          <p className="text-xs text-amber-700 dark:text-amber-400 mt-1">{balance.eligibilityNote}</p>
-        )}
-        {selectedType === 'EARNED' && balance && balance.stage === 'CONFIRMED' && (
+        {pool && (
           <p className="text-xs text-gray-400 dark:text-violet-300/45 mt-1">
-            {balance.available} {balance.available === 1 ? 'day' : 'days'} available (1.5 days earned every month).
-            {workingDays > balance.available && (
-              <span className="text-status-absent"> This request is longer than your balance, so {Math.round((workingDays - balance.available) * 100) / 100} days will be unpaid.</span>
+            {pool.available} of {pool.allowance} {pool.allowance === 1 ? 'day' : 'days'} of {pool.label} left for {balance!.year}.
+            {workingDays > pool.available && !beforeNewRule && (
+              <span className="text-status-absent"> This request is longer than your {pool.short} balance, so {Math.round((workingDays - pool.available) * 100) / 100} days will be unpaid.</span>
             )}
           </p>
+        )}
+        {beforeNewRule && selectedType !== 'LOP' && (
+          <p className="text-xs text-amber-700 dark:text-amber-400 mt-1">Days before 1 January 2027 are counted by the old leave rule.</p>
         )}
         {selectedType === 'LOP' && (
           <p className="text-xs text-gray-400 dark:text-violet-300/45 mt-1">Loss of pay is unpaid leave: the days are deducted from your salary.</p>

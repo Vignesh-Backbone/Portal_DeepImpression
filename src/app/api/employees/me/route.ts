@@ -38,11 +38,9 @@ export async function GET() {
     // Office / remote / hybrid, set by HR in the details form (only the label is sent)
     const workLocation = detailsRow?.workLocation ?? null;
 
-    // Paid-leave balance for this accounting year
+    // Casual, Sick and Privilege Leave for this calendar year
     const leave = await getLeaveSummary(user.id);
-    const leaveBalances = [{
-      type: 'EARNED', allowance: leave.carriedForward + leave.earnedSoFar, used: leave.used, remaining: leave.available,
-    }];
+    const leaveBalances = leave.pools.map((p) => ({ type: p.type, allowance: p.allowance, used: p.used, remaining: p.available }));
 
     // Attendance this month
     const now   = new Date();

@@ -32,9 +32,9 @@ interface MemberRow {
 // ── Leave type config ─────────────────────────────────────────────────────────
 
 const LEAVE_COLORS: Record<LeaveType, { bar: string; dot: string; label: string }> = {
-  EARNED:    { bar: 'bg-brand/20 border-brand/40 text-brand',                           dot: 'bg-brand',         label: 'Paid leave' },
-  SICK:      { bar: 'bg-emerald-500/20 border-emerald-500/40 text-emerald-600',          dot: 'bg-emerald-500',   label: 'Paid Leave' },
-  CASUAL:    { bar: 'bg-amber-500/20 border-amber-500/40 text-amber-600',               dot: 'bg-amber-500',     label: 'Paid Leave' },
+  EARNED:    { bar: 'bg-brand/20 border-brand/40 text-brand',                           dot: 'bg-brand',         label: 'Privilege leave' },
+  SICK:      { bar: 'bg-emerald-500/20 border-emerald-500/40 text-emerald-600',          dot: 'bg-emerald-500',   label: 'Sick leave' },
+  CASUAL:    { bar: 'bg-amber-500/20 border-amber-500/40 text-amber-600',               dot: 'bg-amber-500',     label: 'Casual leave' },
   LOP:       { bar: 'bg-rose-500/20 border-rose-500/40 text-rose-600',                  dot: 'bg-rose-500',      label: 'Unpaid (LOP)' },
   COMP_OFF:  { bar: 'bg-violet-500/20 border-violet-500/40 text-violet-600',            dot: 'bg-violet-500',    label: 'Comp-Off'  },
   MATERNITY: { bar: 'bg-pink-500/20 border-pink-500/40 text-pink-600',                  dot: 'bg-pink-500',      label: 'Maternity' },
@@ -252,7 +252,7 @@ export function TeamLeaveCalendar() {
 
       {/* Legend */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-4 pt-4 border-t border-gray-100 dark:border-violet-900/40">
-        {(Object.entries(LEAVE_COLORS) as [LeaveType, typeof LEAVE_COLORS[LeaveType]][]).filter(([type]) => type === 'EARNED' || type === 'LOP').map(([, cfg]) => (
+        {(Object.entries(LEAVE_COLORS) as [LeaveType, typeof LEAVE_COLORS[LeaveType]][]).filter(([type]) => ['CASUAL', 'SICK', 'EARNED', 'LOP'].includes(type)).map(([, cfg]) => (
           <div key={cfg.label} className="flex items-center gap-1.5">
             <div className={cn('w-2 h-2 rounded-full', cfg.dot)} />
             <span className="text-xs text-gray-400 dark:text-violet-300/45">{cfg.label}</span>
