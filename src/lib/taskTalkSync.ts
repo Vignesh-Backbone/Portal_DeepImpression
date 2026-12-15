@@ -90,9 +90,9 @@ export async function progressFromTalk(ctx: TalkContext, a: {
   const tasks: MailTask[] = rows.map((r) => ({ id: r.id, humanId: r.humanId, title: r.title, description: r.description, status: r.status, client: r.client?.name ?? null, due: r.dueDate }));
   const brand = a.clientId ? ctx.clients.find((c) => c.id === a.clientId)?.name : null;
   const res = await ctx.ai.messages.create({
-    model: MODEL, max_tokens: 1500,
+    model: MODEL, max_tokens: 8000, output_config: { effort: 'low' },
     system: [{ type: 'text', text: TALK_SYSTEM, cache_control: { type: 'ephemeral' } }],
-    tools: [REPORT_MOVES], tool_choice: { type: 'tool', name: REPORT_MOVES.name },
+    tools: [REPORT_MOVES], tool_choice: { type: 'auto' },
     messages: [{ role: 'user', content: talkPrompt(`${a.where}${brand ? ` (brand: ${brand})` : ''}`, a.lines, tasks, { team: ctx.team.map((p) => ({ name: p.name ?? p.email, email: p.email })), brands: ctx.clients.map((c) => c.name) }) }],
   });
   const use = res.content.find((b) => b.type === 'tool_use');

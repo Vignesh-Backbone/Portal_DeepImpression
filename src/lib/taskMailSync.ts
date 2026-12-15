@@ -106,9 +106,9 @@ export async function scanTaskMail(days = 2, budgetMs = 50_000): Promise<TaskSca
       const body = cleanBody(mail.body);
       out.read++;
       const res = await ai.messages.create({
-        model: MODEL, max_tokens: 1500,
+        model: MODEL, max_tokens: 8000, output_config: { effort: 'low' },
         system: [{ type: 'text', text: TASK_MAIL_SYSTEM, cache_control: { type: 'ephemeral' } }],
-        tools: [REPORT_MOVES], tool_choice: { type: 'tool', name: REPORT_MOVES.name },
+        tools: [REPORT_MOVES], tool_choice: { type: 'auto' },
         messages: [{ role: 'user', content: taskMailPrompt({ subject: mail.subject, fromName: sender.name ?? mail.fromName, to: mail.to, cc: mail.cc, at: mail.at, body }, tasks, { team: team.map((p) => ({ name: p.name ?? p.email, email: p.email })), brands: clients.map((c) => c.name) }) }],
       });
       const use = res.content.find((b) => b.type === 'tool_use');

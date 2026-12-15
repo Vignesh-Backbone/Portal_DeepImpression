@@ -101,7 +101,9 @@ Separately, list NEW work (new_tasks) that someone clearly asked a team member t
 - the brand must be one of the brands listed, or empty;
 - title: a short action, e.g. "Share Fulva A+ content"; due: the date asked for as YYYY-MM-DD, or empty;
 - copy the words that ask for the work into evidence;
-- nothing for greetings, thanks, FYIs, questions already answered in the conversation, or work already done in it. At most 3. Report none when unsure.`;
+- nothing for greetings, thanks, FYIs, questions already answered in the conversation, or work already done in it. At most 3. Report none when unsure.
+
+Always answer by calling the report_progress tool exactly once, with empty lists when there is nothing to report. Do not answer in plain text.`;
 
 const when = (d: Date) => d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 const day = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });

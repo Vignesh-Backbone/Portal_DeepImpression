@@ -44,7 +44,9 @@ Separately, list NEW work the mail asks for or commits to that none of the liste
 - the owner must be one of the team members listed (by their email); the brand must be one of the brands listed, or empty when the work is for no brand;
 - title: a short action, e.g. "Share Fulva A+ content"; due: the date the mail asks for as YYYY-MM-DD, or empty;
 - copy the mail's own words that ask for the work into evidence;
-- nothing for greetings, thanks, FYIs, newsletters, automatic notifications, or work that is already done in this very mail. At most 3. Report none when unsure.`;
+- nothing for greetings, thanks, FYIs, newsletters, automatic notifications, or work that is already done in this very mail. At most 3. Report none when unsure.
+
+Always answer by calling the report_progress tool exactly once, with empty lists when there is nothing to report. Do not answer in plain text.`;
 
 const day = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
 
