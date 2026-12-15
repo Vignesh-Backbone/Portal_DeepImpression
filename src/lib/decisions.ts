@@ -88,8 +88,15 @@ export function approvalDecision(leaves: number, regularizations: number): Decis
 
 const FOLLOW_UPLOADS = new Set(['Cash position cannot be read yet', 'Bank balance is out of date']);
 
-/** Vineeth's share of the money calls: what is owed to Backbone and what Backbone has to pay, not the file chasing. */
-export const ownerMoney = (items: Decision[]): Decision[] => items.filter((d) => !FOLLOW_UPLOADS.has(d.title));
+/**
+ * Vineeth's share of the money calls: what is owed to Backbone and what Backbone has to pay, not the file chasing.
+ * Without a Tally Day Book nothing owed can be read, so that is said once: an empty list would look like "all paid".
+ */
+export function ownerMoney(c: CashInput): Decision[] {
+  const items = cashDecisions(c).filter((d) => !FOLLOW_UPLOADS.has(d.title));
+  if (!c.tallyThrough) items.push({ tone: 'warn', label: 'Money to collect', title: 'Pending client payments cannot be read yet', detail: 'No Tally Day Book is on the Desk, so it cannot tell who still owes Backbone.', action: 'Ask for the Day Book upload.', href: '/finance' });
+  return items;
+}
 
 /**
  * The share of whoever runs finance and operations without the Finance section: payments falling due and files to

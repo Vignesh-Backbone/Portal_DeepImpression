@@ -56,7 +56,7 @@ export async function GET() {
       dueSoon: renewalsBetween(subs as SubLike[], today, plusDays(today, 7)).map((r) => ({ name: r.name, date: r.date, amount: r.amount })),
     };
     if (role === 'OPS') return opsMoney(cash);
-    if (role === 'OWNER') return ownerMoney(cashDecisions(cash));
+    if (role === 'OWNER') return ownerMoney(cash);
     return [...cashDecisions(cash), ...await approvals()];
   };
 

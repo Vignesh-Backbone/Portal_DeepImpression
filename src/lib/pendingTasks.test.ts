@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { groupPending, myPending } from './pendingTasks';
 import type { GridTask } from './taskGrid';
-import { approvalDecision, brandDecisions, cashDecisions, leadDecisions, opsMoney, rankDecisions, uploadDecisions } from './decisions';
+import { approvalDecision, brandDecisions, cashDecisions, leadDecisions, opsMoney, ownerMoney, rankDecisions, uploadDecisions } from './decisions';
 import { alertRole, ROLE_AREAS } from './alertOwners';
 
 const P = (id: string, name: string) => ({ id, name, avatarUrl: null });
@@ -82,6 +82,11 @@ describe('who gets which dashboard alert', () => {
     const text = JSON.stringify(opsMoney(c));
     expect(text).not.toMatch(/1,23,456|123456|Owes Ltd|98,765/);
     expect(opsMoney(c).every((d) => d.href === '')).toBe(true);
+  });
+  it('tells Vineeth when pending payments cannot be read, instead of showing nothing', () => {
+    const c = { today: '2026-12-15', bankTotal: null, bankAsOf: null, tallyThrough: null, receivables: [], dueSoon: [] };
+    expect(ownerMoney(c).map((d) => d.title)).toEqual(['Pending client payments cannot be read yet']);
+    expect(ownerMoney({ ...c, tallyThrough: '2026-12-14' })).toEqual([]);
   });
   it('raises replies first, then follow-ups due, then quiet proposals', () => {
     const l = (o: object) => ({ id: 'x', name: 'N', company: 'Co', stage: 'PROPOSAL', nextFollowUp: null, reply: null, lastTouch: '2026-12-15', ...o });
