@@ -69,6 +69,7 @@ export function buildAction(kind: string, input: Record<string, unknown>, found:
       const from = str(input.fromDate), to = str(input.toDate) || from;
       if (!DAY.test(from) || !DAY.test(to) || to < from) return 'fromDate and toDate must be YYYY-MM-DD, with toDate on or after fromDate.';
       if (from < today) return 'Leave can only be applied for today or later here.';
+      if (type !== 'LOP' && from < '2027-01-01') return 'Casual, Sick and Privilege Leave start on 1 January 2027. Before that only LOP can be applied for: ask the person.';
       const reason = str(input.reason, 500);
       if (reason.length < 10) return 'A leave needs a reason of at least 10 characters. Ask the person.';
       const when = from === to ? niceDay(from) : `${niceDay(from)} to ${niceDay(to)}`;

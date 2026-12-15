@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { opensTooEarly, BEFORE_START_MESSAGE } from '@/lib/leavePolicy';
 
 export const leaveRequestSchema = z.object({
   leaveType: z.enum(['CASUAL', 'SICK', 'EARNED', 'LOP']),
@@ -9,6 +10,9 @@ export const leaveRequestSchema = z.object({
 }).refine(
   (d) => new Date(d.fromDate) <= new Date(d.toDate),
   { message: 'End date must be on or after start date', path: ['toDate'] },
+).refine(
+  (d) => !opensTooEarly(d.leaveType, d.fromDate),
+  { message: BEFORE_START_MESSAGE, path: ['fromDate'] },
 );
 
 export const leaveActionSchema = z.object({

@@ -25,6 +25,15 @@ export const POOL_LABELS: Record<PoolType, string> = { CASUAL: 'Casual Leave', S
 export const POOL_SHORT: Record<PoolType, string> = { CASUAL: 'CL', SICK: 'SL', EARNED: 'PL' };
 
 /** What a person can apply for. */
+/** The first day Casual, Sick and Privilege Leave can be taken (yyyy-MM-dd). Before it only loss of pay can be applied for. */
+export const NEW_POLICY_START = `${NEW_POLICY_YEAR}-01-01`;
+export const BEFORE_START_MESSAGE = 'Casual, Sick and Privilege Leave can be taken only from 1 January 2027. For earlier dates apply for Loss of Pay.';
+
+/** True when a request uses a paid balance for a day before 1 January 2027. */
+export function opensTooEarly(type: string, fromDate: string): boolean {
+  return isPoolType(type) && fromDate.slice(0, 10) < NEW_POLICY_START;
+}
+
 export const APPLY_TYPES = ['CASUAL', 'SICK', 'EARNED', 'LOP'] as const;
 
 /** Leave on these months is counted by the new rule. */

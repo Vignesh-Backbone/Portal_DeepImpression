@@ -8,6 +8,7 @@ import { cn, calculateWorkingDays } from '@/lib/utils';
 import { LEAVE_TYPE_OPTIONS } from '@/lib/constants';
 import { useApplyLeave, useLeaveBalance } from '@/hooks/useLeaves';
 import { useHolidays } from '@/hooks/useHolidays';
+import { opensTooEarly, BEFORE_START_MESSAGE, NEW_POLICY_START } from '@/lib/leavePolicy';
 
 // ── Schema ────────────────────────────────────────────────────────────────────
 
@@ -19,6 +20,9 @@ const schema = z.object({
 }).refine((d) => new Date(d.fromDate) <= new Date(d.toDate), {
   message: 'End date must be on or after start date',
   path:    ['toDate'],
+}).refine((d) => !opensTooEarly(d.leaveType, d.fromDate), {
+  message: BEFORE_START_MESSAGE,
+  path:    ['fromDate'],
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -58,7 +62,8 @@ export function LeaveApplyForm({ onSuccess }: LeaveApplyFormProps) {
   const withoutHolidays = rangeValid ? calculateWorkingDays(new Date(fromDate), new Date(toDate)) : 0;
   const holidaysInRange = withoutHolidays - workingDays;
   const pool = balance?.pools.find((p) => p.type === selectedType);
-  const beforeNewRule = !!fromDate && fromDate < '2027-01-01';
+  const beforeNewRule = !!fromDate && opensTooEarly(selectedType, fromDate);
+  const minDate = selectedType === 'LOP' ? undefined : NEW_POLICY_START;
 
 
   const onSubmit = async (data: FormValues) => {
@@ -100,8 +105,8 @@ export function LeaveApplyForm({ onSuccess }: LeaveApplyFormProps) {
             )}
           </p>
         )}
-        {beforeNewRule && selectedType !== 'LOP' && (
-          <p className="text-xs text-amber-700 dark:text-amber-400 mt-1">Days before 1 January 2027 are counted by the old leave rule.</p>
+        {selectedType !== 'LOP' && balance?.startsOn && (
+          <p className="text-xs text-amber-700 dark:text-amber-400 mt-1">{BEFORE_START_MESSAGE}</p>
         )}
         {selectedType === 'LOP' && (
           <p className="text-xs text-gray-400 dark:text-violet-300/45 mt-1">Loss of pay is unpaid leave: the days are deducted from your salary.</p>
@@ -117,6 +122,7 @@ export function LeaveApplyForm({ onSuccess }: LeaveApplyFormProps) {
           </label>
           <input
             type="date"
+            min={minDate}
             {...register('fromDate')}
             className={cn(fieldClass(!!errors.fromDate), 'dark:[color-scheme:dark]')}
           />
@@ -128,6 +134,7 @@ export function LeaveApplyForm({ onSuccess }: LeaveApplyFormProps) {
           </label>
           <input
             type="date"
+            min={minDate}
             {...register('toDate')}
             className={cn(fieldClass(!!errors.toDate), 'dark:[color-scheme:dark]')}
           />

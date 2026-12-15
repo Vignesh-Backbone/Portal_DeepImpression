@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   leaveEligibility, resolveStage, fiscalYearLabel, fiscalYearMonths, fiscalYearOf, isPoolType, simulateYear,
-  allowanceFor, availableAfter, simulateCalendarYear, usesNewPolicy, LEAVE_RULE_LINES, type LeaveDay,
+  allowanceFor, availableAfter, simulateCalendarYear, usesNewPolicy, opensTooEarly, LEAVE_RULE_LINES, type LeaveDay,
 } from './leavePolicy';
 
 describe('from 1 January 2027: CL 5, SL 5, PL 8 a calendar year', () => {
@@ -160,5 +160,14 @@ describe('who earns leave: interns, probation, confirmed', () => {
   it('explains itself in plain words', () => {
     expect(leaveEligibility({ stage: 'INTERN', createdAt: created }, now).summary).toMatch(/Interns do not earn paid leave/);
     expect(leaveEligibility({ stage: 'PROBATION', joiningDate: joined, createdAt: created }, now).summary).toMatch(/On probation until 28 December 2026/);
+  });
+});
+
+describe('the new balances open on 1 January 2027', () => {
+  it('refuses CL, SL and PL for December 2026 but allows loss of pay', () => {
+    expect(opensTooEarly('CASUAL', '2026-12-24')).toBe(true);
+    expect(opensTooEarly('EARNED', '2026-12-31T00:00:00.000Z')).toBe(true);
+    expect(opensTooEarly('SICK', '2027-01-01')).toBe(false);
+    expect(opensTooEarly('LOP', '2026-12-24')).toBe(false);
   });
 });

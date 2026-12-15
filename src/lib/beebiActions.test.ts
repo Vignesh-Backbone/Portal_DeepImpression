@@ -34,8 +34,10 @@ describe('buildAction', () => {
     expect(typeof buildAction('create_task', { title: 'x' }, { client: { id: 'c1', name: 'B' } }, today)).toBe('string');
   });
   it('applies leave for future dates with a real reason', () => {
-    const a = ok(buildAction('apply_leave', { fromDate: '2026-12-20', reason: 'Family function at home' }, {}, today));
-    expect(a.body).toEqual({ leaveType: 'CASUAL', fromDate: '2026-12-20', toDate: '2026-12-20', reason: 'Family function at home' });
+    const a = ok(buildAction('apply_leave', { fromDate: '2027-01-05', reason: 'Family function at home' }, {}, today));
+    expect(a.body).toEqual({ leaveType: 'CASUAL', fromDate: '2027-01-05', toDate: '2027-01-05', reason: 'Family function at home' });
+    expect(typeof buildAction('apply_leave', { fromDate: '2026-12-20', reason: 'Family function at home' }, {}, today)).toBe('string');
+    expect(ok(buildAction('apply_leave', { leaveType: 'LOP', fromDate: '2026-12-20', reason: 'Family function at home' }, {}, today)).body).toMatchObject({ leaveType: 'LOP' });
     expect(typeof buildAction('apply_leave', { fromDate: '2026-12-01', reason: 'Family function at home' }, {}, today)).toBe('string');
     expect(typeof buildAction('apply_leave', { fromDate: '2026-12-20', reason: 'short' }, {}, today)).toBe('string');
   });

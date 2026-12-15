@@ -7,6 +7,7 @@ import { calculateWorkingDays, formatDate } from '@/lib/utils';
 import { getHolidayKeySet } from '@/lib/holidaysDb';
 import { sendEmail, FROM_HEADER } from '@/lib/mailer';
 import { leaveTypeLabel } from '@/lib/constants';
+import { opensTooEarly, BEFORE_START_MESSAGE } from '@/lib/leavePolicy';
 import type { LeaveType, Role } from '@prisma/client';
 
 const leaveFormSchema = z.object({
@@ -14,7 +15,10 @@ const leaveFormSchema = z.object({
   fromDate:  z.string().min(1, 'Start date is required'),
   toDate:    z.string().min(1, 'End date is required'),
   reason:    z.string().min(10, 'Reason must be at least 10 characters long'),
-});
+}).refine(
+  (d) => !opensTooEarly(d.leaveType, d.fromDate),
+  { message: BEFORE_START_MESSAGE, path: ['fromDate'] },
+);
 
 interface SessionUser {
   id:        string;

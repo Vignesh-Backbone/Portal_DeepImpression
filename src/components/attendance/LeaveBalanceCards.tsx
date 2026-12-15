@@ -38,14 +38,14 @@ export function LeaveBalanceCards({ balance }: { balance?: LeaveBalanceItem }) {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {balance.pools.map((p) => (
           <Card key={p.type} label={`${p.label} (${p.short})`} value={p.available} of={p.allowance} tone="text-brand"
-            note={p.used > 0 ? `${days(p.used)} taken${p.unpaid > 0 ? `, ${days(p.unpaid)} unpaid` : ''}` : 'None taken yet'} />
+            note={balance.startsOn ? 'Opens on 1 January 2027' : p.used > 0 ? `${days(p.used)} taken${p.unpaid > 0 ? `, ${days(p.unpaid)} unpaid` : ''}` : 'None taken yet'} />
         ))}
         <Card label="Unpaid (LOP)" value={balance.unpaid} tone={balance.unpaid > 0 ? 'text-status-absent' : 'text-gray-900 dark:text-white'}
           note="Days beyond a balance, and loss-of-pay leave" />
       </div>
       <p className="text-xs text-gray-400 dark:text-violet-300/45">
         {balance.startsOn
-          ? `These balances start on 1 January ${balance.year}. Leave before then is counted by the old rule.`
+          ? `These balances open on 1 January ${balance.year}: Casual, Sick and Privilege Leave cannot be taken before then (only Loss of Pay).`
           : `Leave year January to December ${balance.year}.`}
         {' '}Each kind of leave uses only its own balance; days beyond it are unpaid. Balances reset on 1 January.
       </p>
