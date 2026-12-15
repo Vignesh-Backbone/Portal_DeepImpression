@@ -690,8 +690,8 @@ export function registerMcpTools(server: McpServer, ctx: DeskContext) {
   server.tool(
     'sync_amazon_account',
     'Refresh one Amazon Ads account from Amazon right now (its name, currency, timezone and whether Amazon still lists it for our login). '
-      + 'days N also re-pulls the reports for the last N days (admins up to 90, others up to 7); they arrive within about 15-30 minutes, '
-      + 'since Amazon builds each report in 1-15 minutes. Desk already pulls yesterday every morning at 08:00 IST. '
+      + 'days N also re-pulls the reports for the last N days (admins up to 90, others up to 7); Amazon builds each report in 1-15 minutes, '
+      + 'so call this again about 15 minutes later (without days) to collect them; otherwise the next daily run does. Desk already pulls yesterday every morning at 08:00 IST. '
     + 'checkWrite true (Admin only) also tests whether Desk may change the account, by re-saving one campaign with the state it already has; '
     + 'nothing changes in the account. Allowed for admins and for people who may see the account\'s client.',
     {
@@ -821,6 +821,107 @@ export function registerMcpTools(server: McpServer, ctx: DeskContext) {
       catch (e) { return toolErr(e); }
     },
   );
+  // ── Amazon changes: preview -> the person says yes -> apply; undo within 7 days ──
+  // Every rule (bids +-30%, budgets +-50%, 50 items, never delete, approvers, kill switch) is enforced by Desk, not here.
+
+  const amazonChangeItems = z.array(z.record(z.string(), z.unknown())).min(1).max(50);
+
+  server.tool(
+    'amazon_preview_change',
+    'Preview an Amazon ads change. Changes NOTHING on Amazon: it reads the live values, checks Desk\'s rules and returns a changeId '
+    + 'with each item\'s before and after. Show the person every item, then call amazon_apply_change only after they clearly say yes. '
+    + 'Rules enforced by Desk: bids move at most 30% and budgets at most 50% per step, at most 50 items, nothing is deleted, the account '
+    + 'must have Changes switched on, and only the client\'s Amazon approvers can apply. change.type and its items:\n'
+    + '- bid: { adType: SP|SB|SD, targetId (keyword or target id), bid OR changePercent }\n'
+    + '- budget: { adType, campaignId, budget OR changePercent } (daily budget)\n'
+    + '- state: { adType, entity: campaign|adGroup|keyword|target, id, state: ENABLED|PAUSED }\n'
+    + '- negative: { adType: SP|SB, campaignId, adGroupId? (needed for SB and for ASINs), keywordText + matchType NEGATIVE_EXACT|NEGATIVE_PHRASE, OR asin }\n'
+    + '- keyword: { adType: SP|SB, campaignId, adGroupId, keywordText, matchType EXACT|PHRASE|BROAD, bid }\n'
+    + 'Take ids from amazon_keywords_targets, amazon_search_terms and amazon_budget_status. The preview expires after 30 minutes.',
+    {
+      accountId: z.string().describe('Desk Amazon account id (from list_amazon_accounts)'),
+      reason:    z.string().max(500).optional().describe('Why, in one line (kept in the change log)'),
+      change:    z.object({
+        type:  z.enum(['bid', 'budget', 'state', 'negative', 'keyword']),
+        items: amazonChangeItems,
+      }),
+    },
+    async (args) => {
+      try { return ok(await desk.post('/api/amazon/changes', args)); }
+      catch (e) { return toolErr(e); }
+    },
+  );
+
+  server.tool(
+    'amazon_apply_change',
+    'Apply a previewed Amazon change on Amazon. Call ONLY after the person has seen the preview and said yes to it in this conversation. '
+    + 'Only the client\'s Amazon approvers can apply; Desk checks every value again against Amazon and skips anything changed since the preview.',
+    { changeId: z.string().describe('changeId from amazon_preview_change') },
+    async ({ changeId }) => {
+      try { return ok(await desk.post(`/api/amazon/changes/${changeId}/apply`, {})); }
+      catch (e) { return toolErr(e); }
+    },
+  );
+
+  server.tool(
+    'amazon_undo_change',
+    'Undo an applied Amazon change (within 7 days): puts back the old bids, budgets and states, and archives negatives and keywords Desk added. '
+    + 'Items changed again on Amazon since are left alone. Approvers only; confirm with the person first.',
+    { changeId: z.string().describe('changeId from amazon_preview_change or amazon_change_log') },
+    async ({ changeId }) => {
+      try { return ok(await desk.post(`/api/amazon/changes/${changeId}/undo`, {})); }
+      catch (e) { return toolErr(e); }
+    },
+  );
+
+  server.tool(
+    'amazon_change_log',
+    'The Amazon changes Desk made (or previewed) for the accounts you may see: who, when, each item\'s before and after, and Amazon\'s answer. '
+    + 'Newest first. Status is PREVIEW, APPLIED, PARTIAL, FAILED, UNDONE, UNDO_PARTIAL or EXPIRED (expired are hidden unless asked for).',
+    {
+      accountId: z.string().optional().describe('Desk Amazon account id (from list_amazon_accounts)'),
+      clientId:  z.string().optional().describe('Only this client (from list_clients)'),
+      status:    z.string().optional(),
+      limit:     z.number().int().min(1).max(100).optional(),
+    },
+    async (args) => {
+      try { return ok(await desk.get(`/api/amazon/changes${qs(args)}`)); }
+      catch (e) { return toolErr(e); }
+    },
+  );
+
+  server.tool(
+    'amazon_changes_switch',
+    'Read or set the Amazon kill switch. With no "paused", says whether Desk may change Amazon right now. paused:true stops every apply '
+    + 'at once (undo still works); paused:false resumes. Setting it is for admins only.',
+    {
+      paused: z.boolean().optional(),
+      reason: z.string().max(300).optional(),
+    },
+    async ({ paused, reason }) => {
+      try {
+        if (paused === undefined) return ok(await desk.get('/api/amazon/changes/settings'));
+        return ok(await desk.patch('/api/amazon/changes/settings', { paused, reason }));
+      } catch (e) { return toolErr(e); }
+    },
+  );
+
+  server.tool(
+    'set_amazon_approvers',
+    'Set who may apply and undo Amazon changes for one client (admins only). Replaces the whole list; send [] to remove all. '
+    + 'Take user ids from list_employees. Read the current approvers with no userIds.',
+    {
+      clientId: z.string().describe('Client id (from list_clients)'),
+      userIds:  z.array(z.string()).max(20).optional(),
+    },
+    async ({ clientId, userIds }) => {
+      try {
+        if (!userIds) return ok(await desk.get(`/api/amazon/approvers${qs({ clientId })}`));
+        return ok(await desk.put('/api/amazon/approvers', { clientId, userIds }));
+      } catch (e) { return toolErr(e); }
+    },
+  );
+
 
   server.tool(
     'list_cases',

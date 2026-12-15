@@ -9,7 +9,7 @@ export const maxDuration = 60;
 /**
  * GET /api/cron/amazon-daily - 08:00 IST. Queues yesterday's reports for every tracked account (and the first-connect
  * history for new ones), then tidies storage: weeks older than 60 days rolled up, anything older than 13 months removed.
- * Also posts yesterday's Amazon changes to Slack. The 15-minute amazon-reports worker does the Amazon calls.
+ * Also posts yesterday's Amazon changes to Slack. The amazon-reports worker (six daily runs) does the Amazon calls.
  */
 export async function GET(req: NextRequest) {
   const denied = cronUnauthorized(req);

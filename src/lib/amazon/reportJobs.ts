@@ -12,12 +12,12 @@ import {
 
 // Reporting v3 is asynchronous (1-15 minutes per report), so the work is split:
 //   queue*      - decide which reports are needed and save them as QUEUED jobs (cheap, no Amazon calls)
-//   runWorker   - every 15 minutes: submit queued jobs, poll pending ones, download finished files and save the rows
+//   runWorker   - six daily cron runs (and after a manual sync): submit queued jobs, poll pending ones, download finished files and save the rows
 //   housekeep   - roll rows older than 60 days up to weeks (all but campaigns), delete anything older than 13 months
 
 const CREATE_TYPE = 'application/vnd.createasyncreportrequest.v3+json';
 const MAX_ATTEMPTS = 3;
-const MAX_CHECKS = 48; // 12 hours at one check every 15 minutes
+const MAX_CHECKS = 12; // about 2 days at six worker runs a day (Vercel Hobby allows only daily crons)
 
 type Account = Pick<AmazonAdAccount, 'id' | 'profileId' | 'apiHost' | 'connectionId' | 'timezone'>;
 

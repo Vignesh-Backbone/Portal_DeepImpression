@@ -4,7 +4,7 @@ import { runWorker } from '@/lib/amazon/reportJobs';
 
 export const maxDuration = 60;
 
-/** GET /api/cron/amazon-reports - every 15 minutes: submit queued Amazon reports, check pending ones, save finished ones. */
+/** GET /api/cron/amazon-reports - six daily runs (03-11 UTC; Hobby allows only daily crons): submit queued Amazon reports, check pending ones, save finished ones. */
 export async function GET(req: NextRequest) {
   const denied = cronUnauthorized(req);
   if (denied) return denied;

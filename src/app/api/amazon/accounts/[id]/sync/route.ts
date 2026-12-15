@@ -7,7 +7,7 @@ import { checkWriteAccess, profileToFields } from '@/lib/amazon/accounts';
 import { amazonScopeOf, canSeeClient } from '@/lib/amazon/access';
 import { getAccessToken } from '@/lib/amazon/connection';
 import { isRegion } from '@/lib/amazon/regions';
-import { queueManual } from '@/lib/amazon/reportJobs';
+import { queueManual, runWorker } from '@/lib/amazon/reportJobs';
 
 export const maxDuration = 60;
 
@@ -15,7 +15,8 @@ const schema = z.object({ checkWrite: z.boolean().optional(), days: z.number().i
 
 // ── POST - refresh one account now ────────────────────────────────────────────
 // Re-reads the account's details from Amazon. days:N also queues the reports for the last N days (admins up to 90,
-// others up to 7); the 15-minute worker fetches them. checkWrite:true (admins only) tests whether Desk may change it.
+// others up to 7). Every sync also runs the report worker once (submit queued reports, save finished ones), so
+// calling it again ~15 minutes later collects them; otherwise the six daily worker runs do. checkWrite:true (admins only) tests whether Desk may change it.
 // Allowed for admins and for anyone who may see the account's client.
 
 export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
@@ -48,7 +49,11 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
     await prisma.amazonAdAccount.update({ where: { id }, data: { ...fields, lastSeenAt: new Date(), lastSyncError: null } });
     const write = parsed.data.checkWrite ? await checkWriteAccess(account) : null;
     const queued = parsed.data.days ? await queueManual({ ...account, timezone: fields.timezone }, parsed.data.days) : 0;
-    return NextResponse.json({ data: { id, name: fields.name, refreshed: true, write, queued, note: queued ? 'Reports queued: Amazon takes 1-15 minutes each, and Desk collects them every 15 minutes.' : undefined } });
+    const worker = await runWorker(25_000).catch((e) => ({ error: (e as Error).message }));
+    return NextResponse.json({ data: {
+      id, name: fields.name, refreshed: true, write, queued, worker,
+      note: queued ? 'Reports queued and sent to Amazon (1-15 minutes each). Sync again in about 15 minutes to collect them, or the next daily run (09:30-16:30 IST) will.' : undefined,
+    } });
   } catch (e) {
     if (e instanceof AmazonApiError) {
       await prisma.amazonAdAccount.update({ where: { id }, data: { lastSyncError: e.message.slice(0, 300) } }).catch(() => {});
