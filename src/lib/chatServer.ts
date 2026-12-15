@@ -36,14 +36,19 @@ export async function peopleNames(ids: string[]) {
 
 export async function roomsFor(userId: string) {
   const rooms = await prisma.chatRoom.findMany({ where: { memberIds: { has: userId } }, orderBy: { updatedAt: 'desc' }, take: 200 });
-  const [unread, people] = await Promise.all([unreadByRoom(userId, rooms), peopleNames(rooms.flatMap((r) => r.memberIds))]);
+  const clientIds = [...new Set(rooms.map((r) => r.clientId).filter((x): x is string => !!x))];
+  const [unread, people, logos] = await Promise.all([
+    unreadByRoom(userId, rooms), peopleNames(rooms.flatMap((r) => r.memberIds)),
+    clientIds.length ? prisma.client.findMany({ where: { id: { in: clientIds } }, select: { id: true, logoUrl: true } }) : [],
+  ]);
+  const logoOf = new Map(logos.map((c) => [c.id, c.logoUrl]));
   const names = new Map([...people].map(([id, p]) => [id, p.name]));
   return rooms
     .map((r) => {
       const other = r.kind === 'DIRECT' ? people.get(r.memberIds.find((id) => id !== userId) ?? '') : undefined;
       return {
         id: r.id, kind: r.kind, name: r.name, title: roomTitle(r, userId, names), clientId: r.clientId, muted: (r.mutedBy ?? []).includes(userId),
-        avatarUrl: other?.avatarUrl ?? null,
+        avatarUrl: r.kind === 'GROUP' ? groupPhoto(r, logoOf) : other?.avatarUrl ?? null,
         members: r.memberIds.map((id) => ({ id, name: people.get(id)?.name ?? 'Someone', avatarUrl: people.get(id)?.avatarUrl ?? null })),
         lastMessageAt: r.lastMessageAt, lastMessageText: r.lastMessageText,
         lastAuthorName: r.lastAuthorId ? (r.lastAuthorId === userId ? 'You' : people.get(r.lastAuthorId)?.name?.split(' ')[0] ?? null) : null,
@@ -76,4 +81,9 @@ export async function chatAlerts(userId: string, rooms: { id: string; kind: stri
     roomId: r.id, kind: r.kind as 'DIRECT' | 'GROUP', title: roomTitle(r, userId, names),
     author: names.get(r.lastAuthorId ?? '') ?? 'Someone', text: r.lastMessageText ?? '', at: r.lastMessageAt!.toISOString(), unread: unread.get(r.id) ?? 0,
   }));
+}
+
+/** A group's picture: its own photo, else (brand group) the brand's logo, else none. */
+export function groupPhoto(r: { photoUrl?: string | null; clientId?: string | null }, logoOf: Map<string, string | null>): string | null {
+  return r.photoUrl || (r.clientId ? logoOf.get(r.clientId) ?? null : null);
 }

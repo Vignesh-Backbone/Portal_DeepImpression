@@ -3,11 +3,12 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { format, isToday, isYesterday } from 'date-fns';
-import { ArrowLeft, Bell, BellOff, Building2, CheckSquare, MessageCircle, Plus, Search, Send, Trash2, Users, X } from 'lucide-react';
+import { ArrowLeft, Bell, BellOff, Building2, Camera, CheckSquare, MessageCircle, Plus, Search, Send, Trash2, Users, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
 import { useEmployeeList } from '@/hooks/useTasks';
-import { useBrandTeam, useChatMessageAction, useChatMessages, useChatRooms, useEditGroup, useSendChat, useStartChat, type ChatMessageItem } from '@/hooks/useChat';
+import { useBrandTeam, useGroupPhoto, useChatMessageAction, useChatMessages, useChatRooms, useEditGroup, useSendChat, useStartChat, type ChatMessageItem } from '@/hooks/useChat';
 import { useClients } from '@/hooks/useClients';
 import { UserAvatar } from '@/components/shared/UserAvatar';
 import { TaskLink } from '@/components/tasks/TaskLink';
@@ -68,7 +69,7 @@ function ChatPage() {
             <button key={r.id} onClick={() => open(r.id)}
               className={cn('flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-gray-50 dark:hover:bg-surface-dark-2', r.id === roomId && 'bg-brand/5 dark:bg-brand/10')}>
               {r.kind === 'GROUP'
-                ? <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand/10 text-brand">{r.clientId ? <Building2 className="size-4" /> : <Users className="size-4" />}</span>
+                ? <GroupAvatar url={r.avatarUrl} brand={!!r.clientId} />
                 : <UserAvatar name={r.title} avatarUrl={r.avatarUrl} size="md" />}
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-2">
@@ -135,6 +136,7 @@ function Thread({ roomId, me, onBack }: { roomId: string; me: string; onBack: ()
     <>
       <header className="flex items-center gap-3 border-b border-gray-100 dark:border-violet-900/30 px-4 py-3">
         <button onClick={onBack} className="sm:hidden p-1 -ml-1"><ArrowLeft className="size-5" /></button>
+        {room?.kind === 'GROUP' && <GroupPhotoButton roomId={roomId} url={room.photoUrl} own={room.hasOwnPhoto} brand={!!room.clientId} />}
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-gray-900 dark:text-white">{title}</p>
           {room?.kind === 'GROUP' && <p className="truncate text-xs text-gray-500 dark:text-violet-300/55">{room.members.map((m) => (m.id === me ? 'You' : m.name.split(' ')[0])).join(', ')}</p>}
@@ -263,6 +265,45 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
         </div>
       </div>
     </>
+  );
+}
+
+/** A group's picture: its photo or brand logo (fitted, on white), else a group or brand icon. */
+function GroupAvatar({ url, brand, size = 9 }: { url: string | null; brand: boolean; size?: 9 | 10 }) {
+  const [broken, setBroken] = useState(false);
+  const box = size === 10 ? 'size-10' : 'size-9';
+  if (url && !broken) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={url} alt="" onError={() => setBroken(true)} className={cn(box, 'shrink-0 rounded-full border border-gray-100 bg-white object-contain dark:border-violet-900/40')} />;
+  }
+  return <span className={cn(box, 'grid shrink-0 place-items-center rounded-full bg-brand/10 text-brand')}>{brand ? <Building2 className="size-4" /> : <Users className="size-4" />}</span>;
+}
+
+/** The group's picture in the chat header: click to set a photo; a small menu to remove it. Any member can change it. */
+function GroupPhotoButton({ roomId, url, own, brand }: { roomId: string; url: string | null; own: boolean; brand: boolean }) {
+  const photo = useGroupPhoto(roomId);
+  const input = useRef<HTMLInputElement>(null);
+  const [menu, setMenu] = useState(false);
+  return (
+    <div className="relative">
+      <button type="button" onClick={() => (own ? setMenu((m) => !m) : input.current?.click())} disabled={photo.isPending}
+        title={own ? 'Change or remove the group photo' : 'Add a group photo'} className="group/ph relative block rounded-full">
+        <GroupAvatar url={url} brand={brand} size={10} />
+        <span className={cn('absolute inset-0 grid place-items-center rounded-full bg-black/40 text-white transition-opacity', photo.isPending ? 'opacity-100' : 'opacity-0 group-hover/ph:opacity-100')}>
+          <Camera className="size-4" />
+        </span>
+      </button>
+      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; setMenu(false); if (f) photo.mutate(f, { onError: (err) => toast.error((err as Error).message) }); }} />
+      {menu && (
+        <div className="absolute left-0 top-11 z-20 w-40 rounded-lg border border-gray-200 bg-white py-1 text-sm shadow-lg dark:border-violet-900/40 dark:bg-surface-dark-2">
+          <button type="button" onClick={() => input.current?.click()} className="block w-full px-3 py-1.5 text-left hover:bg-gray-50 dark:text-white dark:hover:bg-surface-dark-3">Change photo</button>
+          <button type="button" onClick={() => { setMenu(false); photo.mutate(null); }} className="block w-full px-3 py-1.5 text-left text-red-600 hover:bg-gray-50 dark:hover:bg-surface-dark-3">
+            {brand ? 'Use brand logo' : 'Remove photo'}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
 import { CHAT_MAX_GROUP } from '@/lib/chat';
-import { markRead, peopleNames, roomFor } from '@/lib/chatServer';
+import { groupPhoto, markRead, peopleNames, roomFor } from '@/lib/chatServer';
 
 /**
  * GET /api/chat/rooms/:id?after=<iso>: the room's messages, oldest first (the last 100, or only those after `after`
@@ -24,12 +24,14 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
   rows.reverse();
   const people = await peopleNames([...rows.map((m) => m.authorId), ...room.memberIds]);
   if (!user.viewingAs) await markRead(id, user.id);
+  const logo = room.clientId ? (await prisma.client.findUnique({ where: { id: room.clientId }, select: { logoUrl: true } }))?.logoUrl ?? null : null;
+  const photoUrl = room.kind === 'GROUP' ? groupPhoto(room, new Map(room.clientId ? [[room.clientId, logo]] : [])) : null;
   return NextResponse.json({
     data: rows.map((m) => ({
       id: m.id, authorId: m.authorId, authorName: people.get(m.authorId)?.name ?? 'Someone', authorAvatar: people.get(m.authorId)?.avatarUrl ?? null,
       text: m.deletedAt ? '' : m.text, deleted: !!m.deletedAt, taskRefs: m.deletedAt ? [] : (m.taskRefs ?? []), taskId: m.taskId, createdAt: m.createdAt, editedAt: m.editedAt,
     })),
-    room: { id: room.id, kind: room.kind, name: room.name, clientId: room.clientId, muted: (room.mutedBy ?? []).includes(user.id), members: room.memberIds.map((mid) => ({ id: mid, name: people.get(mid)?.name ?? 'Someone', avatarUrl: people.get(mid)?.avatarUrl ?? null })) },
+    room: { id: room.id, kind: room.kind, name: room.name, clientId: room.clientId, photoUrl, hasOwnPhoto: !!room.photoUrl, muted: (room.mutedBy ?? []).includes(user.id), members: room.memberIds.map((mid) => ({ id: mid, name: people.get(mid)?.name ?? 'Someone', avatarUrl: people.get(mid)?.avatarUrl ?? null })) },
   });
 }
 

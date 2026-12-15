@@ -39,7 +39,7 @@ export function useChatMessages(roomId: string | null) {
   return useQuery({
     queryKey: ['chat', 'room', roomId],
     enabled: !!roomId,
-    queryFn: async () => json<{ data: ChatMessageItem[]; room: { id: string; kind: string; name: string | null; clientId: string | null; muted: boolean; members: ChatMember[] } }>(await fetch(`/api/chat/rooms/${roomId}`)),
+    queryFn: async () => json<{ data: ChatMessageItem[]; room: { id: string; kind: string; name: string | null; clientId: string | null; photoUrl: string | null; hasOwnPhoto: boolean; muted: boolean; members: ChatMember[] } }>(await fetch(`/api/chat/rooms/${roomId}`)),
     refetchInterval: CHAT_POLL_OPEN,
   });
 }
@@ -89,5 +89,30 @@ export function useBrandTeam(clientId: string | null) {
     queryKey: ['chat', 'brand-team', clientId],
     enabled: !!clientId,
     queryFn: async () => (await json<{ data: BrandTeam }>(await fetch(`/api/chat/brand-team?clientId=${encodeURIComponent(clientId!)}`))).data,
+  });
+}
+
+/** Shrinks a picture to a 320 px square (centre crop) JPEG in the browser, so uploads stay small. */
+async function squareJpeg(file: File): Promise<Blob> {
+  const img = await createImageBitmap(file);
+  const side = Math.min(img.width, img.height), out = 320;
+  const c = document.createElement('canvas'); c.width = out; c.height = out;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, out, out);
+  ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, out, out);
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not read that picture'))), 'image/jpeg', 0.88));
+}
+
+/** Set (a file) or remove (null) a group's photo. */
+export function useGroupPhoto(roomId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (file: File | null) => {
+      if (!file) return json(await fetch(`/api/chat/rooms/${roomId}/photo`, { method: 'DELETE' }));
+      const fd = new FormData();
+      fd.append('file', new File([await squareJpeg(file)], 'photo.jpg', { type: 'image/jpeg' }));
+      return json(await fetch(`/api/chat/rooms/${roomId}/photo`, { method: 'POST', body: fd }));
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['chat'] }); },
   });
 }
