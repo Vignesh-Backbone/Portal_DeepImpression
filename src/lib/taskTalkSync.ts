@@ -14,7 +14,7 @@ import { generateHumanId } from '@/lib/taskIds';
 import { loadMailLogTabs } from '@/lib/commandCentreDrive';
 import { loadCaseMail, saveCaseMail } from '@/lib/google/gmail';
 import { acceptMoves, acceptNewTasks, REPORT_MOVES, STATUS_WORDS, type MailTask, type TaskStatus } from '@/lib/taskMail';
-import { TALK_SYSTEM, chunk, domainOf, lineOf, lineText, matchTeamName, talkPrompt, websiteDomain, type BrandRule, type TalkLine, type TeamPerson } from '@/lib/taskTalk';
+import { TALK_SYSTEM, chunk, domainOf, lineOf, lineText, matchTeamName, nameMentions, talkPrompt, waId, websiteDomain, type BrandRule, type TalkLine, type TeamPerson } from '@/lib/taskTalk';
 
 /** Not deleted: some records store deletedAt as null, others leave it out. */
 const LIVE = { AND: [{ OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] }] };
@@ -74,7 +74,8 @@ async function tasksFor(userIds: string[], clientId: string | null, opts: { skip
   return rows.filter((r) => r.assignMode !== 'TOGETHER' && r.assignMode !== 'OFFER' && !(opts.skipReply && r.title.startsWith('Reply:'))).slice(0, 60);
 }
 
-export interface Progress { moved: number; created: number; moves: { humanId: string; to: string }[]; newTasks: { humanId: string; title: string }[] }
+/** proposed: what the model reported before the checks; noAnswer: it did not answer through the tool. */
+export interface Progress { proposed: number; noAnswer: number; moved: number; created: number; moves: { humanId: string; to: string }[]; newTasks: { humanId: string; title: string }[] }
 
 /**
  * Asks the model about one stretch of conversation and writes what passes the checks: moves (comment quoting the
@@ -83,8 +84,8 @@ export interface Progress { moved: number; created: number; moves: { humanId: st
 export async function progressFromTalk(ctx: TalkContext, a: {
   source: 'WHATSAPP' | 'CHAT' | 'MAIL'; where: string; place: string; lines: TalkLine[]; clientId: string | null; ref: string; newTasks?: boolean;
 }): Promise<Progress> {
-  const out: Progress = { moved: 0, created: 0, moves: [], newTasks: [] };
-  const speakers = [...new Set(a.lines.map((l) => l.userId).filter((x): x is string => !!x))];
+  const out: Progress = { proposed: 0, noAnswer: 0, moved: 0, created: 0, moves: [], newTasks: [] };
+  const speakers = [...new Set(a.lines.flatMap((l) => [l.userId, ...(l.mentions ?? [])]).filter((x): x is string => !!x))];
   const rows = await tasksFor(speakers, a.clientId, { skipReply: true });
   if (!rows.length && !speakers.length) return out;
   const tasks: MailTask[] = rows.map((r) => ({ id: r.id, humanId: r.humanId, title: r.title, description: r.description, status: r.status, client: r.client?.name ?? null, due: r.dueDate }));
@@ -97,6 +98,9 @@ export async function progressFromTalk(ctx: TalkContext, a: {
   });
   const use = res.content.find((b) => b.type === 'tool_use');
   const input = use && 'input' in use ? use.input : null;
+  if (!input) { out.noAnswer++; console.error('talk: no answer through the tool', a.ref, res.stop_reason); return out; }
+  const said = input as { moves?: unknown[]; new_tasks?: unknown[] };
+  out.proposed = (Array.isArray(said.moves) ? said.moves.length : 0) + (Array.isArray(said.new_tasks) ? said.new_tasks.length : 0);
   const text = a.lines.map((l) => l.text).join('\n');
 
   for (const m of acceptMoves(input, tasks, text)) {
@@ -156,19 +160,19 @@ export async function progressFromTalk(ctx: TalkContext, a: {
 const DAY = 86_400_000;
 const CHUNK = 40;
 
-export interface TalkScanResult { whatsapp: { messages: number; chunks: number; error?: string }; chat: { messages: number; chunks: number }; moved: number; created: number; moves: Progress['moves']; newTasks: Progress['newTasks']; skipped?: string }
+export interface TalkScanResult { whatsapp: { messages: number; chunks: number; error?: string }; chat: { messages: number; chunks: number }; proposed: number; noAnswer: number; moved: number; created: number; moves: Progress['moves']; newTasks: Progress['newTasks']; skipped?: string }
 
 /**
  * Reads WhatsApp group messages and Desk chat that came in since the last run (first run: the last day) and lets them
  * move and make tasks. Stops at the time budget; what is left is read next time.
  */
 export async function scanTalk(budgetMs = 45_000, opts: { sinceHours?: number } = {}): Promise<TalkScanResult> {
-  const out: TalkScanResult = { whatsapp: { messages: 0, chunks: 0 }, chat: { messages: 0, chunks: 0 }, moved: 0, created: 0, moves: [], newTasks: [] };
+  const out: TalkScanResult = { whatsapp: { messages: 0, chunks: 0 }, chat: { messages: 0, chunks: 0 }, proposed: 0, noAnswer: 0, moved: 0, created: 0, moves: [], newTasks: [] };
   if (!process.env.ANTHROPIC_API_KEY) return { ...out, skipped: 'no ANTHROPIC_API_KEY' };
   const t0 = Date.now();
   const st = await loadCaseMail();
   const since = opts.sinceHours ? Date.now() - opts.sinceHours * 3_600_000 : null;
-  const add = (p: Progress) => { out.moved += p.moved; out.created += p.created; out.moves.push(...p.moves); out.newTasks.push(...p.newTasks); };
+  const add = (p: Progress) => { out.proposed += p.proposed; out.noAnswer += p.noAnswer; out.moved += p.moved; out.created += p.created; out.moves.push(...p.moves); out.newTasks.push(...p.newTasks); };
 
   // WhatsApp, from the sheet n8n fills.
   let tabs: Record<string, Record<string, unknown>[]> = {};
@@ -180,8 +184,17 @@ export async function scanTalk(budgetMs = 45_000, opts: { sinceHours?: number } 
     const known = new Map<string, string>();
     for (const r of tabs['WhatsApp team'] ?? []) {
       const id = String(r['WhatsApp number or sender ID'] ?? '').trim(), who = matchTeamName(String(r['Name'] ?? ''), ctx.team);
-      if (id && who) known.set(id, who);
+      if (id && who) known.set(waId(id), who);
     }
+    // Who each WhatsApp ID is, from every message in the log: mentions carry only the ID.
+    const people = new Map<string, { name: string; userId: string | null }>();
+    for (const r of tabs['WhatsApp log'] ?? []) {
+      const id = waId(String(r['Sender number'] ?? '')), name = String(r['Sender'] ?? '').trim();
+      if (!id || !name) continue;
+      const userId = known.get(id) ?? (String(r['From us'] ?? '').trim() ? null : matchTeamName(name, ctx.team));
+      people.set(id, { name: ctx.team.find((p) => p.id === userId)?.name ?? name, userId });
+    }
+    for (const [id, userId] of known) if (!people.has(id)) people.set(id, { name: ctx.team.find((p) => p.id === userId)?.name ?? 'Someone', userId });
     const rows = (tabs['WhatsApp log'] ?? [])
       .map((r) => ({ ts: Number(r['Ts'] ?? 0), group: String(r['Group ID'] ?? ''), groupName: String(r['Group'] ?? '') || 'a WhatsApp group', brand: String(r['Brand'] ?? '').trim(), name: String(r['Sender'] ?? '').trim(), number: String(r['Sender number'] ?? '').trim(), fromUs: !!String(r['From us'] ?? '').trim(), text: String(r['Message'] ?? '').trim() }))
       .filter((r) => r.ts > waCursor && r.text && r.group)
@@ -196,9 +209,9 @@ export async function scanTalk(budgetMs = 45_000, opts: { sinceHours?: number } 
     for (const c of chunks) {
       if (Date.now() - t0 > budgetMs) { stopAt = c[0].ts; break; }
       const lines: TalkLine[] = c.map((r) => {
-        const userId = known.get(r.number) ?? (r.fromUs ? null : matchTeamName(r.name, ctx.team));
+        const userId = known.get(waId(r.number)) ?? (r.fromUs ? null : matchTeamName(r.name, ctx.team));
         const person = userId ? ctx.team.find((p) => p.id === userId) : null;
-        return { at: new Date(r.ts), name: person?.name ?? (r.fromUs ? 'Backbone (shared number)' : r.name || 'Someone'), userId, team: !!userId || r.fromUs, text: r.text };
+        return { at: new Date(r.ts), name: person?.name ?? (r.fromUs ? 'Backbone (shared number)' : r.name || 'Someone'), userId, team: !!userId || r.fromUs, ...nameMentions(r.text, people) };
       });
       const brandName = c[0].brand.toLowerCase();
       const rule = brandName ? ctx.rules.find((x) => x.name.toLowerCase() === brandName || x.words.includes(brandName)) : null;

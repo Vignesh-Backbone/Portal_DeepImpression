@@ -9,7 +9,7 @@
 import { STATUS_WORDS, type MailTask, type TaskStatus } from '@/lib/taskMail';
 
 export interface TeamPerson { id: string; name: string | null; email: string }
-export interface TalkLine { at: Date; name: string; userId: string | null; team: boolean; text: string }
+export interface TalkLine { at: Date; name: string; userId: string | null; team: boolean; text: string; mentions?: string[] }
 
 /** Common words in names that say nothing about who someone is. */
 const STOP = new Set(['mohd', 'md', 'mohammed', 'mohammad', 'muhammad', 'mr', 'mrs', 'ms', 'sir', 'madam', 'team', 'the']);
@@ -32,6 +32,23 @@ export function matchTeamName(name: string, team: TeamPerson[]): string | null {
   if (scored.filter((x) => x.score === top.score).length > 1) return null;
   if (top.score >= 2) return top.p.id;
   return top.first ? top.p.id : null;
+}
+
+/** Digits of a WhatsApp sender ID ("203637871628340@lid"), as a mention writes it. */
+export const waId = (v: string) => v.split('@')[0].replace(/\D/g, '');
+
+/**
+ * WhatsApp writes a mention as the person's ID ("@59640066904195 pls share the PDF"). Puts the name there instead, so
+ * a reader knows who was asked, and lists the team members mentioned. IDs no one has written under stay "@someone".
+ */
+export function nameMentions(text: string, people: Map<string, { name: string; userId: string | null }>): { text: string; mentions: string[] } {
+  const mentions: string[] = [];
+  const named = text.replace(/@(\d{8,})/g, (_, id: string) => {
+    const p = people.get(id);
+    if (p?.userId && !mentions.includes(p.userId)) mentions.push(p.userId);
+    return p ? `@${p.name} (${p.userId ? 'team' : 'not team'})` : '@someone';
+  });
+  return { text: named, mentions };
 }
 
 /** The name in a mail's greeting ("Hi Waseem,", "Dear Keerthi"), or null ("Dear Sir/Madam", "Hi team"). */
@@ -97,7 +114,7 @@ A task with several separate items is DONE only if every item is covered. Do not
 For each task you report, copy the words from the conversation that prove it (at most 200 characters, one line, without the name or time) into evidence. Report nothing when unsure.
 
 Separately, list NEW work (new_tasks) that someone clearly asked a team member to do, or a team member clearly committed to, that no listed open task already covers:
-- the owner must be one of the team members listed (by their email); when the brand asks the team without naming anyone, leave it out;
+- the owner must be one of the team members listed (by their email); an @name marked (team) in a message is who it asks; when no team member is named or clearly addressed, leave it out;
 - the brand must be one of the brands listed, or empty;
 - title: a short action, e.g. "Share Fulva A+ content"; due: the date asked for as YYYY-MM-DD, or empty;
 - copy the words that ask for the work into evidence;

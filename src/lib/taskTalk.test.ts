@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { brandOfMail, greetingName, lineOf, matchTeamName, noReplyNeeded, replyOwner, threadOf, type BrandRule, type TeamPerson } from './taskTalk';
+import { brandOfMail, greetingName, lineOf, matchTeamName, nameMentions, noReplyNeeded, replyOwner, threadOf, waId, type BrandRule, type TeamPerson } from './taskTalk';
 
 const team: TeamPerson[] = [
   { id: 'waseem', name: 'Mohd Waseem Ansari', email: 'waseem@backboneindia.com' },
@@ -84,4 +84,17 @@ describe('small helpers', () => {
     expect(lineOf('Shipment booked for BLR4', lines)?.userId).toBe('waseem');
     expect(lineOf('ok', lines)).toBeNull();
   });
+});
+
+describe('nameMentions', () => {
+  const people = new Map([['59640066904195', { name: 'Mohd Waseem Ansari', userId: 'waseem' }], ['111385967112408', { name: 'Naren', userId: null }]]);
+  it('puts names in place of WhatsApp IDs and lists the team members mentioned once', () => {
+    expect(nameMentions('@59640066904195 Pls share the PDF @111385967112408 @59640066904195', people)).toEqual({
+      text: '@Mohd Waseem Ansari (team) Pls share the PDF @Naren (not team) @Mohd Waseem Ansari (team)', mentions: ['waseem'],
+    });
+  });
+  it('keeps unknown IDs unnamed and leaves other numbers and addresses alone', () => {
+    expect(nameMentions('@99999999999999 order 203637871628340, mail a@b.com', people)).toEqual({ text: '@someone order 203637871628340, mail a@b.com', mentions: [] });
+  });
+  it('reads the digits of a sender ID', () => { expect(waId('203637871628340@lid')).toBe('203637871628340'); });
 });
