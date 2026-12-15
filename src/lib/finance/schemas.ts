@@ -21,7 +21,9 @@ export const leadCreate = z.object({
   notes:        optText(2000),
   ownerId:      z.string().max(40).optional().nullable(),
 });
-export const leadUpdate = leadCreate.partial().extend({ lostReason: optText(300) });
+// An edit changes only the fields it sends: no defaults here (stage used to fall back to New, and lostReason to empty,
+// whenever an edit left them out).
+export const leadUpdate = leadCreate.extend({ stage: stageEnum }).partial().extend({ lostReason: optText(300).optional() });
 
 export const activityCreate = z.object({
   kind: z.enum(['NOTE', 'CALL', 'MEETING', 'EMAIL']).default('NOTE'),
