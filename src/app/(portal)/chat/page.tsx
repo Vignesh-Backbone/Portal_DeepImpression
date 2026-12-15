@@ -3,11 +3,12 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { format, isToday, isYesterday } from 'date-fns';
-import { ArrowLeft, CheckSquare, MessageCircle, Plus, Search, Send, Trash2, Users, X } from 'lucide-react';
+import { ArrowLeft, Bell, BellOff, Building2, CheckSquare, MessageCircle, Plus, Search, Send, Trash2, Users, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
 import { useEmployeeList } from '@/hooks/useTasks';
-import { useChatMessageAction, useChatMessages, useChatRooms, useEditGroup, useSendChat, useStartChat, type ChatMessageItem } from '@/hooks/useChat';
+import { useBrandTeam, useChatMessageAction, useChatMessages, useChatRooms, useEditGroup, useSendChat, useStartChat, type ChatMessageItem } from '@/hooks/useChat';
+import { useClients } from '@/hooks/useClients';
 import { UserAvatar } from '@/components/shared/UserAvatar';
 import { TaskLink } from '@/components/tasks/TaskLink';
 import { TaskForm } from '@/components/tasks/TaskForm';
@@ -43,9 +44,12 @@ function ChatPage() {
         <div className="px-4 pt-4 pb-3 space-y-3 border-b border-gray-100 dark:border-violet-900/30">
           <div className="flex items-center justify-between">
             <h1 className="text-lg font-semibold text-gray-900 dark:text-white">Chat</h1>
+            <span className="flex items-center gap-1.5">
+            <DesktopAlerts />
             <button onClick={() => setStarting(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-2.5 py-1.5 text-xs font-medium text-white hover:bg-brand/90">
               <Plus className="size-3.5" /> New chat
             </button>
+            </span>
           </div>
           <label className="flex items-center gap-2 rounded-lg bg-gray-50 dark:bg-surface-dark-2 px-2.5 py-1.5 text-sm">
             <Search className="size-4 text-gray-400" />
@@ -64,11 +68,14 @@ function ChatPage() {
             <button key={r.id} onClick={() => open(r.id)}
               className={cn('flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-gray-50 dark:hover:bg-surface-dark-2', r.id === roomId && 'bg-brand/5 dark:bg-brand/10')}>
               {r.kind === 'GROUP'
-                ? <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand/10 text-brand"><Users className="size-4" /></span>
+                ? <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand/10 text-brand">{r.clientId ? <Building2 className="size-4" /> : <Users className="size-4" />}</span>
                 : <UserAvatar name={r.title} avatarUrl={r.avatarUrl} size="md" />}
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-2">
-                  <span className={cn('truncate text-sm text-gray-900 dark:text-white', r.unread ? 'font-semibold' : 'font-medium')}>{r.title}</span>
+                  <span className="flex min-w-0 items-center gap-1">
+                    <span className={cn('truncate text-sm text-gray-900 dark:text-white', r.unread ? 'font-semibold' : 'font-medium')}>{r.title}</span>
+                    {r.muted && <BellOff className="size-3 shrink-0 text-gray-400" aria-label="Alerts off" />}
+                  </span>
                   {r.lastMessageAt && <span className="shrink-0 text-[11px] text-gray-400">{when(r.lastMessageAt)}</span>}
                 </span>
                 <span className="flex items-center justify-between gap-2">
@@ -102,6 +109,7 @@ function Thread({ roomId, me, onBack }: { roomId: string; me: string; onBack: ()
   const { data, isLoading, isError } = useChatMessages(roomId);
   const send = useSendChat(roomId);
   const act = useChatMessageAction();
+  const edit = useEditGroup(roomId);
   const [text, setText] = useState('');
   const [taskFrom, setTaskFrom] = useState<ChatMessageItem | null>(null);
   const [adding, setAdding] = useState(false);
@@ -131,6 +139,13 @@ function Thread({ roomId, me, onBack }: { roomId: string; me: string; onBack: ()
           <p className="truncate text-sm font-semibold text-gray-900 dark:text-white">{title}</p>
           {room?.kind === 'GROUP' && <p className="truncate text-xs text-gray-500 dark:text-violet-300/55">{room.members.map((m) => (m.id === me ? 'You' : m.name.split(' ')[0])).join(', ')}</p>}
         </div>
+        {room && (
+          <button onClick={() => edit.mutate({ mute: !room.muted })} disabled={edit.isPending}
+            title={room.muted ? 'Alerts are off for this chat. Click to turn them on.' : 'Turn off pop-up alerts for this chat'}
+            className="rounded-lg border border-gray-200 dark:border-violet-900/40 p-1.5 text-gray-500 hover:border-brand/40 hover:text-brand">
+            {room.muted ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
+          </button>
+        )}
         {room?.kind === 'GROUP' && (
           <button onClick={() => setAdding(true)} className="inline-flex items-center gap-1 rounded-lg border border-gray-200 dark:border-violet-900/40 px-2 py-1 text-xs text-gray-600 dark:text-zinc-300 hover:border-brand/40">
             <Plus className="size-3.5" /> People
@@ -251,25 +266,115 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
+type NewMode = 'person' | 'group' | 'brand';
+
 function NewChat({ me, onClose, onStarted }: { me: string; onClose: () => void; onStarted: (id: string) => void }) {
   const start = useStartChat();
+  const [mode, setMode] = useState<NewMode>('person');
   const [chosen, setChosen] = useState<string[]>([]);
   const [name, setName] = useState('');
-  const group = chosen.length > 1;
+  const pick = (m: NewMode) => { setMode(m); setChosen([]); setName(''); start.reset(); };
+  const tabs: [NewMode, string][] = [['person', 'One person'], ['group', 'Group'], ['brand', 'Brand group']];
   return (
     <Modal title="New chat" onClose={onClose}>
-      <PeoplePicker exclude={[me]} chosen={chosen} setChosen={setChosen} />
-      {group && (
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Group name (optional)"
-          className="mt-3 w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-brand dark:border-violet-900/40 dark:bg-surface-dark-2 dark:text-white" />
+      <div className="mb-3 grid grid-cols-3 gap-1 rounded-lg bg-gray-100 p-1 text-xs dark:bg-surface-dark-3">
+        {tabs.map(([m, label]) => (
+          <button key={m} type="button" onClick={() => pick(m)}
+            className={cn('rounded-md py-1.5 font-medium', mode === m ? 'bg-white text-brand shadow-sm dark:bg-surface-dark-2' : 'text-gray-600 dark:text-zinc-300')}>{label}</button>
+        ))}
+      </div>
+
+      {mode === 'brand' ? <BrandGroup me={me} onStarted={onStarted} /> : (
+        <>
+          {mode === 'group' && (
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Group name, e.g. Design team" autoFocus
+              className="mb-2 w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-brand dark:border-violet-900/40 dark:bg-surface-dark-2 dark:text-white" />
+          )}
+          <PeoplePicker exclude={[me]} chosen={chosen}
+            setChosen={(ids) => setChosen(mode === 'person' ? ids.slice(-1) : ids)} />
+          {start.isError && <p className="mt-2 text-xs text-red-500">{(start.error as Error).message}</p>}
+          <button disabled={!chosen.length || (mode === 'group' && !name.trim()) || start.isPending}
+            onClick={() => start.mutate({ userIds: chosen, ...(mode === 'group' ? { name: name.trim() } : {}) }, { onSuccess: (r) => onStarted(r.id) })}
+            className="mt-4 w-full rounded-lg bg-brand py-2 text-sm font-medium text-white disabled:opacity-40">
+            {mode === 'person' ? (chosen.length ? 'Start chat' : 'Pick a person')
+              : !name.trim() ? 'Name the group' : chosen.length ? `Create group (${chosen.length + 1} people)` : 'Pick people'}
+          </button>
+        </>
       )}
-      {start.isError && <p className="mt-2 text-xs text-red-500">{(start.error as Error).message}</p>}
-      <button disabled={!chosen.length || start.isPending}
-        onClick={() => start.mutate({ userIds: chosen, ...(group ? { name: name.trim() || undefined } : {}) }, { onSuccess: (r) => onStarted(r.id) })}
-        className="mt-4 w-full rounded-lg bg-brand py-2 text-sm font-medium text-white disabled:opacity-40">
-        {!chosen.length ? 'Pick people' : group ? `Start group chat (${chosen.length + 1} people)` : 'Start chat'}
-      </button>
     </Modal>
+  );
+}
+
+/** A group for one brand: everyone who works on it is ticked to start with; one group per brand. */
+function BrandGroup({ me, onStarted }: { me: string; onStarted: (id: string) => void }) {
+  const { data: clients = [] } = useClients();
+  const start = useStartChat();
+  const [clientId, setClientId] = useState<string | null>(null);
+  const [q, setQ] = useState('');
+  const team = useBrandTeam(clientId);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [filledFor, setFilledFor] = useState<string | null>(null);
+  if (team.data && filledFor !== team.data.clientId) {
+    setFilledFor(team.data.clientId);
+    setChosen(team.data.memberIds.filter((id) => id !== me && !team.data!.existing?.memberIds.includes(id)));
+  }
+  const existing = team.data?.existing;
+  const client = clients.find((c) => c.id === clientId);
+
+  if (!clientId) {
+    const list = clients.filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase()));
+    return (
+      <div>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search brands" autoFocus
+          className="mb-2 w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-brand dark:border-violet-900/40 dark:bg-surface-dark-2 dark:text-white" />
+        <div className="max-h-72 overflow-y-auto space-y-0.5">
+          {list.map((c) => (
+            <button key={c.id} type="button" onClick={() => setClientId(c.id)}
+              className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-gray-50 dark:hover:bg-surface-dark-3">
+              <span className="grid size-7 place-items-center rounded-full bg-brand/10 text-brand"><Building2 className="size-3.5" /></span>
+              <span className="truncate text-gray-900 dark:text-white">{c.name}</span>
+            </button>
+          ))}
+          {!list.length && <p className="p-3 text-center text-sm text-gray-500">No brand matches that.</p>}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <p className="flex items-center gap-1.5 text-sm font-medium text-gray-900 dark:text-white"><Building2 className="size-4 text-brand" /> {client?.name ?? 'Brand'}</p>
+        <button type="button" onClick={() => { setClientId(null); setFilledFor(null); setChosen([]); }} className="text-xs text-brand hover:underline">Change brand</button>
+      </div>
+      <p className="mb-2 text-xs text-gray-500 dark:text-violet-300/55">
+        {team.isLoading ? 'Finding the team…'
+          : existing ? `This brand already has a group (${existing.memberIds.length} people). Anyone ticked below is added to it.`
+          : 'Ticked: the account lead and everyone with a task on this brand in the last 4 months. Change as you like.'}
+      </p>
+      <PeoplePicker exclude={[me, ...(existing?.memberIds ?? [])]} chosen={chosen} setChosen={setChosen} />
+      {start.isError && <p className="mt-2 text-xs text-red-500">{(start.error as Error).message}</p>}
+      <button disabled={team.isLoading || start.isPending || (!existing && !chosen.length)}
+        onClick={() => start.mutate({ userIds: chosen, clientId }, { onSuccess: (r) => onStarted(r.id) })}
+        className="mt-4 w-full rounded-lg bg-brand py-2 text-sm font-medium text-white disabled:opacity-40">
+        {existing ? (chosen.length ? `Add ${chosen.length} and open the group` : 'Open the group') : chosen.length ? `Create ${client?.name ?? 'brand'} group (${chosen.length + 1} people)` : 'Pick people'}
+      </button>
+    </div>
+  );
+}
+
+/** Desktop alerts: asks the browser once, so chat messages also pop up when Desk is in a background tab. */
+function DesktopAlerts() {
+  const [perm, setPerm] = useState<NotificationPermission | 'unsupported'>('default');
+  useEffect(() => { setPerm(typeof Notification === 'undefined' ? 'unsupported' : Notification.permission); }, []);
+  if (perm === 'unsupported' || perm === 'granted') return null;
+  return (
+    <button type="button" disabled={perm === 'denied'}
+      onClick={() => { void Notification.requestPermission().then(setPerm); }}
+      title={perm === 'denied' ? 'Desktop alerts are blocked for Desk in this browser. Allow notifications in the browser’s site settings to turn them on.' : 'Show chat messages as desktop notifications when Desk is in the background'}
+      className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2 py-1.5 text-xs text-gray-600 hover:border-brand/40 hover:text-brand disabled:opacity-50 dark:border-violet-900/40 dark:text-zinc-300">
+      <Bell className="size-3.5" /> {perm === 'denied' ? 'Alerts blocked' : 'Desktop alerts'}
+    </button>
   );
 }
 

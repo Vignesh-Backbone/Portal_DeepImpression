@@ -1,6 +1,6 @@
 /** Server side of team chat: who may see a room, unread counts, and the room list for one person. */
 import { prisma } from '@/lib/prisma';
-import { roomTitle } from '@/lib/chat';
+import { BRAND_TEAM_DAYS, roomTitle, type ChatAlert } from '@/lib/chat';
 
 /** The room, only if this person is in it. */
 export async function roomFor(roomId: string, userId: string) {
@@ -42,7 +42,7 @@ export async function roomsFor(userId: string) {
     .map((r) => {
       const other = r.kind === 'DIRECT' ? people.get(r.memberIds.find((id) => id !== userId) ?? '') : undefined;
       return {
-        id: r.id, kind: r.kind, name: r.name, title: roomTitle(r, userId, names),
+        id: r.id, kind: r.kind, name: r.name, title: roomTitle(r, userId, names), clientId: r.clientId, muted: (r.mutedBy ?? []).includes(userId),
         avatarUrl: other?.avatarUrl ?? null,
         members: r.memberIds.map((id) => ({ id, name: people.get(id)?.name ?? 'Someone', avatarUrl: people.get(id)?.avatarUrl ?? null })),
         lastMessageAt: r.lastMessageAt, lastMessageText: r.lastMessageText,
@@ -51,4 +51,29 @@ export async function roomsFor(userId: string) {
       };
     })
     .sort((a, b) => (b.lastMessageAt?.getTime() ?? 0) - (a.lastMessageAt?.getTime() ?? 0));
+}
+
+/** A brand's team: its account lead and the active people with a task on it (own or shared) in the last few months. */
+export async function brandTeam(clientId: string): Promise<string[]> {
+  const since = new Date(Date.now() - BRAND_TEAM_DAYS * 86_400_000);
+  const [client, tasks] = await Promise.all([
+    prisma.client.findUnique({ where: { id: clientId }, select: { accountLeadId: true } }),
+    prisma.task.findMany({ where: { clientId, deletedAt: null, updatedAt: { gte: since } }, select: { id: true, assigneeId: true }, take: 2000 }),
+  ]);
+  const parts = tasks.length ? await prisma.taskParticipant.findMany({ where: { taskId: { in: tasks.map((t) => t.id) } }, select: { userId: true } }) : [];
+  const ids = [client?.accountLeadId, ...tasks.map((t) => t.assigneeId), ...parts.map((p) => p.userId)].filter((x): x is string => !!x);
+  const active = await prisma.user.findMany({ where: { id: { in: [...new Set(ids)] }, isActive: true }, select: { id: true } });
+  return active.map((u) => u.id);
+}
+
+/** The newest unread message of each chat with unread messages, for the pop-up alerts (muted chats left out). */
+export async function chatAlerts(userId: string, rooms: { id: string; kind: string; name: string | null; memberIds: string[]; lastMessageAt: Date | null; lastMessageText: string | null; lastAuthorId: string | null; mutedBy: string[] }[], unread: Map<string, number>): Promise<ChatAlert[]> {
+  const hot = rooms.filter((r) => (unread.get(r.id) ?? 0) > 0 && !(r.mutedBy ?? []).includes(userId) && r.lastMessageAt).slice(0, 10);
+  if (!hot.length) return [];
+  const people = await peopleNames(hot.flatMap((r) => [...r.memberIds, r.lastAuthorId ?? '']));
+  const names = new Map([...people].map(([id, p]) => [id, p.name]));
+  return hot.map((r) => ({
+    roomId: r.id, kind: r.kind as 'DIRECT' | 'GROUP', title: roomTitle(r, userId, names),
+    author: names.get(r.lastAuthorId ?? '') ?? 'Someone', text: r.lastMessageText ?? '', at: r.lastMessageAt!.toISOString(), unread: unread.get(r.id) ?? 0,
+  }));
 }

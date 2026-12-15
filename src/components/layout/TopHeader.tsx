@@ -1,11 +1,12 @@
 'use client';
 
-import { useRef, useState, useEffect } from 'react';
+import { useRef, useState, useEffect, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Bell, CheckSquare, MessageCircle, PanelLeft, Search, Sun, Moon } from 'lucide-react';
 import { useChatUnread } from '@/hooks/useChat';
+import { ChatAlerts } from '@/components/chat/ChatAlerts';
 import { cn } from '@/lib/utils';
 import { useUIStore } from '@/store/useUIStore';
 import { useNotificationStore } from '@/store/useNotificationStore';
@@ -271,6 +272,7 @@ export function TopHeader() {
         {/* One click to the Task Board from anywhere, with your open count */}
         <TasksButton />
         <ChatButton />
+        <Suspense fallback={null}><ChatAlerts /></Suspense>
 
         {/* Next meeting as a boarding chip (only when Google Calendar is connected) */}
         <FlightChip />

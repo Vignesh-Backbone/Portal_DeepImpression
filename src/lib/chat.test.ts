@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatMembers, chatParts, directKey, roomTitle, taskIdsIn, taskTitleFrom } from './chat';
+import { chatAlertsToShow, chatMembers, chatParts, directKey, roomTitle, taskIdsIn, taskTitleFrom } from './chat';
 
 describe('chat helpers', () => {
   it('gives two people one direct room whoever starts it', () => {
@@ -25,5 +25,15 @@ describe('chat helpers', () => {
   });
   it('makes a task title from the first line', () => {
     expect(taskTitleFrom('  Send the Bosch file\nthanks')).toBe('Send the Bosch file');
+  });
+});
+
+describe('chatAlertsToShow', () => {
+  const a = (roomId: string, at: string) => ({ roomId, at, title: roomId, author: 'Anju', text: 'hi', unread: 1, kind: 'DIRECT' as const });
+  it('pops chats with a message newer than the last one alerted, newest first, never the open chat', () => {
+    const latest = [a('r1', '2026-12-15T10:00:00Z'), a('r2', '2026-12-15T10:05:00Z'), a('r3', '2026-12-15T10:06:00Z')];
+    const seen = { r1: '2026-12-15T10:00:00Z', r2: '2026-12-15T10:01:00Z' };
+    expect(chatAlertsToShow(latest, seen, 'r3').map((x) => x.roomId)).toEqual(['r2']);
+    expect(chatAlertsToShow(latest, seen, null).map((x) => x.roomId)).toEqual(['r3', 'r2']);
   });
 });

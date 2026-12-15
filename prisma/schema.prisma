@@ -2109,6 +2109,8 @@ model ChatRoom {
   name            String?      // groups only
   memberIds       String[]
   directKey       String?      // DIRECT only: the two member ids, sorted, joined by ":"
+  clientId        String?      // brand group: the client (brand) this group is for; one group per client
+  mutedBy         String[]     @default([]) // members who turned off pop-up alerts for this chat
   createdById     String
   lastMessageAt   DateTime?
   lastMessageText String?

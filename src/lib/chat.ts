@@ -8,7 +8,7 @@ export const CHAT_MAX_TEXT = 4000;
 export const CHAT_MAX_GROUP = 50;
 /** How often the open chat asks for new messages, and how often the header badge refreshes (ms). */
 export const CHAT_POLL_OPEN = 4000;
-export const CHAT_POLL_BADGE = 20000;
+export const CHAT_POLL_BADGE = 10000;     // also how quickly a new-message pop-up appears
 
 /** The one DIRECT room two people share: same key whoever starts it. */
 export const directKey = (a: string, b: string) => [a, b].sort().join(':');
@@ -58,4 +58,18 @@ export const preview = (text: string) => (text.length > 120 ? `${text.slice(0, 1
 export function taskTitleFrom(text: string): string {
   const line = text.trim().split('\n')[0].trim();
   return line.length > 120 ? `${line.slice(0, 117)}…` : line;
+}
+
+/** Days of task work on a brand that make someone part of its team for a brand group. */
+export const BRAND_TEAM_DAYS = 120;
+
+export interface ChatAlert { roomId: string; title: string; author: string; text: string; at: string; unread: number; kind: 'DIRECT' | 'GROUP' }
+
+/**
+ * Which chats should pop up: a chat whose newest message is newer than the last one this browser already alerted
+ * for. `seen` is that per-chat time (kept in the browser). The open chat (if the page is visible) never pops up.
+ */
+export function chatAlertsToShow(latest: ChatAlert[], seen: Record<string, string>, openRoomId: string | null): ChatAlert[] {
+  return latest.filter((a) => a.roomId !== openRoomId && (!seen[a.roomId] || Date.parse(a.at) > Date.parse(seen[a.roomId])))
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }

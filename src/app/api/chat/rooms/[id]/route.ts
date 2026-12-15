@@ -29,22 +29,27 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
       id: m.id, authorId: m.authorId, authorName: people.get(m.authorId)?.name ?? 'Someone', authorAvatar: people.get(m.authorId)?.avatarUrl ?? null,
       text: m.deletedAt ? '' : m.text, deleted: !!m.deletedAt, taskRefs: m.deletedAt ? [] : (m.taskRefs ?? []), taskId: m.taskId, createdAt: m.createdAt, editedAt: m.editedAt,
     })),
-    room: { id: room.id, kind: room.kind, name: room.name, members: room.memberIds.map((mid) => ({ id: mid, name: people.get(mid)?.name ?? 'Someone', avatarUrl: people.get(mid)?.avatarUrl ?? null })) },
+    room: { id: room.id, kind: room.kind, name: room.name, clientId: room.clientId, muted: (room.mutedBy ?? []).includes(user.id), members: room.memberIds.map((mid) => ({ id: mid, name: people.get(mid)?.name ?? 'Someone', avatarUrl: people.get(mid)?.avatarUrl ?? null })) },
   });
 }
 
-const patch = z.object({ name: z.string().trim().max(80).optional(), addIds: z.array(z.string().min(1)).max(CHAT_MAX_GROUP).optional(), leave: z.boolean().optional() });
+const patch = z.object({ name: z.string().trim().max(80).optional(), addIds: z.array(z.string().min(1)).max(CHAT_MAX_GROUP).optional(), leave: z.boolean().optional(), mute: z.boolean().optional() });
 
-/** PATCH /api/chat/rooms/:id: rename a group, add people to it, or leave it. */
+/** PATCH /api/chat/rooms/:id: mute or unmute a chat's pop-up alerts (any chat), or rename a group, add people to it, or leave it. */
 export async function PATCH(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const { id } = await props.params;
   const { user, error } = await requireAuth();
   if (error) return error;
   const room = await roomFor(id, user.id);
   if (!room) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  if (room.kind !== 'GROUP') return NextResponse.json({ error: 'Only group chats can be changed.' }, { status: 400 });
   const p = patch.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: 'Invalid' }, { status: 400 });
+  if (p.data.mute !== undefined) {
+    const mutedBy = p.data.mute ? [...new Set([...(room.mutedBy ?? []), user.id])] : (room.mutedBy ?? []).filter((m) => m !== user.id);
+    await prisma.chatRoom.update({ where: { id }, data: { mutedBy } });
+    return NextResponse.json({ ok: true });
+  }
+  if (room.kind !== 'GROUP') return NextResponse.json({ error: 'Only group chats can be changed.' }, { status: 400 });
   let members = room.memberIds;
   if (p.data.addIds?.length) {
     const ok = await prisma.user.findMany({ where: { id: { in: p.data.addIds }, isActive: true }, select: { id: true } });
