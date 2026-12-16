@@ -9,7 +9,7 @@ export const recurringShape = z.object({
   projectId:        z.string().nullable().optional(),
   assigneeId:       z.string().nullable().optional(),
   priority:         z.enum(['P0', 'P1', 'P2', 'P3']).default('P2'),
-  team:             z.enum(['MARKETING', 'DESIGN', 'DEV']).nullable().optional(),
+  team:             z.enum(['MARKETING', 'DESIGN', 'DEV', 'KEY_ACCOUNTS', 'OPS', 'WAREHOUSE', 'ADS']).nullable().optional(),
   estimatedMinutes: z.number().int().min(5, 'At least 5 minutes').max(1440),
   frequency:        z.enum(['DAILY', 'WEEKLY', 'MONTHLY']),
   weekdays:         z.array(z.number().int().min(0).max(6)).max(7).default([]),

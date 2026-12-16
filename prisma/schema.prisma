@@ -882,9 +882,13 @@ enum ItemType {
 }
 
 enum Team {
-  MARKETING
+  MARKETING   // no longer offered; kept for older tasks
   DESIGN
-  DEV
+  DEV         // no longer offered; kept for older tasks
+  KEY_ACCOUNTS
+  OPS
+  WAREHOUSE
+  ADS
 }
 
 enum WorkPhase {

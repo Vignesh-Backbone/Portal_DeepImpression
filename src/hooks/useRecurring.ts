@@ -5,7 +5,7 @@ import type { RecurringInput } from '@/lib/recurringSchema';
 
 export interface RecurringItem extends Omit<RecurringInput, 'description' | 'projectId' | 'assigneeId' | 'team' | 'dayOfMonth' | 'endDate'> {
   id: string;
-  description: string | null; projectId: string | null; assigneeId: string | null; team: 'MARKETING' | 'DESIGN' | 'DEV' | null;
+  description: string | null; projectId: string | null; assigneeId: string | null; team: 'MARKETING' | 'DESIGN' | 'DEV' | 'KEY_ACCOUNTS' | 'OPS' | 'WAREHOUSE' | 'ADS' | null;
   dayOfMonth: number | null; endDate: string | null;
   createdById: string; createdAt: string;
   schedule: string;

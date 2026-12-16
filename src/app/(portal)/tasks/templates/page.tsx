@@ -14,7 +14,7 @@ import { useEmployeeList } from '@/hooks/useTasks';
 import { formatEffort } from '@/lib/effortUtils';
 
 type Priority = 'P0' | 'P1' | 'P2' | 'P3';
-type Team = '' | 'MARKETING' | 'DESIGN' | 'DEV';
+type Team = '' | 'MARKETING' | 'DESIGN' | 'DEV' | 'KEY_ACCOUNTS' | 'OPS' | 'WAREHOUSE' | 'ADS';
 interface Item { title: string; description?: string | null; team?: Team | null; priority: Priority; estimatedMinutes: number; dueInDays?: number | null; assigneeId?: string | null }
 interface Template { id: string; name: string; description: string | null; items: Item[]; createdById: string; createdBy: string | null; updatedAt: string }
 
@@ -79,7 +79,7 @@ function TemplateEditor({ initial, onClose }: { initial?: Template; onClose: () 
                         <option value="P0">Urgent</option><option value="P1">High</option><option value="P2">Normal</option><option value="P3">Low</option>
                       </select>
                       <select aria-label="Team" className={cn(input, 'sm:col-span-2')} value={it.team ?? ''} onChange={(e) => setItem(i, { team: (e.target.value || null) as Team | null })}>
-                        <option value="">Any team</option><option value="MARKETING">Marketing</option><option value="DESIGN">Design</option>
+                        <option value="">Any team</option><option value="DESIGN">Design</option><option value="KEY_ACCOUNTS">Key Accounts</option><option value="OPS">Ops</option><option value="WAREHOUSE">Warehouse</option><option value="ADS">Ads</option>
                       </select>
                       <div className="flex items-center gap-1 sm:col-span-3">
                         <input aria-label="Estimate in minutes" type="number" min={5} max={6000} step={15} className={input} value={it.estimatedMinutes} onChange={(e) => setItem(i, { estimatedMinutes: Number(e.target.value) || 0 })} />

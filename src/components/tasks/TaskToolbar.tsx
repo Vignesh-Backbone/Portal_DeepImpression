@@ -100,7 +100,7 @@ export function TaskToolbar({ page = 'all', view, onViewChange, filters, onFilte
   const selectedEmployee   = employees.find((e) => e.id === filters.assigneeId);
   const selectedClient     = clients.find((c) => c.id === filters.clientId);
 
-  const TEAMS: Team[] = ['MARKETING', 'DESIGN'];
+  const TEAMS: Team[] = ['DESIGN', 'KEY_ACCOUNTS', 'OPS', 'WAREHOUSE', 'ADS'];
   const DUE_RANGES: { value: 'overdue' | 'this_week'; label: string }[] = [
     { value: 'overdue',   label: 'Overdue' },
     { value: 'this_week', label: 'Due this week' },

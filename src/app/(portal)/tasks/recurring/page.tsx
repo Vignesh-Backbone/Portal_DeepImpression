@@ -14,7 +14,7 @@ import { TaskLink } from '@/components/tasks/TaskLink';
 
 type Form = {
   title: string; description: string; clientId: string; projectId: string; assigneeId: string;
-  priority: 'P0' | 'P1' | 'P2' | 'P3'; team: '' | 'MARKETING' | 'DESIGN' | 'DEV';
+  priority: 'P0' | 'P1' | 'P2' | 'P3'; team: '' | 'MARKETING' | 'DESIGN' | 'DEV' | 'KEY_ACCOUNTS' | 'OPS' | 'WAREHOUSE' | 'ADS';
   hours: string; minutes: string;
   frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY'; weekdays: number[]; dayOfMonth: string;
   startDate: string; endDate: string; skipIfOpen: boolean;
@@ -108,7 +108,7 @@ function RecurringForm({ initial, id, onDone }: { initial: Form; id?: string; on
           <div>
             <label className={label} htmlFor="r-team">Team</label>
             <select id="r-team" className={input} value={f.team} onChange={(e) => set('team', e.target.value as Form['team'])}>
-              <option value="">Any</option><option value="MARKETING">Marketing</option><option value="DESIGN">Design</option>
+              <option value="">Any</option><option value="DESIGN">Design</option><option value="KEY_ACCOUNTS">Key Accounts</option><option value="OPS">Ops</option><option value="WAREHOUSE">Warehouse</option><option value="ADS">Ads</option>
             </select>
           </div>
         </div>
