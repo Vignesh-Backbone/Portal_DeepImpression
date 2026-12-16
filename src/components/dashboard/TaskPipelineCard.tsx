@@ -52,8 +52,8 @@ export function TaskPipelineCard({ data }: { data: DashboardOverview | undefined
         {/* finished per day */}
         <div>
           <div className="mb-3 flex items-baseline justify-between">
-            <p className="text-sm font-medium text-zinc-900 dark:text-white">Closed per day</p>
-            <p className="text-xs text-zinc-500">{closedTotal} closed in the last 14 days{(data?.overdue ?? 0) > 0 && <span className="ml-2 font-medium text-rose-600 dark:text-rose-400">· {data!.overdue} overdue</span>}</p>
+            <p className="text-sm font-medium text-zinc-900 dark:text-white">Finished per day</p>
+            <p className="text-xs text-zinc-500">{closedTotal} finished in the last 14 days{(data?.overdue ?? 0) > 0 && <span className="ml-2 font-medium text-rose-600 dark:text-rose-400">· {data!.overdue} overdue</span>}</p>
           </div>
           <BarChart
             height={84}

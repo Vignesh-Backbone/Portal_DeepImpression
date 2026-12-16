@@ -79,10 +79,10 @@ export function cashDecisions(c: CashInput): Decision[] {
   return out;
 }
 
-export function approvalDecision(leaves: number, regularizations: number): Decision[] {
-  const n = leaves + regularizations;
+export function approvalDecision(leaves: number, regularizations: number, other = 0): Decision[] {
+  const n = leaves + regularizations + other;
   if (!n) return [];
-  const parts = [leaves ? `${leaves} leave request${leaves === 1 ? '' : 's'}` : '', regularizations ? `${regularizations} attendance correction${regularizations === 1 ? '' : 's'}` : ''].filter(Boolean);
+  const parts = [leaves ? `${leaves} leave request${leaves === 1 ? '' : 's'}` : '', regularizations ? `${regularizations} attendance correction${regularizations === 1 ? '' : 's'}` : '', other ? `${other} work-from-home, leave change or joining date request${other === 1 ? '' : 's'}` : ''].filter(Boolean);
   return [{ tone: 'warn', label: 'Approvals', title: `${n} approval${n === 1 ? '' : 's'} waiting for you`, detail: `${parts.join(' and ')}.`, href: '/approvals' }];
 }
 

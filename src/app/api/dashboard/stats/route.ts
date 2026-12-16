@@ -1,3 +1,4 @@
+import { approvalCounts } from '@/lib/approvalCounts';
 import { STAFF } from '@/lib/staff';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
@@ -28,9 +29,7 @@ export async function GET() {
       : await prisma.task.count({ where: { itemType: 'TASK', OR: [{ assigneeId: user.id }, { participants: { some: { userId: user.id } } }], status: { notIn: ['DONE', 'CLOSED'] }, deletedAt: { isSet: false } } });
 
     const pendingApprovals = can.viewApprovals(user.role)
-      ? (await prisma.leave.count({ where: { status: 'PENDING' } }))
-        + (await prisma.wfhRequest.count({ where: { status: 'PENDING' } }))
-        + (await prisma.leaveChange.count({ where: { status: 'PENDING' } }))
+      ? (await approvalCounts()).total
       : null;
 
     const openBugs = can.viewAllTasks(user.role)

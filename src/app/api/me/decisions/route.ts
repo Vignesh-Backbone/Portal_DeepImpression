@@ -1,3 +1,4 @@
+import { approvalCounts } from '@/lib/approvalCounts';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
@@ -40,10 +41,7 @@ export async function GET() {
 
   const money = async (): Promise<Decision[]> => {
     if (!isAdmin && role !== 'OPS') return [];
-    const approvals = async () => approvalDecision(...await Promise.all([
-      prisma.leave.count({ where: { status: 'PENDING' } }),
-      prisma.attendanceRegularization.count({ where: { status: 'PENDING' } }),
-    ]));
+    const approvals = async () => { const c = await approvalCounts(); return approvalDecision(c.leaves, c.corrections, c.other); };
     if (role === 'ADS') return approvals();
     const [pnl, subs] = await Promise.all([
       loadPnl(),

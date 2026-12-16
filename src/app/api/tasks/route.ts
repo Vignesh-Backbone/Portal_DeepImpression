@@ -1,3 +1,4 @@
+import { startOfTodayIST } from '@/lib/taskFinish';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
@@ -164,8 +165,8 @@ export async function GET(req: NextRequest) {
         ...(severity     ? { severity }                                               : {}),
         ...(clientId     ? { clientId }                                               : {}),
         ...(team         ? { team }                                                   : {}),
-        ...(dueRange === 'overdue'   ? { dueDate: { lt: now }, status: { notIn: ['DONE', 'CLOSED'] } } : {}),
-        ...(dueRange === 'this_week' ? { dueDate: { gte: now, lte: weekFromNow } }                     : {}),
+        ...(dueRange === 'overdue'   ? { dueDate: { lt: startOfTodayIST(now) }, status: { notIn: ['DONE', 'CLOSED'] } } : {}),
+        ...(dueRange === 'this_week' ? { dueDate: { gte: startOfTodayIST(now), lte: weekFromNow } }                     : {}),
         ...(assigneeId === 'unassigned'                  ? { assigneeId: null }       : {}),
         ...(search       ? { title: { contains: search, mode: 'insensitive' } }       : {}),
       },

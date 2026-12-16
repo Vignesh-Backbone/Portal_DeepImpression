@@ -27,7 +27,7 @@ import { PixelCard, StreakCard, ThisOrThatCard, BirthdayCountdownCard } from '@/
 import { useFunHome } from '@/hooks/useFunHome';
 import { WrappedReadyBanner } from '@/components/fun/Wrapped';
 import { DeparturesBoard } from '@/components/fun/Flights';
-import { WeeklyAttendanceBar, WeeklyAttendanceBarSkeleton } from '@/components/dashboard/WeeklyAttendanceBar';
+import { WeeklyAttendanceBar } from '@/components/dashboard/WeeklyAttendanceBar';
 import { TeamPresenceList, TeamPresenceListSkeleton } from '@/components/dashboard/TeamPresenceList';
 import { UpcomingLeaves, UpcomingLeavesSkeleton } from '@/components/dashboard/UpcomingLeaves';
 import { QuoteDisplay } from '@/components/dashboard/QuoteDisplay';
@@ -131,7 +131,7 @@ export default function DashboardPage() {
             <KpiCard href="/tasks?mine=1" onClick={() => openList()} title="My open tasks" tone="violet" icon={CheckSquare} value={ov?.myOpen ?? '–'} caption="assigned to you or shared with you" />
             <KpiCard href="/tasks?mine=1&due=this_week" onClick={() => openList('this_week')} title="Due this week" tone="amber" icon={CalendarClock} value={ov?.dueThisWeek ?? '–'} caption="next 7 days" />
             <KpiCard href="/tasks?mine=1&due=overdue" onClick={() => openList('overdue')} title="Overdue" tone="rose" icon={AlertTriangle} value={ov?.overdue ?? '–'} caption={(ov?.overdue ?? 0) > 0 ? 'needs attention' : 'all on track'} />
-            <KpiCard href="/tasks?mine=1&col=CLOSED" title="Closed" tone="emerald" icon={CheckCheck} value={closedTotal} caption="in the last 14 days" trend={ov?.closedByDay.map((d) => d.count)} />
+            <KpiCard href="/tasks?mine=1&col=CLOSED" title="Finished" tone="emerald" icon={CheckCheck} value={closedTotal} caption="in the last 14 days" trend={ov?.closedByDay.map((d) => d.count)} />
           </>
         )}
       </motion.div>
@@ -157,10 +157,7 @@ export default function DashboardPage() {
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="flex flex-col gap-4 lg:col-span-2">
           <motion.div custom={6} variants={fadeIn}>
-            {presenceQuery.isLoading ? <WeeklyAttendanceBarSkeleton /> : (
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              <WeeklyAttendanceBar records={presence} currentUserId={(user as any)?.id ?? ''} />
-            )}
+            <WeeklyAttendanceBar />
           </motion.div>
         </div>
 

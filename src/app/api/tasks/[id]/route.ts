@@ -1,3 +1,4 @@
+import { finishStamp } from '@/lib/taskFinish';
 import { NextRequest, NextResponse, after } from 'next/server';
 import { mayHandOver } from '@/lib/taskHandover';
 import { prisma } from '@/lib/prisma';
@@ -225,6 +226,8 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
     // An admin assigning an open offer by hand settles it: that person now owns it.
     const closesOffer = mode === 'OFFER' && !before.assigneeId && !!parsed.data.assigneeId;
     if (closesOffer) updateData.assignMode = 'SINGLE';
+
+    Object.assign(updateData, finishStamp(before.status, parsed.data.status, user.id));
 
     if (isClosing) {
       updateData.closedAt       = new Date();

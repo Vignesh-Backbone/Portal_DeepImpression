@@ -1,12 +1,8 @@
 /** Runs the overdue escalation (rules in taskEscalation.ts) and sends one summary to Arun and one to Vineeth. */
 import { prisma } from '@/lib/prisma';
+import { startOfTodayIST } from '@/lib/taskFinish';
 import { createNotification } from '@/lib/notifications';
 import { ESCALATION_CEO_ID, ESCALATION_LEAD_ID, escalationStep } from '@/lib/taskEscalation';
-
-const startOfTodayIST = (now: Date) => {
-  const ist = new Date(now.getTime() + 5.5 * 3600e3);
-  return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) - 5.5 * 3600e3);
-};
 
 export async function runTaskEscalations(now = new Date(), dryRun = false) {
   const tasks = await prisma.task.findMany({

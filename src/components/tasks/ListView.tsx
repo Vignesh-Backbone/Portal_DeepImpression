@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { isBefore } from 'date-fns';
+import { dayKey, isOverdue as overdueOn } from '@/lib/taskGrid';
 import { ChevronUp, ChevronDown } from 'lucide-react';
 import { cn, formatDate, getInitials } from '@/lib/utils';
 import { TASK_STATUSES, PRIORITY_LEVELS } from '@/lib/constants';
@@ -99,7 +99,7 @@ export function ListView({ tasks, onOpen }: ListViewProps) {
           </thead>
           <tbody className="divide-y divide-gray-50 dark:divide-violet-900/25">
             {sorted.map((task) => {
-              const isOverdue = task.dueDate != null && task.status !== 'CLOSED' && isBefore(new Date(task.dueDate), new Date());
+              const isOverdue = overdueOn(task, dayKey(new Date()));
               const priorityCfg = PRIORITY_LEVELS.find((p) => p.value === task.priority);
               const statusCfg   = TASK_STATUSES.find((s) => s.value === task.status);
 

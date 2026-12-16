@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { isBefore, differenceInHours } from 'date-fns';
+import { differenceInHours } from 'date-fns';
+import { dayKey, isOpen, isOverdue as overdueOn } from '@/lib/taskGrid';
 import { GripVertical, MessageSquare, MoreHorizontal, Trash2, Pencil, ChevronRight, ArrowRight, Clock, Bug, ShieldCheck, GitBranch, AlertTriangle, Lock } from 'lucide-react';
 import * as LucideIcons from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -70,13 +71,11 @@ export function BugCard({ task, isDragging = false, justDropped = false, isDark 
     ? { backgroundColor: isDark ? ['#3b0a0a', '#131317'] : ['#FEF2F2', '#ffffff'] }
     : {};
 
-  const isOverdue = task.dueDate != null
-    && task.status !== 'CLOSED'
-    && isBefore(new Date(task.dueDate), new Date());
+  const isOverdue = overdueOn(task, dayKey(new Date()));
 
   const isDueSoon = task.dueDate != null
     && !isOverdue
-    && task.status !== 'CLOSED'
+    && isOpen(task)
     && differenceInHours(new Date(task.dueDate), new Date()) < 48;
 
   const isInReview   = task.status === 'INTERNAL_REVIEW' || task.status === 'CLIENT_REVIEW';

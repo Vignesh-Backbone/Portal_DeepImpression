@@ -6,6 +6,7 @@
  * Proposals are captured separately, by scanProposals below (no model needed).
  * Each mail is read once (its Gmail id is remembered).
  */
+import { finishStamp } from '@/lib/taskFinish';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { isPortalMail, cleanBody, CASE_MAILBOX } from '@/lib/caseMail';
@@ -124,7 +125,7 @@ export async function scanTaskMail(days = 2, budgetMs = 50_000): Promise<TaskSca
         // the task may have moved since it was read
         const now = await prisma.task.findUnique({ where: { id: m.taskId }, select: { status: true } });
         if (!now || now.status !== row.status) continue;
-        await prisma.task.update({ where: { id: m.taskId }, data: { status: m.status as never } });
+        await prisma.task.update({ where: { id: m.taskId }, data: { status: m.status as never, ...finishStamp(row.status, m.status, sender.id) } });
         await createTaskHistory({
           taskId: m.taskId, actorId: sender.id, action: 'STATUS_CHANGED', fieldName: 'status',
           oldValue: STATUS_WORDS[row.status as TaskStatus] ?? row.status, newValue: STATUS_WORDS[m.status], oldRawValue: row.status, newRawValue: m.status,
@@ -177,7 +178,7 @@ export async function scanTaskMail(days = 2, budgetMs = 50_000): Promise<TaskSca
     if (!mail.threadId || ![...addrs(mail.to), ...addrs(mail.cc)].some((a) => !isTeamAddress(a))) return;
     const open = await prisma.task.findMany({ where: { ...LIVE, status: { in: OPEN as never[] }, title: { startsWith: 'Reply:' }, description: { contains: `#all/${mail.threadId}` } }, select: { id: true, humanId: true, title: true, status: true, assigneeId: true } });
     for (const t of open) {
-      await prisma.task.update({ where: { id: t.id }, data: { status: 'DONE' } });
+      await prisma.task.update({ where: { id: t.id }, data: { status: 'DONE', ...finishStamp(t.status, 'DONE', sender.id) } });
       await createTaskHistory({ taskId: t.id, actorId: sender.id, action: 'STATUS_CHANGED', fieldName: 'status', oldValue: STATUS_WORDS[t.status as TaskStatus] ?? t.status, newValue: STATUS_WORDS.DONE, oldRawValue: t.status, newRawValue: 'DONE', metadata: { source: 'MAIL', mailId: mail.id, subject: mail.subject } }, prisma);
       const note = `Marked Done by Desk: ${sender.name ?? mail.fromName} replied in the mail thread on ${mail.at.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })} ("${mail.subject}"). If more is needed, move it back.`;
       await prisma.comment.create({ data: { taskId: t.id, authorId: sender.id, body: doc(note), bodyText: note } });
@@ -293,7 +294,7 @@ export async function tidyReplyTasks(budgetMs = 50_000): Promise<ReplyTidyResult
       if (answer) {
         const by = ctx.team.find((p) => p.email.toLowerCase() === answer.fromEmail);
         const actorId = by?.id ?? t.assigneeId ?? t.reporterId;
-        await prisma.task.update({ where: { id: t.id }, data: { status: 'DONE' } });
+        await prisma.task.update({ where: { id: t.id }, data: { status: 'DONE', ...finishStamp('TO_DO', 'DONE', actorId) } });
         await createTaskHistory({ taskId: t.id, actorId, action: 'STATUS_CHANGED', fieldName: 'status', oldValue: STATUS_WORDS.TO_DO, newValue: STATUS_WORDS.DONE, oldRawValue: 'TO_DO', newRawValue: 'DONE', metadata: { source: 'MAIL', mailId: answer.id, subject: answer.subject } }, prisma);
         const note = `Marked Done by Desk: ${by?.name ?? answer.fromEmail} already replied in the mail thread on ${answer.at.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })}. If more is needed, move it back.`;
         await prisma.comment.create({ data: { taskId: t.id, authorId: actorId, body: doc(note), bodyText: note } });

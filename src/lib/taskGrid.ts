@@ -19,9 +19,9 @@ export const NO_BRAND = '__no_brand__';
 const CLOSED = new Set(['DONE', 'CLOSED']);
 const RANK: Record<string, number> = { P0: 0, P1: 1, P2: 2, P3: 3 };
 
-export const isOpen = (t: GridTask) => !CLOSED.has(t.status);
+export const isOpen = (t: Pick<GridTask, 'status'>) => !CLOSED.has(t.status);
 /** Overdue = still open and due before the start of today (India time). */
-export function isOverdue(t: GridTask, todayKey: string): boolean {
+export function isOverdue(t: Pick<GridTask, 'status' | 'dueDate'>, todayKey: string): boolean {
   if (!t.dueDate || !isOpen(t)) return false;
   return dayKey(t.dueDate) < todayKey;
 }

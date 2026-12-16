@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { CheckCircle } from 'lucide-react';
-import { isBefore } from 'date-fns';
+import { dayKey, isOverdue as overdueOn } from '@/lib/taskGrid';
 import { cn, formatDate } from '@/lib/utils';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { StatusBadge } from '@/components/shared/StatusBadge';
@@ -53,7 +53,7 @@ export function TasksTab({ employeeId }: TasksTabProps) {
     <div className="bg-white dark:bg-surface-dark-3 rounded-xl border border-gray-200 dark:border-violet-900/40 overflow-hidden">
       <ul className="divide-y divide-gray-50 dark:divide-violet-900/25">
         {tasks.map((task) => {
-          const isOverdue = task.dueDate != null && task.status !== 'CLOSED' && isBefore(new Date(task.dueDate), new Date());
+          const isOverdue = overdueOn(task, dayKey(new Date()));
           return (
             <li key={task.id}>
               <Link

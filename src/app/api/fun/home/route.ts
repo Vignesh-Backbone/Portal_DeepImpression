@@ -1,3 +1,4 @@
+import { startOfTodayIST } from '@/lib/taskFinish';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
@@ -28,7 +29,7 @@ export async function GET() {
       where: { ...notDeleted, OR: [{ doneAt: { gte: fourWeeksBefore } }, { closedAt: { gte: fourWeeksBefore } }] },
       select: { doneAt: true, closedAt: true },
     }),
-    prisma.task.count({ where: { ...notDeleted, status: { notIn: ['DONE', 'CLOSED'] }, dueDate: { lt: now } } }),
+    prisma.task.count({ where: { ...notDeleted, status: { notIn: ['DONE', 'CLOSED'] }, dueDate: { lt: startOfTodayIST(now) } } }),
     prisma.task.findMany({
       where: {
         ...notDeleted,

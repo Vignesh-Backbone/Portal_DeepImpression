@@ -1,3 +1,6 @@
+import { startOfTodayIST } from '@/lib/taskFinish';
+import { FINISHED } from '@/lib/taskScore';
+import { finishedAt } from '@/lib/fun/home';
 import { NextResponse } from 'next/server';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -26,6 +29,7 @@ export async function GET() {
   const from14 = addDaysKey(today, -13);
   const from7 = addDaysKey(today, -6);
   const now = new Date();
+  const dayStart = startOfTodayIST(now);
   const weekAhead = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
   const since14 = new Date(`${from14}T00:00:00+05:30`);
 
@@ -38,9 +42,9 @@ export async function GET() {
   try {
     const [byStatus, overdue, dueThisWeek, closedRows, createdRows, attendanceRows, myOpen] = await Promise.all([
       prisma.task.groupBy({ by: ['status'], where: { ...scope, status: { in: [...PIPELINE] } }, _count: { _all: true } }),
-      prisma.task.count({ where: { ...scope, dueDate: { lt: now }, status: { notIn: ['DONE', 'CLOSED'] } } }),
-      prisma.task.count({ where: { ...scope, dueDate: { gte: now, lte: weekAhead }, status: { notIn: ['DONE', 'CLOSED'] } } }),
-      prisma.task.findMany({ where: { ...scope, closedAt: { gte: since14 } }, select: { closedAt: true } }),
+      prisma.task.count({ where: { ...scope, dueDate: { lt: dayStart }, status: { notIn: ['DONE', 'CLOSED'] } } }),
+      prisma.task.count({ where: { ...scope, dueDate: { gte: dayStart, lte: weekAhead }, status: { notIn: ['DONE', 'CLOSED'] } } }),
+      prisma.task.findMany({ where: { AND: [scope, { status: { in: [...FINISHED] } }, { OR: [{ doneAt: { gte: since14 } }, { closedAt: { gte: since14 } }] }] }, select: { doneAt: true, closedAt: true } }),
       prisma.task.findMany({ where: { ...scope, createdAt: { gte: since14 } }, select: { createdAt: true } }),
       prisma.attendance.findMany({
         where: { date: { gte: new Date(`${from7}T00:00:00Z`) }, sessions: { some: {} } },
@@ -70,7 +74,7 @@ export async function GET() {
         scope: isAdmin ? 'workspace' : 'mine',
         taskStatus: statusCounts,
         overdue, dueThisWeek, myOpen,
-        closedByDay:  bucket(closedRows.map((r) => r.closedAt), days14, istDay),
+        closedByDay:  bucket(closedRows.map(finishedAt), days14, istDay),
         createdByDay: bucket(createdRows.map((r) => r.createdAt), days14, istDay),
         presenceByDay: bucket(attendanceRows.map((r) => r.date), days7, (d) => d.toISOString().slice(0, 10)),
       },

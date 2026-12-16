@@ -5,6 +5,7 @@
  * Each run reads only what came in since the last one. Rules and prompt: taskTalk.ts; checks: taskMail.ts.
  * Also used for mails a brand sends to info@ (taskMailSync.ts): those can move the brand's tasks.
  */
+import { finishStamp } from '@/lib/taskFinish';
 import Anthropic from '@anthropic-ai/sdk';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -109,7 +110,7 @@ export async function progressFromTalk(ctx: TalkContext, a: {
     if (!now || now.status !== row.status) continue;
     const line = lineOf(m.evidence, a.lines);
     const actorId = line?.userId ?? row.assigneeId ?? row.reporterId;
-    await prisma.task.update({ where: { id: m.taskId }, data: { status: m.status as never } });
+    await prisma.task.update({ where: { id: m.taskId }, data: { status: m.status as never, ...finishStamp(row.status, m.status, actorId) } });
     await createTaskHistory({
       taskId: m.taskId, actorId, action: 'STATUS_CHANGED', fieldName: 'status',
       oldValue: STATUS_WORDS[row.status as TaskStatus] ?? row.status, newValue: STATUS_WORDS[m.status], oldRawValue: row.status, newRawValue: m.status,

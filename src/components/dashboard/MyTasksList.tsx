@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { CheckCircle, ArrowRight } from 'lucide-react';
-import { isBefore } from 'date-fns';
+import { dayKey, isOverdue as overdueOn } from '@/lib/taskGrid';
 import { cn, formatDate } from '@/lib/utils';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { StatusBadge } from '@/components/shared/StatusBadge';
@@ -62,7 +62,7 @@ export function MyTasksList({ tasks }: MyTasksListProps) {
       ) : (
         <ul className="divide-y divide-gray-50 dark:divide-violet-900/25 px-5 pb-4">
           {sortByStatusOrder(tasks).slice(0, 5).map((task) => {
-            const isOverdue = task.dueDate != null && task.status !== 'CLOSED' && isBefore(new Date(task.dueDate), new Date());
+            const isOverdue = overdueOn(task, dayKey(new Date()));
             return (
               <li key={task.id}>
                 <TaskLink taskId={task.id} className="flex items-center gap-3 py-3 group">

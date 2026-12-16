@@ -1,3 +1,4 @@
+import { finishStamp } from '@/lib/taskFinish';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -49,7 +50,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
       where: { id: task.id },
       data: decision === 'APPROVED'
         ? { status: 'DONE', doneAt: new Date(), doneById: actor, ...(task.actualMinutes == null && task.focusMinutes ? { actualMinutes: task.focusMinutes } : {}) }
-        : { status: 'IN_PROGRESS' },
+        : { status: 'IN_PROGRESS', ...finishStamp(task.status, 'IN_PROGRESS', actor) },
     });
     await createTaskHistory({
       taskId: task.id, actorId: actor, action: 'STATUS_CHANGED', fieldName: 'status',
