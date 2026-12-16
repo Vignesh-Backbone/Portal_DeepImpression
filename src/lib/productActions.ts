@@ -19,7 +19,7 @@ export interface StockRow {
   units: number[]; inStock: number[];   // last 30, 60, 90 and 180 days
 }
 export interface AdRow { sku: string; spend7: number; sales7: number; spend30: number; sales30: number }
-/** `ads` is null when the brand's ads are not connected, so nothing is said about them. */
+/** `ads` is null when the brand's ads are not connected, or sell Amazon's own (Vendor) stock: nothing is said about them then. */
 export interface StockFile { brand: string; runDate: string; marketplace: string; rows: StockRow[]; ads: AdRow[] | null }
 
 export type ActionType = 'send_fba' | 'stop_ads' | 'move_ads' | 'lower_bids' | 'start_ads' | 'fc_stuck' | 'slow_stock' | 'listing';

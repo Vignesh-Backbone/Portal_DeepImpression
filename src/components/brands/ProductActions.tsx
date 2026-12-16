@@ -56,7 +56,7 @@ export function ProductActions({ brand, name, currency }: { brand: string; name:
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <select className={field} value={show} onChange={(e) => setShow(e.target.value as typeof show)} aria-label="Which products"><option value="todo">Products with something to do</option><option value="all">All products</option>{GROUPS.map((g) => <option key={g} value={g}>{GROUP_LABEL[g]}</option>)}</select>
-        <span className={muted}>Amazon figures of {dayText(data.runDate)}.{data.adsConnected ? '' : ' Ads are not connected for this brand.'}{data.earlier ? '' : ' Units stuck at Amazon show once there is a week of figures.'}</span>
+        <span className={muted}>Amazon figures of {dayText(data.runDate)}.{data.adsConnected ? '' : ' Ads are left out: not connected yet, or the brand also sells through Amazon Vendor.'}{data.earlier ? '' : ' Units stuck at Amazon show once there is a week of figures.'}</span>
         <button className={cn(btn, 'ml-auto')} onClick={csv}>Download</button>
       </div>
       {lines.length ? (
