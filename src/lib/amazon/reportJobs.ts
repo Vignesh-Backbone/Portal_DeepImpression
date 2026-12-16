@@ -17,7 +17,9 @@ import {
 
 const CREATE_TYPE = 'application/vnd.createasyncreportrequest.v3+json';
 const MAX_ATTEMPTS = 3;
-const MAX_CHECKS = 12; // about 2 days at six worker runs a day (Vercel Hobby allows only daily crons)
+const MAX_AGE_MS = 3 * 86_400_000; // give up on a report after 3 days (by age, not by checks: manual syncs check often)
+const POLLS_AT_ONCE = 8;   // status questions are small, so ask several at a time
+const SUBMITS_AT_ONCE = 3; // Amazon throttles report requests (429), so fewer
 
 type Account = Pick<AmazonAdAccount, 'id' | 'profileId' | 'apiHost' | 'connectionId' | 'timezone'>;
 
@@ -118,25 +120,43 @@ export async function runWorker(budgetMs = 50_000, fetchImpl: typeof fetch = fet
   }
 
   const accounts = new Map((await prisma.amazonAdAccount.findMany()).map((a) => [a.id, a]));
-  const tokens = new Map<string, { accessToken: string; clientId: string }>();
+  const tokens = new Map<string, ReturnType<typeof getAccessToken>>(); // the promise, so side-by-side calls share one sign-in
   const tokenFor = async (connectionId: string) => {
-    if (!tokens.has(connectionId)) tokens.set(connectionId, await getAccessToken(connectionId));
+    if (!tokens.has(connectionId)) tokens.set(connectionId, getAccessToken(connectionId));
     return tokens.get(connectionId)!;
   };
 
   // 1) finished-or-not checks first, so data lands as soon as possible
   const pending = await prisma.amazonReportJob.findMany({ where: { status: 'PENDING' }, orderBy: { updatedAt: 'asc' }, take: 200 });
-  for (const job of pending) {
+  type Status = { status?: string; url?: string; failureReason?: string };
+  const ask = async (job: (typeof pending)[number]): Promise<{ data?: Status | null; error?: unknown }> => {
+    const account = accounts.get(job.accountId);
+    if (!account || !job.reportId) return {};
+    try {
+      const t = await tokenFor(account.connectionId);
+      const { data } = await adsRequest<Status>(
+        { host: account.apiHost, path: `/reporting/reports/${job.reportId}`, accessToken: t.accessToken, clientId: t.clientId, profileId: account.profileId },
+        { fetchImpl },
+      );
+      return { data };
+    } catch (error) { return { error }; }
+  };
+  // statuses are asked for side by side; files are saved one by one, since two reports can cover the same days
+  let answers = new Map<string, { data?: Status | null; error?: unknown }>();
+  for (const [n, job] of pending.entries()) {
     if (timeLeft() < 8_000) { res.outOfTime = true; break; }
+    if (n % POLLS_AT_ONCE === 0) {
+      const group = pending.slice(n, n + POLLS_AT_ONCE);
+      const got = await Promise.all(group.map(ask));
+      answers = new Map(group.map((j, i) => [j.id, got[i]]));
+    }
     const account = accounts.get(job.accountId);
     const spec = SPEC_BY_KEY.get(job.specKey);
     if (!account || !spec || !job.reportId) { await fail(job.id, 'Account or report type no longer exists.'); res.failed++; continue; }
     try {
-      const t = await tokenFor(account.connectionId);
-      const { data } = await adsRequest<{ status?: string; url?: string; failureReason?: string }>(
-        { host: account.apiHost, path: `/reporting/reports/${job.reportId}`, accessToken: t.accessToken, clientId: t.clientId, profileId: account.profileId },
-        { fetchImpl },
-      );
+      const answer = answers.get(job.id);
+      if (answer?.error) throw answer.error;
+      const data = answer?.data;
       if (data?.status === 'COMPLETED' && data.url) {
         const rows = prepareRows(await download(data.url, fetchImpl), spec);
         const kept = await saveRows(account.id, spec, job.startDate, job.endDate, rows);
@@ -145,8 +165,8 @@ export async function runWorker(budgetMs = 50_000, fetchImpl: typeof fetch = fet
         res.saved++; res.rows += kept;
       } else if (data?.status === 'FAILED') {
         await fail(job.id, data.failureReason ?? 'Amazon could not build the report.', account.id); res.failed++;
-      } else if (job.checks + 1 >= MAX_CHECKS) {
-        await prisma.amazonReportJob.update({ where: { id: job.id }, data: { status: 'TIMEOUT', checks: { increment: 1 }, error: 'Not ready after 12 hours.' } });
+      } else if (Date.now() - job.createdAt.getTime() > MAX_AGE_MS) {
+        await prisma.amazonReportJob.update({ where: { id: job.id }, data: { status: 'TIMEOUT', checks: { increment: 1 }, error: 'Not ready after 3 days.' } });
         res.failed++;
       } else {
         await prisma.amazonReportJob.update({ where: { id: job.id }, data: { checks: { increment: 1 } } });
@@ -160,11 +180,10 @@ export async function runWorker(budgetMs = 50_000, fetchImpl: typeof fetch = fet
 
   // 2) submit queued reports
   const queued = await prisma.amazonReportJob.findMany({ where: { status: 'QUEUED' }, orderBy: { createdAt: 'asc' }, take: 300 });
-  for (const job of queued) {
-    if (timeLeft() < 5_000) { res.outOfTime = true; break; }
+  const send = async (job: (typeof queued)[number]): Promise<'stop' | void> => {
     const account = accounts.get(job.accountId);
     const spec = SPEC_BY_KEY.get(job.specKey);
-    if (!account || !spec) { await fail(job.id, 'Account or report type no longer exists.'); continue; }
+    if (!account || !spec) { await fail(job.id, 'Account or report type no longer exists.'); return; }
     try {
       const t = await tokenFor(account.connectionId);
       const reportId = await submit(account, spec, job.startDate, job.endDate, job.basicColumns, t, fetchImpl)
@@ -181,12 +200,17 @@ export async function runWorker(budgetMs = 50_000, fetchImpl: typeof fetch = fet
       const msg = (e as Error).message.slice(0, 300);
       if (e instanceof AmazonApiError && ['NOT_CONNECTED', 'EXPIRED', 'NOT_CONFIGURED'].includes(e.code ?? '')) {
         await prisma.amazonAdAccount.updateMany({ where: { isEnabled: true }, data: { lastSyncError: msg } });
-        break;
+        return 'stop';
       }
-      if (e instanceof AmazonApiError && e.status === 429) break; // throttled even after retries: try next run
+      if (e instanceof AmazonApiError && e.status === 429) return 'stop'; // throttled even after retries: try next run
       if (job.attempts + 1 >= MAX_ATTEMPTS) { await fail(job.id, msg, account.id); res.failed++; }
       else await prisma.amazonReportJob.update({ where: { id: job.id }, data: { attempts: { increment: 1 }, error: msg } });
     }
+  };
+  for (let i = 0; i < queued.length; i += SUBMITS_AT_ONCE) {
+    if (timeLeft() < 5_000) { res.outOfTime = true; break; }
+    const done = await Promise.all(queued.slice(i, i + SUBMITS_AT_ONCE).map(send));
+    if (done.includes('stop')) break;
   }
   return res;
 }

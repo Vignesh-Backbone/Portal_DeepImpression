@@ -112,6 +112,18 @@ describe('report worker', () => {
     expect(db.accounts[0].lastSyncError).toBe('Internal error');
   });
 
+  it('keeps waiting however often it is checked, and gives up only after 3 days', async () => {
+    const job = (id: string, createdAt: Date) => ({ id, accountId: 'acc1', specKey: 'sp_campaigns', startDate: '2026-12-01', endDate: '2026-12-13', status: 'PENDING', reportId: id, attempts: 1, checks: 40, createdAt });
+    const fresh = Array.from({ length: 11 }, (_, i) => job(`f${i}`, new Date()));
+    db.jobs.push(...fresh, job('old', new Date(Date.now() - 4 * 86_400_000)));
+    const f = vi.fn(async () => new Response(JSON.stringify({ status: 'PENDING' }), { status: 200 }));
+    const r = await runWorker(50_000, f as unknown as typeof fetch);
+    expect(r.waiting).toBe(11);
+    expect(f).toHaveBeenCalledTimes(12);
+    expect(db.jobs.find((j) => j.id === 'old')!.status).toBe('TIMEOUT');
+    expect(db.jobs.filter((j) => j.id.startsWith('f')).every((j) => j.status === 'PENDING' && j.checks === 41)).toBe(true);
+  });
+
   it('stops saving when the database nears the free-tier limit', async () => {
     dbSizeMb = 410;
     db.jobs.push({ id: 'j5', accountId: 'acc1', specKey: 'sp_campaigns', startDate: '2026-12-13', endDate: '2026-12-13', status: 'QUEUED', attempts: 0, checks: 0, createdAt: new Date() });
