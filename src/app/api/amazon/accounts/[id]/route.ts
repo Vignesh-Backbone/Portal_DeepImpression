@@ -46,7 +46,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
 
     const updated = await prisma.amazonAdAccount.update({
       where: { id },
-      data: { clientId: finalClientId, brand: finalBrand, ...(isEnabled !== undefined ? { isEnabled } : {}), ...(changesEnabled !== undefined ? { changesEnabled } : {}) },
+      data: { clientId: finalClientId, brand: finalBrand, ...(isEnabled !== undefined ? { isEnabled, ...(isEnabled ? { hiddenAt: null } : {}) } : {}), ...(changesEnabled !== undefined ? { changesEnabled } : {}) },
       include: { client: { select: { name: true } } },
     });
 

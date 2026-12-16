@@ -604,10 +604,10 @@ server.tool(
   'List the Amazon Ads accounts (profiles) you may see: name, country, currency, seller/vendor, which client (and brand) each is linked to, '
   + 'whether Desk may change it (canWrite: true / false = read-only Viewer access / null = not checked yet), and when it last synced. '
   + 'Also says whether Backbone\'s Amazon login is connected and how many days are left before its yearly consent expires. '
-  + 'Admins also see accounts not yet tracked or linked. Use the id from here with map_amazon_account and sync_amazon_account.',
-  {},
-  async () => {
-    try { return ok(await desk.get('/api/amazon/accounts')); }
+  + 'Admins also see accounts not yet tracked or linked. Use the id from here with map_amazon_account and sync_amazon_account. Accounts an admin hid are left out (hiddenCount says how many); includeHidden lists them too.',
+  { includeHidden: z.boolean().optional() },
+  async ({ includeHidden }) => {
+    try { return ok(await desk.get(`/api/amazon/accounts${qs({ hidden: includeHidden ? 1 : undefined })}`)); }
     catch (e) { return err(e); }
   },
 );
@@ -625,6 +625,20 @@ server.tool(
   },
   async ({ id, ...body }) => {
     try { return ok(await desk.patch(`/api/amazon/accounts/${id}`, body)); }
+    catch (e) { return err(e); }
+  },
+);
+
+server.tool(
+  'hide_amazon_accounts',
+  'Take Amazon Ads accounts Backbone does not work on off Desk\'s list, or bring them back with hidden:false (Admin only). They stay hidden '
+  + 'when accounts are found again. Nothing changes on Amazon. Tracked accounts are refused: switch tracking off first.',
+  {
+    ids:    z.array(z.string()).min(1).max(100).describe('Desk Amazon account ids (from list_amazon_accounts)'),
+    hidden: z.boolean(),
+  },
+  async (args) => {
+    try { return ok(await desk.post('/api/amazon/accounts/hide', args)); }
     catch (e) { return err(e); }
   },
 );

@@ -25,7 +25,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('Amazon MCP tools', () => {
   it('registers read, change and admin tools', () => {
     const names = [...collect().keys()];
-    for (const n of ['list_amazon_accounts', 'map_amazon_account', 'sync_amazon_account', 'amazon_campaign_summary', 'amazon_search_terms',
+    for (const n of ['list_amazon_accounts', 'map_amazon_account', 'sync_amazon_account', 'hide_amazon_accounts', 'amazon_campaign_summary', 'amazon_search_terms',
       'amazon_keywords_targets', 'amazon_placements', 'amazon_budget_status', 'set_amazon_target_acos', 'amazon_preview_change',
       'amazon_apply_change', 'amazon_undo_change', 'amazon_change_log', 'amazon_changes_switch', 'set_amazon_approvers']) {
       expect(names).toContain(n);

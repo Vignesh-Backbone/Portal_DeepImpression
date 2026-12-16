@@ -5,12 +5,12 @@ import { useRouter } from 'next/navigation';
 import { format, formatDistanceToNow } from 'date-fns';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Search, Loader2, RefreshCw, AlertTriangle, ScanSearch, Unplug, ShieldCheck, Eye, HelpCircle, Copy, OctagonX, PlayCircle } from 'lucide-react';
+import { Search, Loader2, RefreshCw, AlertTriangle, ScanSearch, Unplug, ShieldCheck, Eye, EyeOff, HelpCircle, Copy, OctagonX, PlayCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
 import { useClients } from '@/hooks/useClients';
 import {
-  useAmazonAccounts, useAmazonStatus, useDisconnectAmazon, useDiscoverAmazonAccounts, useRefreshAmazonAccount, useSetAmazonTargetAcos, useUpdateAmazonAccount,
+  useHideAmazonAccount, useAmazonAccounts, useAmazonStatus, useDisconnectAmazon, useDiscoverAmazonAccounts, useRefreshAmazonAccount, useSetAmazonTargetAcos, useUpdateAmazonAccount,
   useAmazonChanges, useAmazonChangeSettings, useAmazonApprovers, useSetAmazonChangesPaused,
   type AmazonAccountRow,
 } from '@/hooks/useAmazon';
@@ -77,6 +77,7 @@ export default function AmazonAccountsPage() {
   const discover = useDiscoverAmazonAccounts();
   const disconnect = useDisconnectAmazon();
   const update = useUpdateAmazonAccount();
+  const hide = useHideAmazonAccount();
   const refresh = useRefreshAmazonAccount();
   const changes = useAmazonChanges();
   const changeSettings = useAmazonChangeSettings();
@@ -84,7 +85,7 @@ export default function AmazonAccountsPage() {
   const setPaused = useSetAmazonChangesPaused();
 
   const [q, setQ] = useState('');
-  const [show, setShow] = useState<'all' | 'enabled'>('all');
+  const [show, setShow] = useState<'all' | 'enabled' | 'hidden'>('all');
   const [region, setRegion] = useState<'EU' | 'NA' | 'FE'>('EU');
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -104,7 +105,7 @@ export default function AmazonAccountsPage() {
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return (accounts.data ?? [])
-      .filter((a) => (show === 'enabled' ? a.isEnabled : true))
+      .filter((a) => (show === 'hidden' ? a.hidden : !a.hidden && (show === 'all' || a.isEnabled)))
       .filter((a) => !needle || [a.name, a.profileId, a.countryCode, a.clientName ?? '', a.brand ?? ''].some((s) => s.toLowerCase().includes(needle)));
   }, [accounts.data, q, show]);
 
@@ -195,8 +196,8 @@ export default function AmazonAccountsPage() {
                 className="h-9 w-full rounded-lg border border-black/10 bg-transparent pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand dark:border-white/10" />
             </div>
             <div className="flex gap-1 rounded-lg bg-black/[0.05] p-1 dark:bg-white/[0.07]">
-              {(['all', 'enabled'] as const).map((k) => (
-                <button key={k} onClick={() => setShow(k)} className={cn('rounded-md px-2.5 py-1 text-xs font-medium transition-colors', show === k ? 'bg-white text-zinc-900 shadow-sm dark:bg-surface-dark-2 dark:text-white' : 'text-zinc-500')}>{k === 'all' ? 'All' : 'Tracked'}</button>
+              {(['all', 'enabled', 'hidden'] as const).map((k) => (
+                <button key={k} onClick={() => setShow(k)} className={cn('rounded-md px-2.5 py-1 text-xs font-medium transition-colors', show === k ? 'bg-white text-zinc-900 shadow-sm dark:bg-surface-dark-2 dark:text-white' : 'text-zinc-500')}>{k === 'all' ? 'All' : k === 'enabled' ? 'Tracked' : `Hidden (${(accounts.data ?? []).filter((a) => a.hidden).length})`}</button>
               ))}
             </div>
           </div>
@@ -270,6 +271,7 @@ export default function AmazonAccountsPage() {
                             <button disabled={!connected} onClick={() => run(a, false)} title="Re-read this account's details from Amazon" className="flex items-center gap-1 rounded-md border border-black/10 px-2 py-1 text-xs font-medium text-zinc-600 transition-colors hover:bg-black/[0.04] disabled:opacity-40 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/[0.06]"><RefreshCw className="size-3" /> Refresh</button>
                             <button disabled={!connected || !a.isEnabled} onClick={() => run(a, false, 7)} title="Pull the last 7 days of reports again" className="flex items-center gap-1 rounded-md border border-black/10 px-2 py-1 text-xs font-medium text-zinc-600 transition-colors hover:bg-black/[0.04] disabled:opacity-40 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/[0.06]">7d</button>
                             <button disabled={!connected} onClick={() => run(a, true)} title="Test whether Desk may change this account: re-saves one Sponsored Products campaign with the state it already has (nothing changes)" className="flex items-center gap-1 rounded-md border border-black/10 px-2 py-1 text-xs font-medium text-zinc-600 transition-colors hover:bg-black/[0.04] disabled:opacity-40 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/[0.06]"><ShieldCheck className="size-3" /> Check access</button>
+                            {!a.isEnabled && <button disabled={hide.isPending} onClick={() => hide.mutate({ id: a.id, hidden: !a.hidden })} title={a.hidden ? 'Put this account back on the list' : 'Take this account off the list; it stays off when accounts are found again'} className="flex items-center gap-1 rounded-md border border-black/10 px-2 py-1 text-xs font-medium text-zinc-600 transition-colors hover:bg-black/[0.04] disabled:opacity-40 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/[0.06]"><EyeOff className="size-3" /> {a.hidden ? 'Show' : 'Hide'}</button>}
                           </div>
                         )}
                       </td>

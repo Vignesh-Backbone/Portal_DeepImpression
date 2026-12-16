@@ -1274,6 +1274,7 @@ model AmazonAdAccount {
   syncedFrom     String?   // earliest day we hold, yyyy-MM-dd
   changesEnabled Boolean   @default(false) // Desk may change this account (admin switch; first: Hoi Polloi, Exint & Kyont)
   targetAcos     Float?    // the account's target ACOS in % (30 = 30%); suggestions use it. Set by an admin or the client's account lead
+  hiddenAt       DateTime? // an admin took it off the list (an account Backbone does not work on); it stays hidden when accounts are found again
   backfilledAt   DateTime? // when the first-connect history (SP 90 / SB 60 / SD 60 days) was queued
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt

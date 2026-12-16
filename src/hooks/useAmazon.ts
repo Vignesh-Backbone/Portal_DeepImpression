@@ -17,7 +17,7 @@ export interface AmazonAccountRow {
   id: string; profileId: string; name: string; countryCode: string; currency: string; timezone: string;
   accountType: string; region: string; isEnabled: boolean; clientId: string | null; clientName: string | null; brand: string | null;
   canWrite: boolean | null; writeCheckedAt: string | null; lastSeenAt: string | null;
-  lastSyncedAt: string | null; lastSyncError: string | null; syncedFrom: string | null; reportsWaiting: number; targetAcos: number | null; changesEnabled: boolean;
+  lastSyncedAt: string | null; lastSyncError: string | null; syncedFrom: string | null; reportsWaiting: number; targetAcos: number | null; changesEnabled: boolean; hidden: boolean;
 }
 
 async function api<T>(url: string, init?: RequestInit, fallback = 'Something went wrong'): Promise<T> {
@@ -34,7 +34,7 @@ export function useAmazonStatus() {
 }
 
 export function useAmazonAccounts() {
-  return useQuery({ queryKey: ['amazon', 'accounts'], queryFn: () => api<AmazonAccountRow[]>('/api/amazon/accounts'), staleTime: 15_000 });
+  return useQuery({ queryKey: ['amazon', 'accounts'], queryFn: () => api<AmazonAccountRow[]>('/api/amazon/accounts?hidden=1'), staleTime: 15_000 });
 }
 
 export function useDiscoverAmazonAccounts() {
@@ -59,6 +59,15 @@ export function useUpdateAmazonAccount() {
       if (r?.backfillQueued) toast.success(`Tracking on: ${r.backfillQueued} history reports queued`, { description: 'Amazon keeps 90 days for Sponsored Products and 60 for Brands and Display. The first numbers arrive within about 30 minutes.' });
       void qc.invalidateQueries({ queryKey: ['amazon'] });
     },
+    onError: (e) => toast.error((e as Error).message),
+  });
+}
+
+export function useHideAmazonAccount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, hidden }: { id: string; hidden: boolean }) => api('/api/amazon/accounts/hide', jsonInit('POST', { ids: [id], hidden })),
+    onSuccess: (_r, v) => { toast.success(v.hidden ? 'Account hidden' : 'Account back on the list'); void qc.invalidateQueries({ queryKey: ['amazon'] }); },
     onError: (e) => toast.error((e as Error).message),
   });
 }

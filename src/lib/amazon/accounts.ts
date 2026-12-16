@@ -59,6 +59,17 @@ export async function discoverAccounts(connectionId = DEFAULT_CONNECTION, opts?:
   return { found: rows.length, added, updated, hosts };
 }
 
+/** Takes untracked accounts off Desk's list (or brings them back). All or nothing: a tracked or unknown id stops it. */
+export async function setAccountsHidden(ids: string[], hidden: boolean) {
+  const unique = [...new Set(ids)];
+  const found = await prisma.amazonAdAccount.findMany({ where: { id: { in: unique } }, select: { id: true, name: true, countryCode: true, isEnabled: true } });
+  if (found.length !== unique.length) return { changed: [], error: 'Some of these accounts were not found.' };
+  const tracked = hidden ? found.filter((a) => a.isEnabled) : [];
+  if (tracked.length) return { changed: [], error: `Switch tracking off first: ${tracked.map((a) => `${a.name} ${a.countryCode}`).join(', ')} is tracked.` };
+  await prisma.amazonAdAccount.updateMany({ where: hidden ? { id: { in: unique }, isEnabled: false } : { id: { in: unique } }, data: { hiddenAt: hidden ? new Date() : null } });
+  return { changed: found.map(({ id, name, countryCode }) => ({ id, name, countryCode })), error: undefined };
+}
+
 const SP_CAMPAIGN = 'application/vnd.spCampaign.v3+json';
 
 export interface WriteCheck { canWrite: boolean | null; note: string }
