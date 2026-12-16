@@ -1,3 +1,4 @@
+import { caseTaskMove } from './brandCases';
 import { describe, expect, it } from 'vitest';
 import { ageDays, caseSummary, clientUpdates, isOpsLike } from './brandCases';
 
@@ -23,5 +24,17 @@ describe('brand cases', () => {
   });
   it('shows a brand only the updates meant for it', () => {
     expect(clientUpdates([{ at: '', byId: '', byName: '', text: 'internal' }, { at: '', byId: '', byName: '', text: 'for you', client: true }]).map((u) => u.text)).toEqual(['for you']);
+  });
+});
+
+describe('caseTaskMove', () => {
+  it('finishes the task when the case is closed, and brings it back when the case is opened again', () => {
+    expect(caseTaskMove(false, true, 'TO_DO')).toBe('DONE');
+    expect(caseTaskMove(true, false, 'DONE')).toBe('IN_PROGRESS');
+  });
+  it('leaves the task alone otherwise', () => {
+    expect(caseTaskMove(false, true, 'DONE')).toBeNull();
+    expect(caseTaskMove(false, false, 'TO_DO')).toBeNull();
+    expect(caseTaskMove(false, false, 'DONE')).toBeNull();
   });
 });

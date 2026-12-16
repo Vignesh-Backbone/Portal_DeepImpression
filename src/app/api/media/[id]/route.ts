@@ -22,7 +22,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
 
   const task = await prisma.task.findUnique({
     where: { id: row.taskId },
-    select: { deletedAt: true, assigneeId: true, reporterId: true, isPrivate: true, participants: { select: { userId: true } } },
+    select: { deletedAt: true, assigneeId: true, reporterId: true, isPrivate: true, clientId: true, participants: { select: { userId: true } } },
   });
   if (!task || task.deletedAt || !canViewTask(task, await taskViewer(user))) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 

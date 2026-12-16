@@ -26,7 +26,7 @@ interface ListViewProps {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const PRIORITY_ORDER: Record<string, number> = { P0: 0, P1: 1, P2: 2, P3: 3 };
-const STATUS_ORDER:   Record<string, number> = { PENDING: 0, IN_PROGRESS: 1, IN_REVIEW: 2, CLOSED: 3 };
+const STATUS_ORDER:   Record<string, number> = { TO_DO: 0, IN_PROGRESS: 1, INTERNAL_REVIEW: 2, CLIENT_REVIEW: 3, DONE: 4, CLOSED: 5 };
 
 function sortTasks(tasks: Task[], key: SortKey, dir: SortDir): Task[] {
   return [...tasks].sort((a, b) => {
@@ -93,7 +93,7 @@ export function ListView({ tasks, onOpen }: ListViewProps) {
               <Th col="priority"  label="Priority" />
               <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-violet-300/55 uppercase tracking-wider">Assignee</th>
               <Th col="dueDate"   label="Due Date" />
-              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-violet-300/55 uppercase tracking-wider">Project</th>
+              <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-violet-300/55 uppercase tracking-wider">Brand</th>
               <Th col="createdAt" label="Created" />
             </tr>
           </thead>
@@ -165,9 +165,9 @@ export function ListView({ tasks, onOpen }: ListViewProps) {
                     ) : <span className="text-xs text-gray-300 dark:text-violet-400/35">—</span>}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">
-                    {task.project && (
+                    {(task.client || task.project) && (
                       <span className="text-xs font-medium px-1.5 py-0.5 rounded bg-brand/10 text-brand">
-                        {task.project.name}
+                        {task.client?.name ?? task.project?.name}
                       </span>
                     )}
                   </td>

@@ -33,3 +33,9 @@ export function withUpdates<T extends { area: string; platform: string; title: s
     return { ...s, key, handled, update: u && u.status !== 'OPEN' ? { status: u.status as AlertStatus, note: u.note, byName: u.byName, at: new Date(u.at).toISOString() } : null };
   });
 }
+
+/** The same alert on another day: titles that differ only in their figures ("ACoS 41%..." and "ACoS 47%..."). */
+export function sameAlertTitle(a: string, b: string): boolean {
+  const plain = (t: string) => t.toLowerCase().replace(/[\d.,]+/g, '#').replace(/\bdays\b/g, 'day').replace(/\s+/g, ' ').trim();
+  return plain(a) === plain(b);
+}

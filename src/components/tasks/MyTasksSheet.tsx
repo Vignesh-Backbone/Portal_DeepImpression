@@ -38,7 +38,7 @@ export function MyTasksSheet({ due, onClose }: { due?: MyTasksDue; onClose: () =
   const tasks = useMemo(() => sortMyTasks((q.data ?? []).filter(isOpen)) as Task[], [q.data]);
   const now = new Date();
   const today = istDay(now);
-  const late = tasks.filter((t) => t.dueDate && new Date(t.dueDate) < now).length;
+  const late = tasks.filter((t) => t.dueDate && istDay(new Date(t.dueDate)) < today).length;
   const boardHref = `/tasks?mine=1${due ? `&due=${due}` : ''}`;
 
   return (

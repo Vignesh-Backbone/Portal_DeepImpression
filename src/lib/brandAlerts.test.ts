@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alertKey, withUpdates } from './brandAlerts';
+import { alertKey, withUpdates, sameAlertTitle } from './brandAlerts';
 import { brandDecisions } from './decisions';
 
 const sig = (title: string, tone: 'bad' | 'warn' = 'warn', area = 'sales', platform = 'Noon') => ({ area, platform, title, tone, brandName: 'B', detail: '' });
@@ -31,5 +31,14 @@ describe('updates on brand alerts', () => {
     const b = (handled: boolean) => [{ slug: 'b', name: 'B', signals: [{ ...sig('Sales down 50% this month', 'bad'), handled }] }];
     expect(brandDecisions(b(false), false)).toHaveLength(1);
     expect(brandDecisions(b(true), false)).toHaveLength(0);
+  });
+});
+
+describe('sameAlertTitle', () => {
+  it('matches the same alert with other figures, not another platform or kind', () => {
+    expect(sameAlertTitle('Fulva · Amazon.in: ACoS 41% against a 30% target', 'Fulva · Amazon.in: ACoS 47.5% against a 30% target')).toBe(true);
+    expect(sameAlertTitle('Fulva · Flipkart: Ads balance low: about 1 day left', 'Fulva · Flipkart: Ads balance low: about 4 days left')).toBe(true);
+    expect(sameAlertTitle('Fulva · Flipkart: ACoS 41% against a 30% target', 'Fulva · Amazon.in: ACoS 41% against a 30% target')).toBe(false);
+    expect(sameAlertTitle('Fulva · Flipkart: ACoS 41% against a 30% target', 'Fulva · Flipkart: Daily run rate down 41%')).toBe(false);
   });
 });

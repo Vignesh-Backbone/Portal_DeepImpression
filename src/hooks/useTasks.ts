@@ -175,15 +175,15 @@ export function useReopenBug() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, reason }: { id: string; reason: string }) => {
-      const res = await fetch(`/api/tasks/${id}/reopen`, {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ reason }),
-      });
+      const headers = { 'Content-Type': 'application/json' };
+      const res = await fetch(`/api/tasks/${id}`, { method: 'PATCH', headers, body: JSON.stringify({ status: 'IN_PROGRESS' }) });
       if (!res.ok) {
         const err = await errBody(res);
         throw new Error(err.error ?? 'Failed to reopen bug');
       }
+      const text = `Reopened: ${reason}`;
+      const note = await fetch(`/api/tasks/${id}/comments`, { method: 'POST', headers, body: JSON.stringify({ body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] }, bodyText: text, mentionedUserIds: [] }) });
+      if (!note.ok) toast.error('Reopened, but the reason was not saved. Add it as a comment.');
       const json = await res.json() as { data: Task };
       return json.data;
     },

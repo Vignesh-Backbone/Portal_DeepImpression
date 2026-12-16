@@ -22,7 +22,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
 
   const task = await prisma.task.findUnique({
     where: { id },
-    select: { id: true, deletedAt: true, status: true, assigneeId: true, reporterId: true, isPrivate: true, participants: { select: { userId: true } } },
+    select: { id: true, deletedAt: true, status: true, assigneeId: true, reporterId: true, isPrivate: true, clientId: true, participants: { select: { userId: true } } },
   });
   if (!task || task.deletedAt || !canViewTask(task, await taskViewer(user))) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   if (task.status === 'CLOSED') return NextResponse.json({ error: 'This task is closed.' }, { status: 400 });

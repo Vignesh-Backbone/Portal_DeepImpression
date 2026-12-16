@@ -22,7 +22,7 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ id: stri
 
   const task = await prisma.task.findUnique({
     where:  { id: params.id },
-    select: { isPrivate: true, assigneeId: true, reporterId: true, participants: { select: { userId: true } } },
+    select: { isPrivate: true, clientId: true, assigneeId: true, reporterId: true, participants: { select: { userId: true } } },
   });
   if (!task || !canViewTask(task, await taskViewer(user))) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -61,7 +61,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   // Validate task exists and is visible to this user
   const task = await prisma.task.findUnique({
     where:  { id: params.id },
-    select: { id: true, title: true, assigneeId: true, reporterId: true, isPrivate: true, participants: { select: { userId: true } } },
+    select: { id: true, title: true, assigneeId: true, reporterId: true, isPrivate: true, clientId: true, participants: { select: { userId: true } } },
   });
   if (!task || !canViewTask(task, await taskViewer(user))) {
     return NextResponse.json({ error: 'Task not found' }, { status: 404 });

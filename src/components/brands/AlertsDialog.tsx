@@ -77,7 +77,7 @@ function AlertItem({ s, b, refreshing, onClose, onSaved, onRefresh, walletEditor
   const { user } = useAuth();
   const openPanel = useTaskPanelStore((st) => st.openTask);
   const [note, setNote] = useState(''), [busy, setBusy] = useState(false);
-  const [made, setMade] = useState<{ id: string; humanId: string } | null>(null);
+  const [made, setMade] = useState<{ id: string; humanId: string; existing?: boolean } | null>(null);
   const wallet = s.area === 'wallet' ? b.wallets.find((w) => w.platform === s.platform) : undefined;
   const run = async (fn: () => Promise<void>) => { setBusy(true); try { await fn(); } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); } };
   const update = (status: AlertStatus) => run(async () => {
@@ -86,10 +86,13 @@ function AlertItem({ s, b, refreshing, onClose, onSaved, onRefresh, walletEditor
   });
   const task = (assigneeId: string) => run(async () => {
     const due = new Date(Date.now() + 86400e3); due.setUTCHours(12, 30, 0, 0);
-    setMade(await send('/api/tasks', 'POST', {
+    const t = await send('/api/tasks', 'POST', {
+      fromAlert: true,
       title: `${b.name}${s.platform ? ` · ${s.platform}` : ''}: ${s.title}`.slice(0, 200), clientId: b.clientId, assigneeId, priority: s.tone === 'bad' ? 'P1' : 'P2', dueDate: due.toISOString(), estimatedHours: 0, estimatedMinutes: 30,
       description: `${s.detail}${s.action ? `\n\nSuggested: ${s.action}` : ''}${note.trim() ? `\n\nNote: ${note.trim()}` : ''}\n\nMade from the alert on My Brands.`,
-    }));
+    });
+    if (t.existing) toast(`${t.humanId} is already open for this${t.assignee?.name ? `, with ${t.assignee.name}` : ''}.`);
+    setMade(t);
   });
 
   return (
@@ -117,7 +120,7 @@ function AlertItem({ s, b, refreshing, onClose, onSaved, onRefresh, walletEditor
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <button type="button" disabled={busy || note.trim().length < 3} onClick={() => void update('HANDLED')} className={main}><Check className="size-3.5" /> Mark as handled</button>
             <button type="button" disabled={busy || note.trim().length < 3} onClick={() => void update('WORKING')} className={btn}>Save, still working on it</button>
-            {made ? <button type="button" onClick={() => { onClose(); openPanel(made.id); }} className={btn}>{made.humanId} made, open it</button> : b.clientId && (
+            {made ? <button type="button" onClick={() => { onClose(); openPanel(made.id); }} className={btn}>{made.humanId} {made.existing ? 'already open, see it' : 'made, open it'}</button> : b.clientId && (
               <>
                 {b.kamId && b.kamId !== user?.id && <button type="button" disabled={busy} onClick={() => void task(b.kamId!)} className={btn}>Task for {b.kam?.split(' ')[0]}</button>}
                 {user?.id && <button type="button" disabled={busy} onClick={() => void task(user.id)} className={btn}>Task for me</button>}

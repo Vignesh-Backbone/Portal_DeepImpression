@@ -11,6 +11,7 @@ import { validateBugFields, SEVERITY_CONFIG } from '@/lib/bugUtils';
 import { getDefaultStatus } from '@/lib/taskStatusConfig';
 import { taskVisibilityFilter, canViewTask } from '@/lib/taskVisibility';
 import { taskViewer } from '@/lib/taskViewer';
+import { sameAlertTitle } from '@/lib/brandAlerts';
 import { normalizePeople, type PersonInput } from '@/lib/taskAssignment';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
@@ -37,6 +38,8 @@ const serverCreateTaskSchema = z.object({
   isGate:              z.boolean().default(false),
   isPrivate:           z.boolean().default(false),
   needsClientApproval: z.boolean().default(false),
+  // Made from an alert: if the same alert already has an open task for this client, that task is returned instead
+  fromAlert:           z.boolean().optional(),
   // Shared work: TOGETHER = each person owns a part, OFFER = first to accept takes it.
   assignMode:          z.enum(['SINGLE', 'TOGETHER', 'OFFER']).default('SINGLE'),
   people:              z.array(z.object({ userId: z.string().min(1), role: z.string().max(40).optional().nullable() })).max(12).default([]),
@@ -114,6 +117,9 @@ const TASK_LIST_SELECT = {
   _count:      { select: { comments: true, subTasks: true } },
 } as const;
 
+/** The list holds this many tasks, newest change first. Open tasks beyond it are added, so none drops off the board. */
+const LIST_MAX = 500;
+
 export async function GET(req: NextRequest) {
   const { user, error } = await requireAuth();
   if (error) return error;
@@ -134,7 +140,8 @@ export async function GET(req: NextRequest) {
   const team         = sp.get('team') as Team | null;
   const blockedOnly  = sp.get('blocked') === 'true';
   const dueRange     = sp.get('dueRange') as 'overdue' | 'this_week' | null;
-  const limit        = Math.min(500, parseInt(sp.get('limit') ?? '500'));
+  const limitRaw     = Number(sp.get('limit'));
+  const limit        = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(LIST_MAX, limitRaw) : LIST_MAX;
 
   // Support comma-separated status list: ?status=TO_DO,IN_PROGRESS
   const statusFilter: TaskStatus[] | undefined = statusRaw
@@ -152,9 +159,11 @@ export async function GET(req: NextRequest) {
   if (myTasks) and.push(involved(user.id));
   else if (assigneeId && assigneeId !== 'unassigned') and.push(involved(assigneeId));
 
+  if (dueRange === 'overdue')   and.push({ dueDate: { lt: startOfTodayIST(now) }, status: { notIn: ['DONE', 'CLOSED'] } });
+  if (dueRange === 'this_week') and.push({ dueDate: { gte: startOfTodayIST(now), lte: weekFromNow }, status: { notIn: ['DONE', 'CLOSED'] } });
+
   try {
-    const data = await prisma.task.findMany({
-      where: {
+    const where: Prisma.TaskWhereInput = {
         deletedAt:  { isSet: false },
         ...(and.length ? { AND: and } : {}),
         ...taskVisibilityFilter(await taskViewer(user)),
@@ -165,15 +174,17 @@ export async function GET(req: NextRequest) {
         ...(severity     ? { severity }                                               : {}),
         ...(clientId     ? { clientId }                                               : {}),
         ...(team         ? { team }                                                   : {}),
-        ...(dueRange === 'overdue'   ? { dueDate: { lt: startOfTodayIST(now) }, status: { notIn: ['DONE', 'CLOSED'] } } : {}),
-        ...(dueRange === 'this_week' ? { dueDate: { gte: startOfTodayIST(now), lte: weekFromNow } }                     : {}),
         ...(assigneeId === 'unassigned'                  ? { assigneeId: null }       : {}),
         ...(search       ? { title: { contains: search, mode: 'insensitive' } }       : {}),
-      },
-      select:  TASK_LIST_SELECT,
-      orderBy: { updatedAt: 'desc' },
-      take:    limit,
-    });
+    };
+    const data = await prisma.task.findMany({ where, select: TASK_LIST_SELECT, orderBy: { updatedAt: 'desc' }, take: limit });
+    if (data.length === LIST_MAX) {
+      const rest = await prisma.task.findMany({
+        where: { AND: [where, { status: { notIn: ['DONE', 'CLOSED'] } }, { id: { notIn: data.map((t) => t.id) } }] },
+        select: TASK_LIST_SELECT, orderBy: { updatedAt: 'desc' }, take: 2000,
+      });
+      data.push(...rest);
+    }
 
     if (!blockedOnly) {
       // One card per recurring task: how many later days were skipped because this one is still open
@@ -227,6 +238,15 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  if (!isBug && (parsed.data as { fromAlert?: boolean }).fromAlert) {
+    const open = await prisma.task.findMany({
+      where: { clientId: parsed.data.clientId, deletedAt: { isSet: false }, status: { notIn: ['DONE', 'CLOSED'] }, AND: [taskVisibilityFilter(await taskViewer(user))] },
+      select: { id: true, humanId: true, title: true, assignee: { select: { name: true } } }, orderBy: { createdAt: 'asc' },
+    });
+    const same = open.find((t) => sameAlertTitle(t.title, parsed.data.title));
+    if (same) return NextResponse.json({ data: { ...same, existing: true } });
+  }
+
   const estimatedTotal = toTotalMinutes(parsed.data.estimatedHours, parsed.data.estimatedMinutes);
 
   // ── Shared work: validate the people up front ──────────────────────────────
@@ -246,7 +266,7 @@ export async function POST(req: NextRequest) {
   try {
     const { estimatedHours: _h, estimatedMinutes: _m, ...restAll } = parsed.data;
     // The shared-work fields only exist on tasks; they are not columns of Task itself.
-    const { people: _people, assignMode: _assignMode, ...rest } = restAll as typeof restAll & { people?: unknown; assignMode?: unknown };
+    const { people: _people, assignMode: _assignMode, fromAlert: _fromAlert, ...rest } = restAll as typeof restAll & { people?: unknown; assignMode?: unknown; fromAlert?: unknown };
 
     const bugData = isBug ? (parsed.data as z.infer<typeof serverCreateBugSchema>) : null;
 

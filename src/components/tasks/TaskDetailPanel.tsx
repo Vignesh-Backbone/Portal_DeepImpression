@@ -385,7 +385,7 @@ export function TaskDetailPanel({ taskId, onClose }: TaskDetailPanelProps) {
                   <input
                     type="date"
                     value={task.dueDate ? new Date(task.dueDate).toISOString().split('T')[0] : ''}
-                    onChange={(e) => handleUpdate({ dueDate: e.target.value || undefined } as Partial<Task>)}
+                    onChange={(e) => handleUpdate({ dueDate: e.target.value || null } as Partial<Task>)}
                     className="text-xs bg-gray-50 dark:bg-surface-dark-3 border border-gray-200 dark:border-violet-900/40 rounded-md px-2 py-1.5 text-gray-700 dark:text-violet-200/70 focus:ring-2 focus:ring-brand focus:outline-none dark:[color-scheme:dark]"
                   />
                 </div>

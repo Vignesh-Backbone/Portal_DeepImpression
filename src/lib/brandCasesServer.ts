@@ -6,7 +6,9 @@ import { OPS_TEAM } from '@/lib/clientPortal/preview';
 import { generateHumanId } from '@/lib/taskIds';
 import { createTaskHistory } from '@/lib/taskHistory';
 import { createNotification } from '@/lib/notifications';
-import { isOpsLike } from '@/lib/brandCases';
+import { caseTaskMove, isClosed, isOpsLike } from '@/lib/brandCases';
+import { TASK_STATUS_CONFIG } from '@/lib/taskStatusConfig';
+import { finishStamp } from '@/lib/taskFinish';
 
 /** null = every client (Ops, admins, Arun); otherwise the clients this person is the account lead of. */
 export async function caseClients(user: { id: string; role: string; department?: string | null }): Promise<string[] | null> {
@@ -52,4 +54,19 @@ export async function noteOnTask(taskId: string | null, authorId: string, text: 
   const t = await prisma.task.findUnique({ where: { id: taskId }, select: { id: true, deletedAt: true } });
   if (!t || t.deletedAt) return;
   await prisma.comment.create({ data: { taskId, authorId, body: doc(text), bodyText: text } });
+}
+
+/** A resolved or closed case finishes its task; a case opened again brings the task back. Shared tasks move by their parts. */
+export async function syncCaseTask(taskId: string | null, caseFrom: string, caseTo: string, byId: string, at: Date = new Date()): Promise<boolean> {
+  if (!taskId) return false;
+  const t = await prisma.task.findUnique({ where: { id: taskId }, select: { status: true, deletedAt: true, assignMode: true } });
+  if (!t || t.deletedAt || t.assignMode === 'TOGETHER' || t.assignMode === 'OFFER') return false;
+  const to = caseTaskMove(isClosed(caseFrom), isClosed(caseTo), t.status);
+  if (!to) return false;
+  await prisma.task.update({ where: { id: taskId }, data: { status: to, ...finishStamp(t.status, to, byId, at) } });
+  await createTaskHistory({
+    taskId, actorId: byId, action: 'STATUS_CHANGED', fieldName: 'status', oldRawValue: t.status, newRawValue: to,
+    oldValue: TASK_STATUS_CONFIG[t.status].label, newValue: TASK_STATUS_CONFIG[to].label, metadata: { source: 'CASE' },
+  }, prisma);
+  return true;
 }

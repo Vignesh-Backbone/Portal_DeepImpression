@@ -6,7 +6,7 @@
 import { prisma } from '@/lib/prisma';
 import { CASE_MAIL_QUERY, casesInMail, isPortalMail, type MailCase } from '@/lib/caseMail';
 import { getMessage, listMessages, loadCaseMail, saveCaseMail } from '@/lib/google/gmail';
-import { caseTask, noteOnTask } from '@/lib/brandCasesServer';
+import { caseTask, noteOnTask, syncCaseTask } from '@/lib/brandCasesServer';
 import { isClosed, type CaseUpdate } from '@/lib/brandCases';
 
 type Update = CaseUpdate & { src?: string };
@@ -55,6 +55,7 @@ async function apply(c: MailCase, mail: { id: string; at: Date; subject: string;
     const status = c.status && !isClosed(existing.status) ? c.status : existing.status;
     await prisma.brandCase.update({ where: { id: existing.id }, data: { updates: [...ups, update] as object[], status, ...(status !== existing.status && isClosed(status) ? { resolvedAt: mail.at } : {}) } });
     await noteOnTask(existing.taskId, who.id, `From the mail "${mail.subject}": ${c.text}`);
+    if (status !== existing.status) await syncCaseTask(existing.taskId, existing.status, status, who.id, mail.at);
     return 'updated';
   }
   if (!c.clientId) return 'unmatched';

@@ -113,7 +113,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
   const existing = await prisma.task.findUnique({
     where:  { id: params.id },
     select: {
-      itemType: true, isPrivate: true, assigneeId: true, reporterId: true, assignMode: true,
+      itemType: true, isPrivate: true, clientId: true, assigneeId: true, reporterId: true, assignMode: true,
       participants: { select: { userId: true, kind: true, role: true, partDone: true, user: { select: { name: true } } } },
     },
   });
@@ -185,7 +185,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
     }
 
     // Server-side guard: a blocked task (unmet dependency) cannot start.
-    if (parsed.data.status === 'IN_PROGRESS' && user.role !== 'ADMIN') {
+    if (parsed.data.status === 'IN_PROGRESS' && before.status !== 'IN_PROGRESS' && user.role !== 'ADMIN') {
       const depTasks = before.dependsOn.length
         ? await prisma.task.findMany({ where: { id: { in: before.dependsOn } }, select: { id: true, status: true } })
         : [];
@@ -218,7 +218,8 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
 
     const updateData: Parameters<typeof prisma.task.update>[0]['data'] = {
       ...taskFields,
-      dueDate: parsed.data.dueDate ? new Date(parsed.data.dueDate) : undefined,
+      // null (or an emptied date box) takes the date off; not sent = leave it
+      dueDate: parsed.data.dueDate === undefined ? undefined : parsed.data.dueDate ? new Date(parsed.data.dueDate) : null,
     };
 
     // Who owns a shared task is managed through its people list, not the assignee field.

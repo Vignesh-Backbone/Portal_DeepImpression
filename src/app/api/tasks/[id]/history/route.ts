@@ -11,7 +11,7 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ id: stri
 
   const task = await prisma.task.findUnique({
     where:  { id: params.id },
-    select: { isPrivate: true, assigneeId: true, reporterId: true, participants: { select: { userId: true } } },
+    select: { isPrivate: true, clientId: true, assigneeId: true, reporterId: true, participants: { select: { userId: true } } },
   });
   if (!task || !canViewTask(task, await taskViewer(user))) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });

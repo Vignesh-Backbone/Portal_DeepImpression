@@ -30,3 +30,10 @@ export function caseSummary(rows: { status: string; createdAt: Date | string; re
 
 /** The updates a brand login may read: only those marked for the client, never internal notes. */
 export const clientUpdates = (u: CaseUpdate[]) => u.filter((x) => x.client);
+
+/** What a case's change does to its task: closing the case finishes it, opening the case again brings it back. null = leave it. */
+export function caseTaskMove(wasClosed: boolean, nowClosed: boolean, taskStatus: string): 'DONE' | 'IN_PROGRESS' | null {
+  const finished = taskStatus === 'DONE' || taskStatus === 'CLOSED';
+  if (nowClosed) return finished ? null : 'DONE';
+  return wasClosed && finished ? 'IN_PROGRESS' : null;
+}
