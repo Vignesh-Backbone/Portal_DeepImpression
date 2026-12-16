@@ -11,6 +11,7 @@ import { validateBugFields, SEVERITY_CONFIG } from '@/lib/bugUtils';
 import { getDefaultStatus } from '@/lib/taskStatusConfig';
 import { taskVisibilityFilter, canViewTask, isOnTask } from '@/lib/taskVisibility';
 import { taskViewer } from '@/lib/taskViewer';
+import { dueFor } from '@/lib/taskTimelineServer';
 import { seesTeamTasks } from '@/lib/seesAll';
 import { sameAlertTitle } from '@/lib/brandAlerts';
 import { normalizePeople, type PersonInput } from '@/lib/taskAssignment';
@@ -281,6 +282,8 @@ export async function POST(req: NextRequest) {
     // Concurrent creates (e.g. an LLM agent firing several requests close
     // together) can both compute the same next humanId before either has
     // written — retry with a freshly generated id if the unique index catches it.
+    // No date given: inventory and ads the same day, the rest the next working day
+    const dueDate = parsed.data.dueDate ? new Date(parsed.data.dueDate) : await dueFor(parsed.data.title);
     const MAX_HUMAN_ID_ATTEMPTS = 5;
     let data: Prisma.TaskGetPayload<{ select: typeof TASK_LIST_SELECT }> | undefined;
     for (let attempt = 1; attempt <= MAX_HUMAN_ID_ATTEMPTS; attempt++) {
@@ -297,7 +300,7 @@ export async function POST(req: NextRequest) {
             reporterId:       user.id,
             status:           (parsed.data as { status?: TaskStatus }).status ?? getDefaultStatus(itemTypeFinal),
             reopenCount:      0,
-            dueDate:          parsed.data.dueDate ? new Date(parsed.data.dueDate) : undefined,
+            dueDate,
             estimatedMinutes: estimatedTotal,
             itemType:         itemTypeFinal,
             // Bug-specific fields

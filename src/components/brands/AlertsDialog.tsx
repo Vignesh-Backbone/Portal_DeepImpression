@@ -85,10 +85,9 @@ function AlertItem({ s, b, refreshing, onClose, onSaved, onRefresh, walletEditor
     toast.success(status === 'HANDLED' ? 'Marked as handled' : status === 'OPEN' ? 'Open again' : 'Update saved'); setNote(''); onSaved();
   });
   const task = (assigneeId: string) => run(async () => {
-    const due = new Date(Date.now() + 86400e3); due.setUTCHours(12, 30, 0, 0);
     const t = await send('/api/tasks', 'POST', {
       fromAlert: true,
-      title: `${b.name}${s.platform ? ` · ${s.platform}` : ''}: ${s.title}`.slice(0, 200), clientId: b.clientId, assigneeId, priority: s.tone === 'bad' ? 'P1' : 'P2', dueDate: due.toISOString(), estimatedHours: 0, estimatedMinutes: 30,
+      title: `${b.name}${s.platform ? ` · ${s.platform}` : ''}: ${s.title}`.slice(0, 200), clientId: b.clientId, assigneeId, priority: s.tone === 'bad' ? 'P1' : 'P2', estimatedHours: 0, estimatedMinutes: 30,
       description: `${s.detail}${s.action ? `\n\nSuggested: ${s.action}` : ''}${note.trim() ? `\n\nNote: ${note.trim()}` : ''}\n\nMade from the alert on My Brands.`,
     });
     if (t.existing) toast(`${t.humanId} is already open for this${t.assignee?.name ? `, with ${t.assignee.name}` : ''}.`);

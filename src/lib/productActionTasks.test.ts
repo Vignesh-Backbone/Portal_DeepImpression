@@ -13,6 +13,7 @@ vi.mock('@/lib/prisma', () => {
 });
 vi.mock('@/lib/notifications', () => ({ createNotification: async (...a: string[]) => { db.told.push(a[3]); } }));
 vi.mock('@/lib/taskHistory', () => ({ createTaskHistory: async () => {} }));
+vi.mock('@/lib/taskTimelineServer', () => ({ holidaysAhead: async () => new Set() }));
 vi.mock('@/lib/taskIds', () => ({ generateHumanId: async () => `TASK-${db.tasks.length + 1}` }));
 vi.mock('@/lib/brandCasesServer', () => ({ noteOnTask: async (_t: string, _u: string, text: string) => { db.notes.push(text); } }));
 vi.mock('@/lib/commandCentreDrive', () => ({ loadStockFiles: async () => new Map() }));

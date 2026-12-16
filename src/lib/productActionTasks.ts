@@ -16,12 +16,14 @@ import { brandName } from '@/lib/commandCentre';
 import { clientNames, slugMatches } from '@/lib/commandCentreScope';
 import { loadStockFiles, type StockFiles } from '@/lib/commandCentreDrive';
 import { istDayKey } from '@/lib/recurringSchedule';
+import { dueBy, type Timeline } from '@/lib/taskTimeline';
+import { holidaysAhead } from '@/lib/taskTimelineServer';
 import { noteOnTask } from '@/lib/brandCasesServer';
 import { GROUP_LABEL, productLines, taskDescription, taskItems, taskStep, type ActionGroup, type ProductLine, type ProductState } from '@/lib/productActions';
 
 const GROUPS = Object.keys(GROUP_LABEL) as ActionGroup[];
-const DUE_DAYS: Record<ActionGroup, number> = { stock: 2, ads: 2, case: 2, listing: 4, slow: 7 };
-const noonIn = (days: number, now: Date) => new Date(`${istDayKey(new Date(+now + days * 86_400_000))}T12:00:00+05:30`);
+/** Stock and ads work is for the same day, the rest the next working day (Vineeth, 16 Dec 2026). */
+const TIMELINE: Record<ActionGroup, Timeline> = { stock: 'SAME_DAY', ads: 'SAME_DAY', slow: 'SAME_DAY', case: 'ONE_DAY', listing: 'ONE_DAY' };
 
 export async function brandLines(brand: string, files: StockFiles): Promise<ProductLine[]> {
   const rows = await prisma.brandProduct.findMany({ where: { brand }, select: { asin: true, state: true } });
@@ -55,7 +57,7 @@ export async function syncBrandTasks(brand: string, files: StockFiles, now = new
     const step = taskStep(items.length, rec ? { open, finishedAt: rec.finishedAt ?? task?.deletedAt ?? task?.doneAt ?? task?.updatedAt ?? null, byDesk: !!rec.finishedAt } : null, now);
     if (step === 'create') {
       const title = `${name}: ${GROUP_LABEL[group]}`;
-      const t = await makeTask({ title, description, itemType: 'TASK', status: 'TO_DO', priority: group === 'stock' || group === 'ads' ? 'P1' : 'P2', clientId: client.id, assigneeId: client.kamId, reporterId: ESCALATION_LEAD_ID, dueDate: noonIn(DUE_DAYS[group], now), estimatedMinutes: 30 });
+      const t = await makeTask({ title, description, itemType: 'TASK', status: 'TO_DO', priority: group === 'stock' || group === 'ads' ? 'P1' : 'P2', clientId: client.id, assigneeId: client.kamId, reporterId: ESCALATION_LEAD_ID, dueDate: dueBy(TIMELINE[group], now, await holidaysAhead(now)), estimatedMinutes: 30 });
       await prisma.productActionTask.create({ data: { brand, group, taskId: t.id, description, asins, runDate } });
       await createTaskHistory({ taskId: t.id, actorId: ESCALATION_LEAD_ID, action: 'TASK_CREATED', metadata: { title, itemType: 'TASK', productActions: brand } }, prisma);
       made.push(`${GROUP_LABEL[group]} (${items.length})`); done.created++;

@@ -6,9 +6,12 @@ import { OPS_TEAM } from '@/lib/clientPortal/preview';
 import { generateHumanId } from '@/lib/taskIds';
 import { createTaskHistory } from '@/lib/taskHistory';
 import { createNotification } from '@/lib/notifications';
-import { caseDue, caseTaskMove, isClosed, isOpsLike } from '@/lib/brandCases';
+import { caseTaskMove, isClosed, isOpsLike, type CaseUpdate } from '@/lib/brandCases';
+import { caseDue } from '@/lib/taskTimeline';
+import { holidaysAhead } from '@/lib/taskTimelineServer';
 import { TASK_STATUS_CONFIG } from '@/lib/taskStatusConfig';
 import { finishStamp } from '@/lib/taskFinish';
+import { dayKey } from '@/lib/taskGrid';
 
 /** null = every client (Ops, admins, Arun); otherwise the clients this person is the account lead of. */
 export async function caseClients(user: { id: string; role: string; department?: string | null }): Promise<string[] | null> {
@@ -24,7 +27,7 @@ const doc = (text: string) => ({ type: 'doc', content: text.split('\n').map((lin
 export async function caseTask(c: { id: string; clientId: string; caseId: string; platform: string; subject: string; details: string | null; priority: string }, raisedById: string, raisedByName: string) {
   const client = await prisma.client.findUnique({ where: { id: c.clientId }, select: { name: true, accountLeadId: true, accountLead: { select: { isActive: true } } } });
   const assigneeId = client?.accountLeadId && client.accountLead?.isActive ? client.accountLeadId : raisedById;
-  const due = caseDue(new Date());
+  const now = new Date(), due = caseDue(`${c.subject} ${c.details ?? ''}`, now, await holidaysAhead(now));
   let task: { id: string; humanId: string; title: string } | undefined;
   for (let attempt = 1; attempt <= 5 && !task; attempt++) {
     try {
@@ -71,12 +74,21 @@ export async function syncCaseTask(taskId: string | null, caseFrom: string, case
   return true;
 }
 
-/** An update on an open case moves its task's due date to 3 days later, so it turns overdue only when nobody follows up. A later date someone set stays. */
-export async function pushCaseTaskDue(taskId: string | null, byId: string, at: Date = new Date()): Promise<boolean> {
-  if (!taskId) return false;
+/**
+ * An update on an open case sets its task's due date: the date the latest update gives ("within 6 business days"), else
+ * the next working day. A date someone set by hand stays until it has passed.
+ */
+export async function pushCaseTaskDue(taskId: string | null, byId: string, updates: Pick<CaseUpdate, 'at' | 'text'>[]): Promise<boolean> {
+  const last = [...updates].sort((a, b) => a.at.localeCompare(b.at)).at(-1);
+  if (!taskId || !last) return false;
   const t = await prisma.task.findUnique({ where: { id: taskId }, select: { status: true, deletedAt: true, dueDate: true } });
-  const due = caseDue(at);
-  if (!t || t.deletedAt || t.status === 'DONE' || t.status === 'CLOSED' || (t.dueDate && t.dueDate >= due)) return false;
+  if (!t || t.deletedAt || t.status === 'DONE' || t.status === 'CLOSED') return false;
+  const at = new Date(last.at), due = caseDue(last.text, at, await holidaysAhead(at));
+  if (t.dueDate && dayKey(t.dueDate) === dayKey(due)) return false;
+  if (t.dueDate && dayKey(t.dueDate) >= dayKey(new Date())) {
+    const change = await prisma.taskHistory.findFirst({ where: { taskId, action: 'DUE_DATE_CHANGED' }, orderBy: { createdAt: 'desc' }, select: { metadata: true } });
+    if (change && (change.metadata as { source?: string } | null)?.source !== 'CASE') return false;
+  }
   await prisma.task.update({ where: { id: taskId }, data: { dueDate: due } });
   const day = (d: Date) => d.toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
   await createTaskHistory({ taskId, actorId: byId, action: 'DUE_DATE_CHANGED', fieldName: 'dueDate', oldValue: t.dueDate ? day(t.dueDate) : 'None', newValue: day(due), metadata: { source: 'CASE' } }, prisma);

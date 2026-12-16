@@ -37,11 +37,3 @@ export function caseTaskMove(wasClosed: boolean, nowClosed: boolean, taskStatus:
   if (nowClosed) return finished ? null : 'DONE';
   return wasClosed && finished ? 'IN_PROGRESS' : null;
 }
-
-/** Days a case may go without an update before its task turns overdue (Vineeth, 16 Dec 2026). */
-export const CASE_FOLLOW_UP_DAYS = 3;
-/** When a case's task is due: noon India time, 3 days after the case's latest update. */
-export function caseDue(updatedAt: Date): Date {
-  const day = new Date(updatedAt.getTime() + 5.5 * 3600e3 + CASE_FOLLOW_UP_DAYS * 86_400_000).toISOString().slice(0, 10);
-  return new Date(`${day}T12:00:00+05:30`);
-}

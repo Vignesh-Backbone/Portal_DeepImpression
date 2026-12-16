@@ -56,7 +56,7 @@ async function apply(c: MailCase, mail: { id: string; at: Date; subject: string;
     await prisma.brandCase.update({ where: { id: existing.id }, data: { updates: [...ups, update] as object[], status, ...(status !== existing.status && isClosed(status) ? { resolvedAt: mail.at } : {}) } });
     await noteOnTask(existing.taskId, who.id, `From the mail "${mail.subject}": ${c.text}`);
     if (status !== existing.status) await syncCaseTask(existing.taskId, existing.status, status, who.id, mail.at);
-    if (!isClosed(status)) await pushCaseTaskDue(existing.taskId, who.id, mail.at);
+    if (!isClosed(status)) await pushCaseTaskDue(existing.taskId, who.id, [...ups, update]);
     return 'updated';
   }
   if (!c.clientId) return 'unmatched';

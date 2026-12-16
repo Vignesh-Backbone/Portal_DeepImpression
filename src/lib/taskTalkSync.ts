@@ -5,6 +5,7 @@
  * Each run reads only what came in since the last one. Rules and prompt: taskTalk.ts; checks: taskMail.ts.
  * Also used for mails a brand sends to info@ (taskMailSync.ts): those can move the brand's tasks.
  */
+import { dueFor } from '@/lib/taskTimelineServer';
 import { finishStamp } from '@/lib/taskFinish';
 import Anthropic from '@anthropic-ai/sdk';
 import { Prisma } from '@prisma/client';
@@ -131,13 +132,12 @@ export async function progressFromTalk(ctx: TalkContext, a: {
   const open = ownerIds.length ? await prisma.task.findMany({ where: { ...LIVE, status: { in: OPEN as never[] }, assigneeId: { in: ownerIds } }, select: { assigneeId: true, title: true }, take: 500 }) : [];
   const openTitles = new Map<string, string[]>();
   for (const t of open) if (t.assigneeId) openTitles.set(t.assigneeId, [...(openTitles.get(t.assigneeId) ?? []), t.title]);
-  const last = a.lines[a.lines.length - 1]?.at ?? new Date();
   for (const n of acceptNewTasks(input, { team: ctx.team, brands: ctx.clients.map((c) => c.name), mailText: text, openTitles })) {
     const client = (n.brand && ctx.clients.find((c) => c.name === n.brand)) || (a.clientId && ctx.clients.find((c) => c.id === a.clientId)) || ctx.internal;
     if (!client) continue;
     const line = lineOf(n.evidence, a.lines);
     const reporterId = line?.userId ?? n.ownerId;
-    const due = n.due ?? (() => { const d = new Date(last.getTime() + 3 * 86_400_000); d.setUTCHours(12, 30, 0, 0); return d; })();
+    const due = n.due ?? await dueFor(n.title);
     const description = [n.details, `From ${line ? `${line.name} ` : ''}in ${a.place}:`, `"${n.evidence}"`, 'Made by Desk from the conversation. If it is not needed, delete it.'].filter(Boolean).join('\n\n');
     let task: { id: string; humanId: string } | undefined;
     for (let attempt = 1; attempt <= 5 && !task; attempt++) {

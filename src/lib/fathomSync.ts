@@ -3,6 +3,7 @@
  * Calendar & meetings; Desk reads them four times a day (/api/cron/fathom) or when they press "Pull now".
  */
 import { Prisma } from '@prisma/client';
+import { dueFor } from '@/lib/taskTimelineServer';
 import { prisma } from '@/lib/prisma';
 import { decryptToken, encryptToken } from '@/lib/meta/crypto';
 import { createTaskHistory } from '@/lib/taskHistory';
@@ -33,7 +34,7 @@ export interface PullResult { found: number; added: number; tasks: number; other
 
 async function makeTask(t: Awaited<ReturnType<typeof ingestMeetings>>[number]['tasksToMake'][number], reporterId: string): Promise<boolean> {
   if (await prisma.task.findFirst({ where: { momId: t.momId }, select: { id: true } })) return false;
-  const due = new Date(Date.now() + 3 * DAY); due.setUTCHours(12, 30, 0, 0);
+  const due = await dueFor(t.title);
   for (let attempt = 1; attempt <= 5; attempt++) {
     try {
       const task = await prisma.task.create({

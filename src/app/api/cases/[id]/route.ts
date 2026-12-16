@@ -49,7 +49,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     const line = `Case ${c.caseId} (${c.platform})${changed ? ` is now ${CASE_STATUS_TEXT[status!]}` : ''}${text ? `: ${text}` : '.'}`;
     await noteOnTask(c.taskId, user.id, line);
     if (changed) await syncCaseTask(c.taskId, c.status, status!, user.id);
-    if (!isClosed(status ?? c.status)) await pushCaseTaskDue(c.taskId, user.id);
+    if (!isClosed(status ?? c.status)) await pushCaseTaskDue(c.taskId, user.id, updates);
     const tell = new Set<string>([c.raisedById, ...nextAssignees]);
     const lead = (await prisma.client.findUnique({ where: { id: c.clientId }, select: { accountLeadId: true } }))?.accountLeadId;
     if (lead) tell.add(lead);

@@ -6,6 +6,7 @@
  * Proposals are captured separately, by scanProposals below (no model needed).
  * Each mail is read once (its Gmail id is remembered).
  */
+import { dueFor } from '@/lib/taskTimelineServer';
 import { finishStamp } from '@/lib/taskFinish';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -42,14 +43,6 @@ const TEAM_DOMAIN = '@backboneindia.com';
 const isTeamAddress = (a: string) => a.endsWith(TEAM_DOMAIN) || TEAM_OUTSIDE.includes(a);
 const addrs = (s: string) => (s.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) ?? []).map((a) => a.toLowerCase());
 type Mail = Awaited<ReturnType<typeof getMessage>>;
-
-/** Tomorrow 6 PM India time, Monday when tomorrow is Sunday. */
-function nextWorkingDay(from: Date) {
-  const d = new Date(from.getTime() + 86_400_000);
-  if (new Date(d.getTime() + 5.5 * 3_600_000).getUTCDay() === 0) d.setTime(d.getTime() + 86_400_000);
-  d.setUTCHours(12, 30, 0, 0);
-  return d;
-}
 
 export async function scanTaskMail(days = 2, budgetMs = 50_000): Promise<TaskScanResult> {
   const out: TaskScanResult = { scanned: 0, read: 0, moved: 0, moves: [], created: 0, newTasks: [], replyTasks: [], replied: [] };
@@ -150,7 +143,7 @@ export async function scanTaskMail(days = 2, budgetMs = 50_000): Promise<TaskSca
       for (const n of news) {
         const client = (n.brand && clients.find((c) => c.name === n.brand)) || internal;
         if (!client) continue;
-        const due = n.due ?? (() => { const d = new Date(mail.at.getTime() + 3 * 86_400_000); d.setUTCHours(12, 30, 0, 0); return d; })();
+        const due = n.due ?? await dueFor(n.title);
         const description = [n.details, `From the mail "${mail.subject}" sent by ${sender.name ?? mail.fromName} on ${mail.at.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })} (copied to info@):`, `"${n.evidence}"`, 'Made by Desk from the mail. If it is not needed, delete it.'].filter(Boolean).join('\n\n');
         let task: { id: string; humanId: string } | undefined;
         for (let attempt = 1; attempt <= 5 && !task; attempt++) {
@@ -208,7 +201,7 @@ export async function scanTaskMail(days = 2, budgetMs = 50_000): Promise<TaskSca
         for (let attempt = 1; attempt <= 5 && !task; attempt++) {
           try {
             task = await prisma.task.create({
-              data: { humanId: await generateHumanId(null), title, description, status: 'TO_DO', priority: 'P2', clientId: rule.clientId, assigneeId: owner, reporterId, dueDate: nextWorkingDay(mail.at), estimatedMinutes: 15, itemType: 'TASK' },
+              data: { humanId: await generateHumanId(null), title, description, status: 'TO_DO', priority: 'P2', clientId: rule.clientId, assigneeId: owner, reporterId, dueDate: await dueFor(title), estimatedMinutes: 15, itemType: 'TASK' },
               select: { id: true, humanId: true },
             });
           } catch (e) {

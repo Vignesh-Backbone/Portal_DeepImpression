@@ -89,12 +89,11 @@ function DecisionItem({ d, open, onToggle, userId }: { d: Decision; open: boolea
     if (!d.clientId) return;
     setBusy(true);
     try {
-      const due = new Date(Date.now() + 86400e3); due.setUTCHours(12, 30, 0, 0);
       const res = await fetch('/api/tasks', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title: (d.action ?? d.title).replace(/\.$/, '').slice(0, 200), clientId: d.clientId, assigneeId: userId, priority: d.tone === 'bad' ? 'P1' : 'P2',
-          dueDate: due.toISOString(), estimatedHours: 0, estimatedMinutes: 30,
+          estimatedHours: 0, estimatedMinutes: 30,
           description: `${d.label}: ${d.title}\n\n${d.detail}${d.action ? `\n\nSuggested: ${d.action}` : ''}\n\nMade from the Dashboard alert.`,
         }),
       });

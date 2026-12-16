@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { dueFor } from '@/lib/taskTimelineServer';
 import { generateHumanId } from '@/lib/taskIds';
 import { createTaskHistory } from '@/lib/taskHistory';
 import { createNotification } from '@/lib/notifications';
@@ -61,6 +62,7 @@ export async function applyTemplate(items: TemplateItem[], input: ApplyInput, ac
   const wanted = [...new Set(items.map((i) => i.assigneeId || input.assigneeId).filter((x): x is string => !!x))];
   const active = new Set((await prisma.user.findMany({ where: { id: { in: wanted }, isActive: true }, select: { id: true } })).map((u) => u.id));
 
+  const start = new Date(Math.max(Date.now(), Date.parse(`${input.startDate}T10:00:00+05:30`)));
   const made: { id: string; humanId: string; title: string; assigneeId: string | null }[] = [];
   for (const it of items) {
     const who = it.assigneeId || input.assigneeId || null;
@@ -76,7 +78,7 @@ export async function applyTemplate(items: TemplateItem[], input: ApplyInput, ac
             clientId: input.clientId, projectId: input.projectId ?? undefined, team: it.team ?? undefined,
             assigneeId: assigneeId ?? undefined, reporterId: actorId, itemType: 'TASK',
             estimatedMinutes: it.estimatedMinutes,
-            dueDate: it.dueInDays != null ? addWorkingDays(input.startDate, it.dueInDays) : undefined,
+            dueDate: it.dueInDays != null ? addWorkingDays(input.startDate, it.dueInDays) : await dueFor(title, start),
           },
           select: { id: true, humanId: true, title: true, assigneeId: true },
         });

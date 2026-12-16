@@ -541,6 +541,7 @@ export function TaskForm({ defaultStatus = 'TO_DO', defaultProjectId, defaultTit
                 {...register('dueDate')}
                 className={cn(fieldClass(false), 'dark:[color-scheme:dark]')}
               />
+              <p className="text-[11px] text-gray-400 dark:text-violet-300/45 mt-1">Left empty, Desk sets it: today for stock and ads work, the next working day for the rest.</p>
               {assignMode === 'OFFER' && (
                 <p className="text-[11px] text-gray-400 dark:text-violet-300/45 mt-1">If nobody has accepted 24 hours before this date, everyone it was offered to gets a reminder.</p>
               )}

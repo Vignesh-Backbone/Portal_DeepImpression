@@ -1,4 +1,4 @@
-import { caseDue, caseTaskMove } from './brandCases';
+import { caseTaskMove } from './brandCases';
 import { describe, expect, it } from 'vitest';
 import { ageDays, caseSummary, clientUpdates, isOpsLike } from './brandCases';
 
@@ -36,12 +36,5 @@ describe('caseTaskMove', () => {
     expect(caseTaskMove(false, true, 'DONE')).toBeNull();
     expect(caseTaskMove(false, false, 'TO_DO')).toBeNull();
     expect(caseTaskMove(false, false, 'DONE')).toBeNull();
-  });
-});
-
-describe('caseDue', () => {
-  it('is noon India time three days after the update, by the India day', () => {
-    expect(caseDue(new Date('2026-12-16T04:00:00Z')).toISOString()).toBe('2026-12-19T06:30:00.000Z');
-    expect(caseDue(new Date('2026-12-16T20:00:00Z')).toISOString()).toBe('2026-12-20T06:30:00.000Z'); // already 17 Dec in India
   });
 });
