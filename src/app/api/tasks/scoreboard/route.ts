@@ -6,7 +6,7 @@ import { getISTDateString } from '@/lib/attendance';
 import { addDaysKey, fillDays } from '@/lib/meta/metrics';
 import { SEES_ALL_PEOPLE } from '@/lib/commandCentreAccess';
 import {
-  FINISHED, NOT_RANKED, dailyStrip, finishedAtFrom, isFinished, ownersOf, periodRange, scorePeople,
+  FINISHED, NOT_RANKED, dailyStrip, finishedAtFrom, isFinished, ownersOf, partDoneOf, periodRange, scorePeople,
   type Period, type ScoreTask,
 } from '@/lib/taskScore';
 
@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
         where,
         select: {
           id: true, status: true, dueDate: true, createdAt: true, updatedAt: true, doneAt: true, closedAt: true,
-          assigneeId: true, participants: { select: { userId: true, kind: true } },
+          assigneeId: true, participants: { select: { userId: true, kind: true, partDone: true } },
         },
       }),
       seesAll
@@ -85,6 +85,7 @@ export async function GET(req: NextRequest) {
       dueDate: t.dueDate,
       createdAt: t.createdAt,
       completedAt: isFinished(t.status) ? finishedAtFrom(events.get(t.id) ?? [], t.doneAt ?? t.closedAt ?? t.updatedAt) : null,
+      partDoneIds: partDoneOf(t),
       // Someone who cannot see everyone only ever gets their own row
       ownerIds: seesAll ? ownersOf(t) : ownersOf(t).filter((id) => id === user.id),
     }));

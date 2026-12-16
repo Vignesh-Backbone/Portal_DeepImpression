@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
 import { getISTDateString } from '@/lib/attendance';
 import { addDaysKey } from '@/lib/meta/metrics';
-import { FINISHED, NOT_RANKED, finishedAtFrom, isFinished, ownersOf, scorePeople, weekStart, type ScoreTask } from '@/lib/taskScore';
+import { FINISHED, NOT_RANKED, finishedAtFrom, isFinished, ownersOf, partDoneOf, scorePeople, weekStart, type ScoreTask } from '@/lib/taskScore';
 import { dayKey } from '@/lib/taskGrid';
 import { boards, teamTotals, toInr, top, type Board, type PerformerInput } from '@/lib/topPerformers';
 
@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
       prisma.user.findMany({ where: { isActive: true, id: { notIn: [...NOT_RANKED] } }, select: { id: true, name: true, avatarUrl: true } }),
       prisma.task.findMany({
         where: { deletedAt: { isSet: false }, OR: [{ dueDate: { gte: start, lt: end } }, { status: { in: [...FINISHED] }, updatedAt: { gte: start } }] },
-        select: { id: true, status: true, dueDate: true, createdAt: true, updatedAt: true, doneAt: true, closedAt: true, momId: true, assigneeId: true, participants: { select: { userId: true, kind: true } } },
+        select: { id: true, status: true, dueDate: true, createdAt: true, updatedAt: true, doneAt: true, closedAt: true, momId: true, assigneeId: true, participants: { select: { userId: true, kind: true, partDone: true } } },
       }),
       prisma.clientWork.findMany({ where: { status: 'APPROVED', date: { gte: from, lte: to }, kind: { in: ['MONEY_SAVED', 'EXTRA_SALES'] } }, select: { doneById: true, amount: true, currency: true } }),
     ]);
@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
     const events = new Map<string, { at: Date; status: string }[]>();
     for (const h of history) if (h.newRawValue) (events.get(h.taskId) ?? events.set(h.taskId, []).get(h.taskId)!).push({ at: h.createdAt, status: h.newRawValue });
     const tasks: (ScoreTask & { momId: string | null })[] = rows.map((t) => ({
-      id: t.id, status: t.status, dueDate: t.dueDate, createdAt: t.createdAt, momId: t.momId, ownerIds: ownersOf(t),
+      id: t.id, status: t.status, dueDate: t.dueDate, createdAt: t.createdAt, momId: t.momId, ownerIds: ownersOf(t), partDoneIds: partDoneOf(t),
       completedAt: isFinished(t.status) ? finishedAtFrom(events.get(t.id) ?? [], t.doneAt ?? t.closedAt ?? t.updatedAt) : null,
     }));
     const scores = new Map(scorePeople(tasks, people, { from, to, today }).map((s) => [s.id, s]));

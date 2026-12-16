@@ -57,17 +57,17 @@ function Bar({ value }: { value: number | null }) {
 }
 
 /** The last 14 days: one square per day, coloured by how much of what was due that day is done. */
-function Strip({ cells }: { cells: DayCell[] }) {
+function Strip({ cells, today }: { cells: DayCell[]; today: string }) {
   return (
     <div className="flex gap-0.5">
       {cells.map((c) => (
         <span
           key={c.day}
-          title={`${fmtDay(c.day)}: ${c.due ? `${c.done} of ${c.due} due done (${c.pct}%)` : 'nothing due'}${c.completed ? `, ${c.completed} finished that day` : ''}`}
+          title={`${fmtDay(c.day)}: ${c.due ? `${c.done} of ${c.due} due done${c.day === today ? ' so far' : ` (${c.pct}%)`}` : 'nothing due'}${c.completed ? `, ${c.completed} finished that day` : ''}`}
           className={cn(
             'size-3.5 rounded-[3px]',
             c.pct === null ? (c.completed ? 'bg-violet-200 dark:bg-violet-500/30' : 'bg-gray-100 dark:bg-white/10')
-              : c.pct >= 100 ? 'bg-green-500' : c.pct >= 50 ? 'bg-amber-400' : 'bg-red-500',
+              : c.pct >= 100 ? 'bg-green-500' : c.day === today ? 'bg-gray-100 ring-1 ring-inset ring-violet-400 dark:bg-white/10' : c.pct >= 50 ? 'bg-amber-400' : 'bg-red-500',
           )}
         />
       ))}
@@ -105,7 +105,7 @@ function Highlight({ title, icon: Icon, p, line }: { title: string; icon: typeof
 const RANK_ICON = [Crown, Medal, Award];
 const RANK_TONE = ['text-amber-500', 'text-gray-400', 'text-orange-500'];
 
-function MyView({ me, days }: { me: Row; days: string[] }) {
+function MyView({ me, days, today }: { me: Row; days: string[]; today: string }) {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -120,7 +120,7 @@ function MyView({ me, days }: { me: Row; days: string[] }) {
           {me.strip.map((c) => (
             <div key={c.day} className="flex flex-col items-center gap-1">
               <span className={muted}>{fmtDay(c.day)}</span>
-              <span className={cn('text-sm font-semibold', c.pct === null ? 'text-gray-400 dark:text-violet-300/40' : c.pct >= 100 ? 'text-green-600 dark:text-green-400' : c.pct >= 50 ? 'text-amber-600 dark:text-amber-400' : 'text-red-600 dark:text-red-400')}>{pctText(c.pct)}</span>
+              <span className={cn('text-sm font-semibold', c.pct === null ? 'text-gray-400 dark:text-violet-300/40' : c.pct >= 100 ? 'text-green-600 dark:text-green-400' : c.day === today ? 'text-violet-600 dark:text-violet-300' : c.pct >= 50 ? 'text-amber-600 dark:text-amber-400' : 'text-red-600 dark:text-red-400')}>{pctText(c.pct)}</span>
               <span className={muted}>{c.due ? `${c.done}/${c.due}` : ''}</span>
             </div>
           ))}
@@ -172,7 +172,7 @@ function TeamView({ data }: { data: Scoreboard }) {
                 <tr key={p.id} className={cn('border-b border-gray-100 last:border-0 dark:border-white/5', p.leading && 'bg-amber-50/60 dark:bg-amber-400/5')}>
                   <td className="px-3 py-2">
                     <span className={cn('flex items-center gap-1 font-semibold', text)}>
-                      {Icon && <Icon className={cn('size-4', RANK_TONE[p.rank - 1])} />}{p.rank}
+                      {Icon && <Icon className={cn('size-4', RANK_TONE[p.rank - 1])} />}{p.rank || '-'}
                     </span>
                   </td>
                   <td className="px-3 py-2">
@@ -193,7 +193,7 @@ function TeamView({ data }: { data: Scoreboard }) {
                   </td>
                   <td className={cn('px-3 py-2 font-medium', p.overdueOpen ? 'text-red-600 dark:text-red-400' : text)}>{p.overdueOpen}</td>
                   <td className={cn('px-3 py-2', text)}>{p.avgDaysToClose ?? '-'}</td>
-                  <td className="px-3 py-2"><Strip cells={p.strip} /></td>
+                  <td className="px-3 py-2"><Strip cells={p.strip} today={data.today} /></td>
                 </tr>
               );
             })}
@@ -208,7 +208,7 @@ function TeamView({ data }: { data: Scoreboard }) {
       )}
       <p className={muted}>
         Ranked by tasks finished on time (on or before the due day), then on-time rate, then tasks finished. Leading = top 3.
-        A shared task counts for everyone on it. Strip colours: green all due work done, amber half or more, red less than half, grey nothing due.
+        A shared task counts for everyone on it. Strip colours: green all due work done, amber half or more, red less than half, grey nothing due, outlined today (still going).
       </p>
     </div>
   );
@@ -254,7 +254,7 @@ export default function TaskScoreboardPage() {
 
       {isLoading && <div className="flex justify-center py-16"><Loader2 className="size-6 animate-spin text-violet-500" /></div>}
       {isError && <div className={cn(card, 'text-sm text-red-600 dark:text-red-400')}>Could not load the scoreboard. Try again in a moment.</div>}
-      {data && (me ? <MyView me={me} days={data.days} /> : <TeamView data={data} />)}
+      {data && (me ? <MyView me={me} days={data.days} today={data.today} /> : <TeamView data={data} />)}
     </div>
   );
 }

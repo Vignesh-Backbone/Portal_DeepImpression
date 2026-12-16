@@ -26,6 +26,8 @@ export interface ScoreTask {
   createdAt: Date | string;
   completedAt: Date | string | null;
   ownerIds: string[];
+  /** People on a shared task who finished their own part: an open task is not unfinished or overdue for them. */
+  partDoneIds?: string[];
 }
 export interface ScorePerson { id: string; name: string; avatarUrl: string | null }
 export interface PersonScore extends ScorePerson {
@@ -38,7 +40,7 @@ export interface PersonScore extends ScorePerson {
   onTimePct: number | null;
   overdueOpen: number;    // still open, due before today (as of now, not the period)
   avgDaysToClose: number | null;
-  rank: number;
+  rank: number;           // 0 = nothing due, finished or overdue, so not ranked
   leading: boolean;
 }
 export interface DayCell { day: string; due: number; done: number; pct: number | null; completed: number }
@@ -50,6 +52,9 @@ export function ownersOf(t: { assigneeId: string | null; participants?: { userId
   for (const p of t.participants ?? []) if (p.kind !== 'OFFEREE') ids.add(p.userId);
   return [...ids];
 }
+
+/** Who finished their own part of a shared task. */
+export const partDoneOf = (t: { participants?: { userId: string; partDone?: boolean | null }[] }): string[] => (t.participants ?? []).filter((p) => p.partDone).map((p) => p.userId);
 
 /**
  * When a task was finished: the first move to a finished status after the last time it was open again.
@@ -78,14 +83,17 @@ export function wasOnTime(t: Pick<ScoreTask, 'dueDate' | 'completedAt' | 'status
 
 /** Rank: most finished on time, then best on-time %, then most finished, then fewest overdue, then name. */
 export function rankScores<T extends Omit<PersonScore, 'rank' | 'leading'>>(rows: T[]): (T & { rank: number; leading: boolean })[] {
+  const idle = (r: T) => !r.due && !r.completed && !r.overdueOpen;
   const sorted = [...rows].sort((a, b) =>
-    b.onTime - a.onTime
+    Number(idle(a)) - Number(idle(b))
+    || b.onTime - a.onTime
     || (b.onTimePct ?? -1) - (a.onTimePct ?? -1)
     || b.completed - a.completed
     || a.overdueOpen - b.overdueOpen
     || a.name.localeCompare(b.name));
   let rank = 0, prevKey = '';
   return sorted.map((r, i) => {
+    if (idle(r)) return { ...r, rank: 0, leading: false };
     const key = `${r.onTime}|${r.onTimePct}|${r.completed}|${r.overdueOpen}`;
     if (key !== prevKey) { rank = i + 1; prevKey = key; }
     return { ...r, rank, leading: rank <= 3 && r.onTime > 0 };
@@ -108,7 +116,8 @@ export function scorePeople(
     for (const id of t.ownerIds) {
       const r = rows.get(id);
       if (!r) continue;
-      if (dueK && inSpan(dueK, opts.from, opts.to)) { r.due++; if (finished) r.dueDone++; }
+      const mine = finished || !!t.partDoneIds?.includes(id);
+      if (dueK && inSpan(dueK, opts.from, opts.to)) { r.due++; if (mine) r.dueDone++; }
       if (doneK && inSpan(doneK, opts.from, opts.to)) {
         r.completed++;
         if (onTime === true) r.onTime++;
@@ -116,7 +125,7 @@ export function scorePeople(
         const days = (+new Date(t.completedAt!) - +new Date(t.createdAt)) / 86400e3;
         if (days >= 0) { r.closeDays += days; r.closeCount++; }
       }
-      if (!finished && dueK && dueK < opts.today) r.overdueOpen++;
+      if (!mine && dueK && dueK < opts.today) r.overdueOpen++;
     }
   }
   return rankScores([...rows.values()].map(({ closeDays, closeCount, ...r }) => ({
@@ -145,7 +154,7 @@ export function dailyStrip(tasks: ScoreTask[], personIds: string[], days: string
     const doneK = finished && t.completedAt ? dayKey(t.completedAt) : null;
     for (const id of t.ownerIds) {
       if (!want.has(id)) continue;
-      if (dueK && daySet.has(dueK)) { const c = cell(id, dueK); c.due++; if (finished) c.done++; }
+      if (dueK && daySet.has(dueK)) { const c = cell(id, dueK); c.due++; if (finished || t.partDoneIds?.includes(id)) c.done++; }
       if (doneK && daySet.has(doneK)) cell(id, doneK).completed++;
     }
   }

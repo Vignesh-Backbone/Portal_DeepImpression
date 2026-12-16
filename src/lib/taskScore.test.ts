@@ -89,8 +89,21 @@ describe('ranking', () => {
       { ...base, id: '4', name: 'D', onTime: 2, onTimePct: 100, completed: 2, overdueOpen: 0 },
       { ...base, id: '5', name: 'E', onTime: 0, onTimePct: null, completed: 0, overdueOpen: 0 },
     ]);
-    expect(rows.map((r) => r.rank)).toEqual([1, 1, 3, 4, 5]);
+    expect(rows.map((r) => r.rank)).toEqual([1, 1, 3, 4, 0]);   // nothing due, done or overdue: not ranked
     expect(rows.map((r) => r.leading)).toEqual([true, true, true, false, false]);
+  });
+});
+
+describe('people with nothing to do, and shared parts', () => {
+  it('someone with only overdue work ranks above no one idle, and idle people do not take up ranks', () => {
+    const rows = scorePeople([T({ id: '1', dueDate: at('2026-12-01'), ownerIds: ['c'] })], people, { from: today, to: today, today });
+    expect(rows.map((r) => [r.id, r.rank])).toEqual([['c', 1], ['a', 0], ['b', 0]]);
+  });
+  it('an open shared task is not overdue for the person who finished their part', () => {
+    const t = T({ id: '1', dueDate: at('2026-12-09'), ownerIds: ['a', 'b'], partDoneIds: ['a'] });
+    const rows = scorePeople([t], people, { from: '2026-12-09', to: today, today });
+    expect(rows.find((r) => r.id === 'a')).toMatchObject({ due: 1, dueDone: 1, overdueOpen: 0, completed: 0 });
+    expect(rows.find((r) => r.id === 'b')).toMatchObject({ due: 1, dueDone: 0, overdueOpen: 1 });
   });
 });
 
