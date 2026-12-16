@@ -6,6 +6,7 @@
  * Proposals are captured separately, by scanProposals below (no model needed).
  * Each mail is read once (its Gmail id is remembered).
  */
+import { saveWins } from '@/lib/winCaptureServer';
 import { dueFor } from '@/lib/taskTimelineServer';
 import { finishStamp } from '@/lib/taskFinish';
 import { Prisma } from '@prisma/client';
@@ -34,7 +35,7 @@ const doc = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', con
 export interface TaskScanResult {
   scanned: number; read: number; moved: number; moves: { humanId: string; to: string; subject: string }[];
   created: number; newTasks: { humanId: string; title: string; subject: string }[]; errors?: number; skipped?: string;
-  replyTasks: { humanId: string; owner: string; subject: string }[]; replied: { humanId: string; by: string }[];
+  replyTasks: { humanId: string; owner: string; subject: string }[]; replied: { humanId: string; by: string }[]; wins: { brand: string; title: string }[];
 }
 
 /** Team members who write from personal addresses (as in the n8n Mail Log workflow): never a brand. */
@@ -45,7 +46,7 @@ const addrs = (s: string) => (s.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z
 type Mail = Awaited<ReturnType<typeof getMessage>>;
 
 export async function scanTaskMail(days = 2, budgetMs = 50_000): Promise<TaskScanResult> {
-  const out: TaskScanResult = { scanned: 0, read: 0, moved: 0, moves: [], created: 0, newTasks: [], replyTasks: [], replied: [] };
+  const out: TaskScanResult = { scanned: 0, read: 0, moved: 0, moves: [], created: 0, newTasks: [], replyTasks: [], replied: [], wins: [] };
   if (!process.env.ANTHROPIC_API_KEY) return { ...out, skipped: 'no ANTHROPIC_API_KEY' };
   const t0 = Date.now();
   const st = await loadCaseMail();
@@ -109,7 +110,7 @@ export async function scanTaskMail(days = 2, budgetMs = 50_000): Promise<TaskSca
         model: MODEL, max_tokens: 8000, output_config: { effort: 'low' },
         system: [{ type: 'text', text: TASK_MAIL_SYSTEM, cache_control: { type: 'ephemeral' } }],
         tools: [REPORT_MOVES], tool_choice: { type: 'auto' },
-        messages: [{ role: 'user', content: taskMailPrompt({ subject: mail.subject, fromName: sender.name ?? mail.fromName, to: mail.to, cc: mail.cc, at: mail.at, body }, tasks, { team: team.map((p) => ({ name: p.name ?? p.email, email: p.email })), brands: clients.map((c) => c.name) }) }],
+        messages: [{ role: 'user', content: taskMailPrompt({ subject: mail.subject, fromName: sender.name ?? mail.fromName, to: mail.to, cc: mail.cc, at: mail.at, body, files: mail.files }, tasks, { team: team.map((p) => ({ name: p.name ?? p.email, email: p.email })), brands: clients.map((c) => c.name) }) }],
       });
       const use = res.content.find((b) => b.type === 'tool_use');
       const moves = acceptMoves(use && 'input' in use ? use.input : null, tasks, `${mail.subject} ${body}`);
@@ -134,6 +135,7 @@ export async function scanTaskMail(days = 2, budgetMs = 50_000): Promise<TaskSca
 
       // New work the mail asks for: a task for the named team member and brand.
       const input = use && 'input' in use ? use.input : null;
+      out.wins.push(...await saveWins(input, { team, clients, text: `${mail.subject} ${body}`, at: mail.at, clientId: brandOfMail(mail, ctx.rules)?.clientId ?? null, byId: sender.id, source: 'MAIL', ref: `mail:${mail.id}`, place: `the mail "${mail.subject}" from ${sender.name ?? mail.fromName}` }));
       const owners = [...new Set(((input as { new_tasks?: { owner?: string }[] })?.new_tasks ?? []).map((t) => String(t.owner ?? '').toLowerCase()))];
       const ownerIds = team.filter((p) => owners.includes(p.email.toLowerCase())).map((p) => p.id);
       const open = ownerIds.length ? await prisma.task.findMany({ where: { ...LIVE, status: { in: OPEN as never[] }, assigneeId: { in: ownerIds } }, select: { assigneeId: true, title: true }, take: 500 }) : [];
@@ -221,6 +223,7 @@ export async function scanTaskMail(days = 2, budgetMs = 50_000): Promise<TaskSca
       source: 'MAIL', where: `A mail ${rule.name} sent to the team (subject "${mail.subject}")`, place: `${rule.name}'s mail "${mail.subject}"`,
       lines: [{ at: mail.at, name: mail.fromName, userId: null, team: false, text: `${mail.subject}\n${body.slice(0, 5000)}` }], clientId: rule.clientId, ref: `mail:${mail.id}`, newTasks: false,
     });
+    out.wins.push(...p.wins);
     out.moved += p.moved; out.moves.push(...p.moves.map((m) => ({ humanId: m.humanId, to: m.to, subject: mail.subject })));
   }
 }

@@ -6,6 +6,7 @@
  * The model answers through the same tool as mail (REPORT_MOVES in taskMail.ts), and its answer goes through the
  * same checks (acceptMoves, acceptNewTasks): forward moves only, evidence quoted from the conversation itself.
  */
+import { WIN_RULES } from '@/lib/winCapture';
 import { STATUS_WORDS, type MailTask, type TaskStatus } from '@/lib/taskMail';
 
 export interface TeamPerson { id: string; name: string | null; email: string }
@@ -119,6 +120,8 @@ Separately, list NEW work (new_tasks) that someone clearly asked a team member t
 - title: a short action, e.g. "Share Fulva A+ content"; due: the date asked for as YYYY-MM-DD, or empty;
 - copy the words that ask for the work into evidence;
 - nothing for greetings, thanks, FYIs, questions already answered in the conversation, or work already done in it. At most 3. Report none when unsure.
+
+${WIN_RULES}
 
 Always answer by calling the report_progress tool exactly once, with empty lists when there is nothing to report. Do not answer in plain text.`;
 

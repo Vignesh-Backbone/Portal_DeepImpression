@@ -5,6 +5,7 @@
  * Each run reads only what came in since the last one. Rules and prompt: taskTalk.ts; checks: taskMail.ts.
  * Also used for mails a brand sends to info@ (taskMailSync.ts): those can move the brand's tasks.
  */
+import { saveWins } from '@/lib/winCaptureServer';
 import { dueFor } from '@/lib/taskTimelineServer';
 import { finishStamp } from '@/lib/taskFinish';
 import Anthropic from '@anthropic-ai/sdk';
@@ -77,7 +78,7 @@ async function tasksFor(userIds: string[], clientId: string | null, opts: { skip
 }
 
 /** proposed: what the model reported before the checks; noAnswer: it did not answer through the tool. */
-export interface Progress { proposed: number; noAnswer: number; moved: number; created: number; moves: { humanId: string; to: string }[]; newTasks: { humanId: string; title: string }[] }
+export interface Progress { proposed: number; noAnswer: number; moved: number; created: number; moves: { humanId: string; to: string }[]; newTasks: { humanId: string; title: string }[]; wins: { brand: string; title: string }[] }
 
 /**
  * Asks the model about one stretch of conversation and writes what passes the checks: moves (comment quoting the
@@ -86,10 +87,10 @@ export interface Progress { proposed: number; noAnswer: number; moved: number; c
 export async function progressFromTalk(ctx: TalkContext, a: {
   source: 'WHATSAPP' | 'CHAT' | 'MAIL'; where: string; place: string; lines: TalkLine[]; clientId: string | null; ref: string; newTasks?: boolean;
 }): Promise<Progress> {
-  const out: Progress = { proposed: 0, noAnswer: 0, moved: 0, created: 0, moves: [], newTasks: [] };
+  const out: Progress = { proposed: 0, noAnswer: 0, moved: 0, created: 0, moves: [], newTasks: [], wins: [] };
   const speakers = [...new Set(a.lines.flatMap((l) => [l.userId, ...(l.mentions ?? [])]).filter((x): x is string => !!x))];
   const rows = await tasksFor(speakers, a.clientId, { skipReply: true });
-  if (!rows.length && !speakers.length) return out;
+  if (!rows.length && !speakers.length && !a.clientId) return out;
   const tasks: MailTask[] = rows.map((r) => ({ id: r.id, humanId: r.humanId, title: r.title, description: r.description, status: r.status, client: r.client?.name ?? null, due: r.dueDate }));
   const brand = a.clientId ? ctx.clients.find((c) => c.id === a.clientId)?.name : null;
   const res = await ctx.ai.messages.create({
@@ -126,6 +127,7 @@ export async function progressFromTalk(ctx: TalkContext, a: {
     out.moved++; out.moves.push({ humanId: row.humanId, to: m.status });
   }
 
+  out.wins = await saveWins(input, { team: ctx.team, clients: ctx.clients, text, at: a.lines[a.lines.length - 1]?.at ?? new Date(), clientId: a.clientId, byId: null, source: a.source, ref: a.ref, place: a.place });
   if (a.newTasks === false) return out;
   const owners = [...new Set(((input as { new_tasks?: { owner?: string }[] })?.new_tasks ?? []).map((t) => String(t.owner ?? '').toLowerCase()))];
   const ownerIds = ctx.team.filter((p) => owners.includes(p.email.toLowerCase())).map((p) => p.id);
@@ -161,19 +163,19 @@ export async function progressFromTalk(ctx: TalkContext, a: {
 const DAY = 86_400_000;
 const CHUNK = 40;
 
-export interface TalkScanResult { whatsapp: { messages: number; chunks: number; error?: string }; chat: { messages: number; chunks: number }; proposed: number; noAnswer: number; moved: number; created: number; moves: Progress['moves']; newTasks: Progress['newTasks']; skipped?: string }
+export interface TalkScanResult { whatsapp: { messages: number; chunks: number; error?: string }; chat: { messages: number; chunks: number }; proposed: number; noAnswer: number; moved: number; created: number; moves: Progress['moves']; newTasks: Progress['newTasks']; wins: Progress['wins']; skipped?: string }
 
 /**
  * Reads WhatsApp group messages and Desk chat that came in since the last run (first run: the last day) and lets them
  * move and make tasks. Stops at the time budget; what is left is read next time.
  */
 export async function scanTalk(budgetMs = 45_000, opts: { sinceHours?: number } = {}): Promise<TalkScanResult> {
-  const out: TalkScanResult = { whatsapp: { messages: 0, chunks: 0 }, chat: { messages: 0, chunks: 0 }, proposed: 0, noAnswer: 0, moved: 0, created: 0, moves: [], newTasks: [] };
+  const out: TalkScanResult = { whatsapp: { messages: 0, chunks: 0 }, chat: { messages: 0, chunks: 0 }, proposed: 0, noAnswer: 0, moved: 0, created: 0, moves: [], newTasks: [], wins: [] };
   if (!process.env.ANTHROPIC_API_KEY) return { ...out, skipped: 'no ANTHROPIC_API_KEY' };
   const t0 = Date.now();
   const st = await loadCaseMail();
   const since = opts.sinceHours ? Date.now() - opts.sinceHours * 3_600_000 : null;
-  const add = (p: Progress) => { out.proposed += p.proposed; out.noAnswer += p.noAnswer; out.moved += p.moved; out.created += p.created; out.moves.push(...p.moves); out.newTasks.push(...p.newTasks); };
+  const add = (p: Progress) => { out.proposed += p.proposed; out.noAnswer += p.noAnswer; out.moved += p.moved; out.created += p.created; out.moves.push(...p.moves); out.newTasks.push(...p.newTasks); out.wins.push(...p.wins); };
 
   // WhatsApp, from the sheet n8n fills.
   let tabs: Record<string, Record<string, unknown>[]> = {};

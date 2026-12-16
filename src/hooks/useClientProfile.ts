@@ -166,7 +166,7 @@ export const useClientMoney = (clientId: string, enabled: boolean) => useQuery({
 
 // ── Work done for the client ──────────────────────────────────────────────────
 
-export interface WorkRow extends WorkEntry { taskId: string | null; status: 'PENDING' | 'APPROVED' | 'REJECTED'; reviewNote: string | null; reviewedByName: string | null; createdById: string; doneById: string }
+export interface WorkRow extends WorkEntry { taskId: string | null; status: 'PENDING' | 'APPROVED' | 'REJECTED'; reviewNote: string | null; reviewedByName: string | null; createdById: string; doneById: string; sourceNote?: string | null }
 export interface UnloggedTask { id: string; humanId: string; title: string; date: string; minutes: number | null; doneById: string | null; doneByName: string | null; team: Team }
 export interface WorkLog { entries: WorkRow[]; unlogged: UnloggedTask[]; canApprove: boolean; me: { id: string; team: Team } }
 

@@ -11,6 +11,7 @@
  * - only when the model is sure and quotes the mail's own words as proof.
  */
 import { CASE_MAILBOX } from '@/lib/caseMail';
+import { WIN_RULES, WINS_SCHEMA } from '@/lib/winCapture';
 
 export const TASK_MAIL_QUERY = (days: number) =>
   `{to:${CASE_MAILBOX} cc:${CASE_MAILBOX} from:${CASE_MAILBOX} deliveredto:${CASE_MAILBOX}} newer_than:${days}d`;
@@ -25,7 +26,7 @@ export const STATUS_WORDS: Record<TaskStatus, string> = {
 };
 
 export interface MailTask { id: string; humanId: string; title: string; description?: string | null; status: string; client?: string | null; due?: Date | null }
-export interface MailForTasks { subject: string; fromName: string; to: string; cc: string; at: Date; body: string }
+export interface MailForTasks { subject: string; fromName: string; to: string; cc: string; at: Date; body: string; files?: string[] }
 export interface MailMove { taskId: string; status: MailTarget; evidence: string }
 
 const rank = (s: string) => PIPELINE.indexOf(s as TaskStatus);
@@ -46,6 +47,8 @@ Separately, list NEW work the mail asks for or commits to that none of the liste
 - copy the mail's own words that ask for the work into evidence;
 - nothing for greetings, thanks, FYIs, newsletters, automatic notifications, or work that is already done in this very mail. At most 3. Report none when unsure.
 
+${WIN_RULES}
+
 Always answer by calling the report_progress tool exactly once, with empty lists when there is nothing to report. Do not answer in plain text.`;
 
 const day = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
@@ -60,13 +63,13 @@ export function taskMailPrompt(mail: MailForTasks, tasks: MailTask[], ctx: { tea
   ].filter(Boolean).join('\n')).join('\n');
   const team = ctx.team?.length ? `\n\nTeam members (owner for new tasks):\n${ctx.team.map((p) => `- ${p.name} <${p.email}>`).join('\n')}` : '';
   const brands = ctx.brands?.length ? `\n\nBrands:\n${ctx.brands.join(', ')}` : '';
-  return `Mail sent ${day(mail.at)} by ${mail.fromName}\nTo: ${mail.to}\nCc: ${mail.cc}\nSubject: ${mail.subject}\n\n${body}\n\nOpen tasks of ${mail.fromName}:\n${list || '(none)'}${team}${brands}`;
+  return `Mail sent ${day(mail.at)} by ${mail.fromName}\nTo: ${mail.to}\nCc: ${mail.cc}\nSubject: ${mail.subject}${mail.files?.length ? `\nFiles: ${mail.files.slice(0, 10).join(', ')}` : ''}\n\n${body}\n\nOpen tasks of ${mail.fromName}:\n${list || '(none)'}${team}${brands}`;
 }
 
 /** The tool the model answers through. */
 export const REPORT_MOVES = {
   name: 'report_progress',
-  description: 'Report the tasks this mail shows progress on, and any new work it asks for. Empty lists when none.',
+  description: 'Report the tasks this mail shows progress on, and any new work it asks for, and any wins for a brand. Empty lists when none.',
   input_schema: {
     type: 'object' as const,
     properties: {
@@ -99,6 +102,7 @@ export const REPORT_MOVES = {
           required: ['title', 'owner', 'sure', 'evidence'],
         },
       },
+      wins: WINS_SCHEMA,
     },
     required: ['moves'],
   },

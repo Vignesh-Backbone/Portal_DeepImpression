@@ -412,6 +412,9 @@ model ClientWork {
   reviewedAt     DateTime?
   reviewNote     String?
   createdById    String
+  source         String?   // MAIL | WHATSAPP | CHAT when Desk found it there; empty when typed by hand
+  sourceRef      String?
+  sourceNote     String?   // where Desk found it, with the words: for the team only
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 

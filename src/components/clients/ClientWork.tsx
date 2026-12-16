@@ -78,6 +78,7 @@ function Row({ clientId, e, log, onEdit }: { clientId: string; e: WorkRow; log: 
         <p className="mt-0.5 text-xs text-gray-500 dark:text-violet-300/60">{TEAMS[e.team as Team] ?? e.team} · {e.job} · {e.doneByName}{e.minutes ? ` · ${hours(e.minutes)}` : ''}
           {e.proofUrl && <> · <a href={e.proofUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-brand hover:underline">proof <ExternalLink className="w-3 h-3" /></a></>}</p>
         {e.how && <p className="mt-0.5 text-xs text-gray-500 dark:text-violet-300/60">Worked out as: {e.how}</p>}
+        {e.sourceNote && <p className="mt-0.5 text-xs text-gray-500 dark:text-violet-300/60">{e.sourceNote} <span className="text-gray-400 dark:text-violet-300/45">(only the team sees this line)</span></p>}
         {e.status === 'REJECTED' && e.reviewNote && <p className="mt-1 text-xs text-red-700 dark:text-red-400">{e.reviewedByName ?? 'The account lead'} asked: {e.reviewNote}</p>}
       </div>
       <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium', KIND_CHIP[e.kind])}>{KINDS[e.kind as Kind] ?? e.kind}</span>
