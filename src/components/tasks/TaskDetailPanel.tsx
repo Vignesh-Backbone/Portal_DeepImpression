@@ -426,7 +426,7 @@ export function TaskDetailPanel({ taskId, onClose }: TaskDetailPanelProps) {
                     className="w-full text-xs bg-gray-50 dark:bg-surface-dark-3 border border-gray-200 dark:border-violet-900/40 rounded-md px-2 py-1.5 text-gray-700 dark:text-violet-200/70 focus:ring-2 focus:ring-brand focus:outline-none"
                   >
                     <option value="">No team</option>
-                    {(['MARKETING', 'DESIGN', 'DEV'] as Team[]).map((t) => (
+                    {(['MARKETING', 'DESIGN'] as Team[]).map((t) => (
                       <option key={t} value={t}>{TEAM_CONFIG[t].label}</option>
                     ))}
                   </select>

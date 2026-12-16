@@ -382,7 +382,7 @@ export function TaskForm({ defaultStatus = 'TO_DO', defaultProjectId, defaultTit
                   className={fieldClass(false)}
                 >
                   <option value="">No team</option>
-                  {(['MARKETING', 'DESIGN', 'DEV'] as Team[]).map((t) => (
+                  {(['MARKETING', 'DESIGN'] as Team[]).map((t) => (
                     <option key={t} value={t}>{TEAM_CONFIG[t].label}</option>
                   ))}
                 </select>

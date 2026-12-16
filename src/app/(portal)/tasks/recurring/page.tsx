@@ -108,7 +108,7 @@ function RecurringForm({ initial, id, onDone }: { initial: Form; id?: string; on
           <div>
             <label className={label} htmlFor="r-team">Team</label>
             <select id="r-team" className={input} value={f.team} onChange={(e) => set('team', e.target.value as Form['team'])}>
-              <option value="">Any</option><option value="MARKETING">Marketing</option><option value="DESIGN">Design</option><option value="DEV">Dev</option>
+              <option value="">Any</option><option value="MARKETING">Marketing</option><option value="DESIGN">Design</option>
             </select>
           </div>
         </div>
