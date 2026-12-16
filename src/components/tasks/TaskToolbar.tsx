@@ -23,6 +23,8 @@ export interface TaskFiltersExtended extends TaskFilters {
 export type ViewMode = 'board' | 'team' | 'list';
 
 interface TaskToolbarProps {
+  /** 'own': only the person's tasks, with a link to Team Tasks. 'team': everyone else's. 'all': both on one board. */
+  page?:         'own' | 'team' | 'all';
   view:          ViewMode;
   onViewChange:  (v: ViewMode) => void;
   filters:       TaskFilters;
@@ -80,7 +82,7 @@ function FilterDropdown({ label, active, children }: FilterDropdownProps) {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function TaskToolbar({ view, onViewChange, filters, onFilters, groupBy, onGroupByChange, onNewItem, onNewProject, momOnly = false, onMomOnly, momCount = 0 }: TaskToolbarProps) {
+export function TaskToolbar({ page = 'all', view, onViewChange, filters, onFilters, groupBy, onGroupByChange, onNewItem, onNewProject, momOnly = false, onMomOnly, momCount = 0 }: TaskToolbarProps) {
   const { isAdmin } = useAuth();
   const { data: employees  = [] } = useEmployeeList();
   const { data: clients    = [] } = useClients();
@@ -185,7 +187,7 @@ export function TaskToolbar({ view, onViewChange, filters, onFilters, groupBy, o
       </Link>
 
       {/* ── Assignee filter ── */}
-      <FilterDropdown
+      {page !== 'own' && <FilterDropdown
         label={selectedEmployee ? selectedEmployee.name.split(' ')[0] : 'Assignee'}
         active={!!filters.assigneeId}
       >
@@ -220,7 +222,7 @@ export function TaskToolbar({ view, onViewChange, filters, onFilters, groupBy, o
             )}
           </button>
         ))}
-      </FilterDropdown>
+      </FilterDropdown>}
 
       {/* ── Priority filter ── */}
       <FilterDropdown
@@ -395,7 +397,7 @@ export function TaskToolbar({ view, onViewChange, filters, onFilters, groupBy, o
 
       {/* ── View toggle ── */}
       <div className="flex items-center bg-gray-100 dark:bg-[#131317] rounded-lg p-0.5">
-        {(['team', 'board', 'list'] as ViewMode[]).map((v) => (
+        {(page === 'own' ? ['board', 'list'] as ViewMode[] : ['team', 'board', 'list'] as ViewMode[]).map((v) => (
           <button
             key={v}
             onClick={() => onViewChange(v)}
@@ -415,6 +417,11 @@ export function TaskToolbar({ view, onViewChange, filters, onFilters, groupBy, o
       {/* ── Spacer ── */}
       <div className="flex-1" />
 
+      {page === 'own' && (
+        <Link href="/tasks/team" title="Everyone else's tasks, on their own page" className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:border-violet-200 dark:border-violet-900/40 dark:bg-[#131317] dark:text-violet-200 dark:hover:border-violet-500">Team Tasks</Link>
+      )}
+
+      {page === 'all' && (<>
       {/* ── Everyone's tasks, one row per person ── */}
       <button
         onClick={() => { onFilters({ ...filters, myTasks: false }); onGroupByChange(groupBy === 'assignee' && !filters.myTasks ? 'none' : 'assignee'); }}
@@ -441,6 +448,7 @@ export function TaskToolbar({ view, onViewChange, filters, onFilters, groupBy, o
       >
         My Tasks
       </button>
+      </>)}
 
       {/* ── Search ── */}
       <div className="relative">

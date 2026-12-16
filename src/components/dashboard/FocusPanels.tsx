@@ -12,6 +12,8 @@ import { groupPending, myPending, type PendingGroup } from '@/lib/pendingTasks';
 import type { Decision } from '@/lib/decisions';
 import type { Task } from '@/types';
 import { TaskLink } from '@/components/tasks/TaskLink';
+import { useAuth } from '@/hooks/useAuth';
+import { seesTeamTasks } from '@/lib/seesAll';
 import { useTaskPanelStore } from '@/store/useTaskPanelStore';
 
 const CARD = 'rounded-2xl border border-black/10 bg-white p-5 dark:border-white/10 dark:bg-surface-dark-3';
@@ -186,6 +188,8 @@ function PendingTasksPanel({ userId }: { userId: string }) {
 
 function Groups({ groups, today }: { groups: PendingGroup<Task>[]; today: string }) {
   const [open, setOpen] = useState<string | null>(groups[0]?.id ?? null);
+  const { user } = useAuth();
+  const board = seesTeamTasks(user) ? '/tasks/team' : '/tasks';
   return (
     <ul className="mt-3 flex max-h-[420px] flex-col gap-1.5 overflow-y-auto pr-1">
       {groups.map((g) => {
@@ -198,7 +202,7 @@ function Groups({ groups, today }: { groups: PendingGroup<Task>[]; today: string
               {g.overdue > 0 && <span className="text-[11px] font-medium text-rose-600 dark:text-rose-400">{g.overdue} overdue</span>}
               <span className="text-xs text-gray-500 dark:text-violet-300/60">{g.open} open</span>
             </button>
-            {open === g.id && <div className="border-t border-gray-100 px-3 pb-2 dark:border-violet-900/30"><Rows tasks={g.tasks.slice(0, 6)} today={today} tight /><More href="/tasks" shown={Math.min(6, g.tasks.length)} total={g.tasks.length} /></div>}
+            {open === g.id && <div className="border-t border-gray-100 px-3 pb-2 dark:border-violet-900/30"><Rows tasks={g.tasks.slice(0, 6)} today={today} tight /><More href={board} shown={Math.min(6, g.tasks.length)} total={g.tasks.length} /></div>}
           </li>
         );
       })}

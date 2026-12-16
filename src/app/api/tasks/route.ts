@@ -9,8 +9,9 @@ import { generateHumanId } from '@/lib/taskIds';
 import { toTotalMinutes, formatEffort } from '@/lib/effortUtils';
 import { validateBugFields, SEVERITY_CONFIG } from '@/lib/bugUtils';
 import { getDefaultStatus } from '@/lib/taskStatusConfig';
-import { taskVisibilityFilter, canViewTask } from '@/lib/taskVisibility';
+import { taskVisibilityFilter, canViewTask, isOnTask } from '@/lib/taskVisibility';
 import { taskViewer } from '@/lib/taskViewer';
+import { seesTeamTasks } from '@/lib/seesAll';
 import { sameAlertTitle } from '@/lib/brandAlerts';
 import { normalizePeople, type PersonInput } from '@/lib/taskAssignment';
 import { z } from 'zod';
@@ -156,6 +157,9 @@ export async function GET(req: NextRequest) {
     OR: [{ assigneeId: uid }, { participants: { some: { userId: uid } } }],
   });
   const and: Prisma.TaskWhereInput[] = [];
+  // The Team Tasks page: everyone's tasks except the viewer's own, which are on their Task Board
+  const teamScope    = sp.get('scope') === 'team';
+  if (teamScope && !seesTeamTasks(user)) return NextResponse.json({ error: 'Team Tasks is not open to you.' }, { status: 403 });
   if (myTasks) and.push(involved(user.id));
   else if (assigneeId && assigneeId !== 'unassigned') and.push(involved(assigneeId));
 
@@ -177,7 +181,7 @@ export async function GET(req: NextRequest) {
         ...(assigneeId === 'unassigned'                  ? { assigneeId: null }       : {}),
         ...(search       ? { title: { contains: search, mode: 'insensitive' } }       : {}),
     };
-    const data = await prisma.task.findMany({ where, select: TASK_LIST_SELECT, orderBy: { updatedAt: 'desc' }, take: limit });
+    let data = await prisma.task.findMany({ where, select: TASK_LIST_SELECT, orderBy: { updatedAt: 'desc' }, take: limit });
     if (data.length === LIST_MAX) {
       const rest = await prisma.task.findMany({
         where: { AND: [where, { status: { notIn: ['DONE', 'CLOSED'] } }, { id: { notIn: data.map((t) => t.id) } }] },
@@ -185,6 +189,8 @@ export async function GET(req: NextRequest) {
       });
       data.push(...rest);
     }
+    // Left out here and not in the query: a "not mine" filter in MongoDB can also drop tasks that have no assignee
+    if (teamScope) data = data.filter((t) => !isOnTask(t, user.id));
 
     if (!blockedOnly) {
       // One card per recurring task: how many later days were skipped because this one is still open

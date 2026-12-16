@@ -3,7 +3,7 @@ import type { Prisma, Role } from '@prisma/client';
 /**
  * Who sees which tasks (Vineeth, 10 Dec 2026: "restrict only their task visibility").
  *
- *   Admins and the people who see everyone (Arun): every task.
+ *   Admins and the people who see everyone's tasks (Arun and Waseem, see seesAll.ts): every task.
  *   Everyone else: only the tasks they are part of (assignee, reporter or sharing it), the tasks of the people who
  *   report to them, and the tasks of the clients they are the account lead of.
  *
@@ -24,6 +24,9 @@ export function taskVisibilityFilter(v: TaskViewer): Pick<Prisma.TaskWhereInput,
   if (v.clients.length) mine.push({ isPrivate: { not: true }, clientId: { in: v.clients } });
   return { OR: mine };
 }
+
+/** Whether the person does the task: assigned to them, shared with them or offered to them. These are on their own Task Board. */
+export const isOnTask = (t: { assigneeId: string | null; participants?: { userId: string }[] }, userId: string) => t.assigneeId === userId || !!t.participants?.some((p) => p.userId === userId);
 
 /** Whether a specific task (already fetched) may be seen by this viewer. */
 export function canViewTask(

@@ -20,6 +20,8 @@ export interface TaskFilters {
   team?:          Team;
   blocked?:       boolean;
   dueRange?:      'overdue' | 'this_week';
+  /** 'team': everyone's tasks except the viewer's own (the Team Tasks page). */
+  scope?:         'team';
 }
 
 export type GroupBy = 'none' | 'client' | 'project' | 'team' | 'assignee';
@@ -46,6 +48,8 @@ export function useTasks(filters: TaskFilters = {}) {
   if (filters.team)         params.set('team',         filters.team);
   if (filters.blocked)      params.set('blocked',      'true');
   if (filters.dueRange)     params.set('dueRange',     filters.dueRange);
+
+  if (filters.scope)        params.set('scope',        filters.scope);
 
   return useQuery({
     queryKey: ['tasks', filters],

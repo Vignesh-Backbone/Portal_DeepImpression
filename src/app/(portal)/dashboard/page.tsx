@@ -123,7 +123,7 @@ export default function DashboardPage() {
           <>
             <KpiCard href="/attendance/team" title="Present today" tone="emerald" icon={Users} value={stats?.presentToday ?? '–'} caption={`of ${stats?.totalEmployees ?? 0} employees`} trend={ov?.presenceByDay.map((d) => d.count)} />
             <KpiCard href="/tasks?mine=1" onClick={() => openList()} title="My open tasks" tone="violet" icon={CheckSquare} value={ov?.myOpen ?? '–'} caption={`${stats?.openTasks ?? '–'} open across the team`} />
-            <KpiCard href="/tasks?col=INTERNAL_REVIEW" title="In review" tone="amber" icon={FlaskConical} value={stats ? inReview || stats.readyForQACount : '–'} caption={inReview > 0 ? 'internal + client review' : 'nothing waiting'} />
+            <KpiCard href="/tasks/team?col=INTERNAL_REVIEW" title="In review" tone="amber" icon={FlaskConical} value={stats ? inReview || stats.readyForQACount : '–'} caption={inReview > 0 ? 'internal + client review' : 'nothing waiting'} />
             <KpiCard href="/approvals" title="On leave today" tone="rose" icon={CalendarOff} value={stats?.onLeave ?? '–'} caption={`${stats?.pendingApprovals ?? 0} request${stats?.pendingApprovals === 1 ? '' : 's'} awaiting approval`} />
           </>
         ) : (

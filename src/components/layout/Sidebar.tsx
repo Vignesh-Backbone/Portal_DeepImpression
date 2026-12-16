@@ -4,6 +4,7 @@ import { useSession } from 'next-auth/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MessageCircle, NotebookPen, Siren } from 'lucide-react';
 import { ESCALATION_LEAD_ID } from '@/lib/taskEscalation';
+import { seesTeamTasks } from '@/lib/seesAll';
 import { X, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Gauge, Warehouse, Target, Trophy, LifeBuoy, type LucideIcon, Activity, Eye, ShoppingCart } from 'lucide-react';
 import {
   LayoutDashboard,
@@ -39,7 +40,7 @@ interface NavGroup { key: string; label: string; items: NavItem[]; adminOnly?: b
 const NAV_GROUPS: NavGroup[] = [
   { key: 'MAIN', label: 'Overview', items: [
     { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-    { label: 'Task Board', href: '/tasks', icon: CheckSquare },
+    { label: 'Task Board', href: '/tasks', icon: CheckSquare, exact: true },
     // Admins and Arun see everyone ranked; everyone else sees their own numbers (enforced in /api/tasks/scoreboard)
     { label: 'Task Scoreboard', href: '/tasks/scoreboard', icon: Trophy },
   ] },
@@ -167,7 +168,7 @@ function NavList({ groups, collapsed, onNavigate }: { groups: NavGroup[]; collap
 export function Sidebar() {
   const { data: session } = useSession();
   // The effective user: while an Admin previews the portal as someone, this is that person.
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
   const { sidebarOpen, mobileMenuOpen, setMobileMenuOpen } = useUIStore();
   const [hasEmployeeReports, setHasEmployeeReports] = useState(false);
   const [hasCommandCentre, setHasCommandCentre] = useState(false);
@@ -204,7 +205,8 @@ export function Sidebar() {
     // The work pages sit at the top for everyone who has them: Dashboard, Task Board, Command Centre, My Brands, Warehouse
     .map((g) => (g.key === 'MAIN'
       ? { ...g, items: [
-          ...g.items,
+          // Everyone's tasks, apart from their own board: Vineeth, Arun, Anju and Waseem
+          ...g.items.flatMap((i) => (i.href === '/tasks' && seesTeamTasks(user) ? [i, { label: 'Team Tasks', href: '/tasks/team', icon: Users }] : [i])),
           ...(isAdmin || hasCommandCentre ? [{ label: 'Command Centre', href: '/command-centre', icon: Gauge }, { label: 'My Brands', href: '/my-brands', icon: Target }, { label: 'Client dashboards', href: '/client-dashboards', icon: Eye }] : []),
           ...(isAdmin || hasWms ? [{ label: 'Warehouse', href: '/wms', icon: Warehouse }] : []),
           ...(isAdmin || session?.user?.id === ESCALATION_LEAD_ID ? [{ label: 'Escalations', href: '/tasks/escalations', icon: Siren }] : []),

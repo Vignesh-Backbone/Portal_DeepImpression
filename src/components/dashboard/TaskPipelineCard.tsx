@@ -17,6 +17,7 @@ const STAGES = [
 
 /** Where work sits right now, plus how much got finished over the last two weeks. */
 export function TaskPipelineCard({ data }: { data: DashboardOverview | undefined }) {
+  const board = data?.scope === 'workspace' ? '/tasks/team' : '/tasks';
   const counts = data?.taskStatus;
   const total = counts ? STAGES.reduce((s, st) => s + counts[st.key], 0) : 0;
   const closed = data?.closedByDay ?? [];
@@ -28,7 +29,7 @@ export function TaskPipelineCard({ data }: { data: DashboardOverview | undefined
         icon={<div className="flex size-9 items-center justify-center rounded-lg bg-brand/10 text-brand"><ListChecks className="size-[18px]" /></div>}
         title={data?.scope === 'mine' ? 'My task pipeline' : 'Task pipeline'}
         subtitle={data?.scope === 'mine' ? 'Where your work is right now' : 'Where the team\'s work is right now'}
-        action={<Link href="/tasks" className="flex items-center gap-1 text-xs font-medium text-brand hover:underline">Open board <ArrowRight className="size-3" /></Link>}
+        action={<Link href={board} className="flex items-center gap-1 text-xs font-medium text-brand hover:underline">Open board <ArrowRight className="size-3" /></Link>}
       />
 
       <div className="space-y-6 p-5">
@@ -41,7 +42,7 @@ export function TaskPipelineCard({ data }: { data: DashboardOverview | undefined
           </div>
           <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
             {STAGES.map((s) => (
-              <Link key={s.key} href={`/tasks?col=${s.key}${data?.scope === 'mine' ? '&mine=1' : ''}`} className="block rounded-xl border border-black/10 p-3 transition-colors hover:border-brand/40 hover:bg-brand/5 dark:border-white/10">
+              <Link key={s.key} href={`${board}?col=${s.key}${data?.scope === 'mine' ? '&mine=1' : ''}`} className="block rounded-xl border border-black/10 p-3 transition-colors hover:border-brand/40 hover:bg-brand/5 dark:border-white/10">
                 <dt className="flex items-center gap-1.5 text-xs text-zinc-500"><span className="size-2 rounded-full" style={{ backgroundColor: s.color }} />{s.label}</dt>
                 <dd className="mt-1 text-xl font-semibold tabular-nums text-zinc-950 dark:text-white">{counts ? counts[s.key] : '–'}</dd>
               </Link>

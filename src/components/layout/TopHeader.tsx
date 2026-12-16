@@ -37,6 +37,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/payroll/admin':     'Payroll',
   '/reports':           'Reports',
   '/tasks':             'Task Board',
+  '/tasks/team':        'Team Tasks',
   '/tasks/templates':   'Task templates',
   '/tasks/recurring':   'Recurring tasks',
   '/hr':                'People Directory',
