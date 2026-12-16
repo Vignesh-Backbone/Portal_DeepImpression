@@ -201,3 +201,17 @@ describe('calendar helpers', () => {
     expect(formatNoticeTime('12:00')).toBe('12:00 PM');
   });
 });
+
+describe('Saturdays are work from home', () => {
+  const SAT = '2026-10-17';
+  it('shows WFH before and after clocking in, with no request', () => {
+    expect(computeDayStatus(input({ dateKey: SAT }))).toBe('WFH_PLANNED');
+    expect(computeDayStatus(input({ dateKey: SAT, todayKey: SAT }))).toBe('WFH_PLANNED');
+    expect(computeDayStatus(input({ dateKey: SAT, todayKey: '2026-10-19', sessionCount: 1, workedMins: 480, attendanceType: 'OFFICE' }))).toBe('WFH');
+  });
+  it('is still a working day: leave and holidays show as such, and a past one with no clock-in is absent', () => {
+    expect(computeDayStatus(input({ dateKey: SAT, leaveStatus: 'APPROVED' }))).toBe('LEAVE');
+    expect(computeDayStatus(input({ dateKey: SAT, holiday: true }))).toBe('HOLIDAY');
+    expect(computeDayStatus(input({ dateKey: SAT, todayKey: '2026-10-19' }))).toBe('ABSENT');
+  });
+});

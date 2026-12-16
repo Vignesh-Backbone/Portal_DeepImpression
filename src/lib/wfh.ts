@@ -21,6 +21,9 @@ export const isDayKey = (s: unknown): s is string => {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 };
 
+/** Saturdays are work from home for everyone (Vineeth, 16 Dec 2026): a working day, with no request needed. */
+export const isHomeDay = (key: string): boolean => new Date(`${key}T00:00:00Z`).getUTCDay() === 6;
+
 /** Today's calendar day in India (IST = UTC+5:30). */
 export const todayKeyIST = (now: Date = new Date()): string => new Date(now.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 
@@ -37,6 +40,7 @@ export function checkWfhRequest(range: KeyRange, todayKey: string): string | nul
   if (!isDayKey(range.from) || !isDayKey(range.to)) return 'Choose the dates.';
   if (range.to < range.from) return 'The end date must be on or after the start date.';
   if (range.from < todayKey) return 'Work from home can only be requested for today or later days.';
+  if (range.from === range.to && isHomeDay(range.from)) return 'Saturdays are already work from home for everyone, so no request is needed.';
   if (spanDays(range) > MAX_WFH_DAYS) return `Ask for at most ${MAX_WFH_DAYS} days at a time.`;
   return null;
 }

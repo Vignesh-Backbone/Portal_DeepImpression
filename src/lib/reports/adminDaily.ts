@@ -2,6 +2,7 @@
  * The admins' daily attendance + task report, emailed on working days at 10:30 (morning) and 19:30 (evening) IST.
  * Morning: who is in, who is not, who is on leave, and what is due today. Evening: hours worked and what got done.
  */
+import { startOfTodayIST } from '@/lib/taskFinish';
 import { STAFF } from '@/lib/staff';
 import { prisma } from '@/lib/prisma';
 import { getHolidayKeySet } from '@/lib/holidaysDb';
@@ -41,6 +42,7 @@ export function attendanceText(r: PersonRow, slot: Slot): string {
 export async function buildAdminReport(slot: Slot, now: Date = new Date()) {
   const dayStart = getISTMidnight(now);
   const dayEnd = new Date(dayStart.getTime() + DAY);
+  const taskFrom = startOfTodayIST(now), taskTo = new Date(taskFrom.getTime() + DAY); // midnight to midnight, India
   const today = getISTDateString(now);
   const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
   if (weekday === 0) return { skipped: 'Sunday' as const };
@@ -64,7 +66,7 @@ export async function buildAdminReport(slot: Slot, now: Date = new Date()) {
       select: { assigneeId: true, title: true, humanId: true, status: true, dueDate: true },
     }),
     prisma.task.findMany({
-      where: { ...notDeleted, OR: [{ doneAt: { gte: dayStart, lt: dayEnd } }, { closedAt: { gte: dayStart, lt: dayEnd } }] },
+      where: { ...notDeleted, OR: [{ doneAt: { gte: taskFrom, lt: taskTo } }, { closedAt: { gte: taskFrom, lt: taskTo } }] },
       select: { assigneeId: true, doneById: true, title: true, humanId: true },
     }),
   ]);
@@ -88,7 +90,7 @@ export async function buildAdminReport(slot: Slot, now: Date = new Date()) {
       notice: n ? `${n.type === 'LEAVING_EARLY' ? 'Leaving early' : 'Coming late'} · ${n.expectedTime}` : null,
       finishedToday: finished.filter((t) => t.doneById === p.id || t.assigneeId === p.id).map((t) => `${t.humanId} ${t.title}`),
       dueToday: mine.filter((t) => t.dueDate && getISTDateString(t.dueDate) === today).map((t) => `${t.humanId} ${t.title}`),
-      overdue: mine.filter((t) => t.dueDate && t.dueDate < dayStart).length,
+      overdue: mine.filter((t) => t.dueDate && t.dueDate < taskFrom).length,
       inProgress: mine.filter((t) => t.status === 'IN_PROGRESS').length,
       open: mine.length,
     };

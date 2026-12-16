@@ -2,6 +2,7 @@ import { STAFF } from '@/lib/staff';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
+import { isHomeDay } from '@/lib/wfh';
 import { isCurrentlyActive, getFirstClockIn, getISTMidnight, getISTDateString } from '@/lib/attendance';
 
 export async function GET() {
@@ -46,6 +47,7 @@ export async function GET() {
       select: { userId: true },
     })).map((w) => w.userId));
     const holiday  = await prisma.holiday.findUnique({ where: { date: today }, select: { name: true } });
+    const homeDay  = isHomeDay(getISTDateString());
     const attMap   = new Map(attendanceRecords.map((a) => [a.userId, a]));
     const leaveMap = new Map(leaveRecords.map((l) => [l.userId, l]));
 
@@ -58,7 +60,7 @@ export async function GET() {
 
       let status: 'present' | 'wfh' | 'half_day' | 'leave' | 'anywhere' | 'holiday' | 'absent' = 'absent';
       if (leave)                         status = 'leave';
-      else if (att?.type === 'WFH' || (sessions.length === 0 && wfhToday.has(emp.id))) status = 'wfh';
+      else if (att?.type === 'WFH' || (sessions.length === 0 && (wfhToday.has(emp.id) || (homeDay && !holiday && emp.attendanceMode !== 'ANYWHERE')))) status = 'wfh';
       else if (att?.type === 'HALF_DAY') status = 'half_day';
       else if (sessions.length > 0)      status = 'present';
       else if (holiday)                  status = 'holiday'; // company holiday - nobody is "not checked in"

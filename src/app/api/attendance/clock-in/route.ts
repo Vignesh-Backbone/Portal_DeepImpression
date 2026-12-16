@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { clockInSchema } from '@/lib/validations/attendance';
 import { requireAuth } from '@/lib/requireAuth';
+import { isHomeDay } from '@/lib/wfh';
 import { getISTMidnight, getISTDateString } from '@/lib/attendance';
 
 const MAX_SESSIONS_PER_DAY = 10;
@@ -24,14 +25,14 @@ export async function POST(req: NextRequest) {
     null;
 
   try {
-    // An approved work from home day: the day is recorded as WFH (shown as W in the Team Timeline)
+    // Saturday, or an approved work from home day: the day is recorded as WFH (shown as W in the Team Timeline)
     const dayStart = new Date(`${getISTDateString(now)}T00:00:00Z`);
     const wfhToday = await prisma.wfhRequest.findFirst({ where: { userId: user.id, status: 'APPROVED', fromDate: { lte: dayStart }, toDate: { gte: dayStart } }, select: { id: true } });
 
     const attendance = await prisma.attendance.upsert({
       where:  { userId_date: { userId: user.id, date: todayIST } },
       update: {},
-      create: { userId: user.id, date: todayIST, type: wfhToday ? 'WFH' : 'OFFICE', ipAddress: ip },
+      create: { userId: user.id, date: todayIST, type: wfhToday || isHomeDay(getISTDateString(now)) ? 'WFH' : 'OFFICE', ipAddress: ip },
       include: { sessions: { orderBy: { clockIn: 'asc' } } },
     });
 

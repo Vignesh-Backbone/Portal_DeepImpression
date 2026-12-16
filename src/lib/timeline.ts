@@ -1,4 +1,5 @@
 import { PRESENT_THRESHOLD_MINUTES } from '@/lib/attendance';
+import { isHomeDay } from '@/lib/wfh';
 
 // Pure helpers for the monthly Team Timeline. Kept free of Prisma/React so the
 // status rules are unit-tested and shared by the API, the CSV export, and the UI.
@@ -49,7 +50,7 @@ export function computeDayStatus(i: DayStatusInput): DayStatus {
   if (i.sessionCount > 0) {
     if (i.isActive)                     return 'ACTIVE';
     if (i.attendanceType === 'HALF_DAY') return 'HALF_DAY';
-    if (i.attendanceType === 'WFH')      return 'WFH';
+    if (i.attendanceType === 'WFH' || isHomeDay(i.dateKey)) return 'WFH';
     return i.workedMins >= PRESENT_THRESHOLD_MINUTES ? 'PRESENT' : 'SHORT';
   }
 
@@ -59,8 +60,9 @@ export function computeDayStatus(i: DayStatusInput): DayStatus {
   if (i.leaveStatus === 'PENDING')   return 'LEAVE_PENDING';
   if (i.dateKey >= i.todayKey && i.wfhStatus === 'APPROVED') return 'WFH_PLANNED';
   if (i.dateKey >= i.todayKey && i.wfhStatus === 'PENDING')  return 'WFH_PENDING';
+  if (i.anywhere && i.dateKey <= i.todayKey) return 'ANYWHERE';
+  if (i.dateKey >= i.todayKey && isHomeDay(i.dateKey)) return 'WFH_PLANNED'; // Saturday
   if (i.dateKey > i.todayKey)        return 'UPCOMING';
-  if (i.anywhere)                    return 'ANYWHERE';
   if (i.dateKey === i.todayKey)      return 'NOT_IN';
   return 'ABSENT';
 }
