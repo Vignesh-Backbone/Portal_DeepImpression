@@ -37,7 +37,7 @@ export async function brandClient(brand: string) {
   return c ? { id: c.id, name: c.name, kamId: c.accountLeadId && c.accountLead?.isActive ? c.accountLeadId : null } : null;
 }
 
-async function makeTask(data: Omit<Prisma.TaskUncheckedCreateInput, 'humanId'>) {
+export async function makeTask(data: Omit<Prisma.TaskUncheckedCreateInput, 'humanId'>) {
   for (let attempt = 1; ; attempt++) {
     try { return await prisma.task.create({ data: { ...data, humanId: await generateHumanId(null) }, select: { id: true, humanId: true } }); }
     catch (e) { if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') || attempt === 5) throw e; }
