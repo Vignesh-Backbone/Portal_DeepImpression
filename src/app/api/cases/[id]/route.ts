@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
 import { createNotification } from '@/lib/notifications';
 import { CASE_PLATFORMS, CASE_STATUSES, CASE_STATUS_TEXT, isClosed, type CaseUpdate } from '@/lib/brandCases';
-import { caseClients, noteOnTask, syncCaseTask } from '@/lib/brandCasesServer';
+import { caseClients, noteOnTask, pushCaseTaskDue, syncCaseTask } from '@/lib/brandCasesServer';
 
 type Params = { params: Promise<{ id: string }> };
 const Body = z.object({
@@ -49,6 +49,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     const line = `Case ${c.caseId} (${c.platform})${changed ? ` is now ${CASE_STATUS_TEXT[status!]}` : ''}${text ? `: ${text}` : '.'}`;
     await noteOnTask(c.taskId, user.id, line);
     if (changed) await syncCaseTask(c.taskId, c.status, status!, user.id);
+    if (!isClosed(status ?? c.status)) await pushCaseTaskDue(c.taskId, user.id);
     const tell = new Set<string>([c.raisedById, ...nextAssignees]);
     const lead = (await prisma.client.findUnique({ where: { id: c.clientId }, select: { accountLeadId: true } }))?.accountLeadId;
     if (lead) tell.add(lead);
