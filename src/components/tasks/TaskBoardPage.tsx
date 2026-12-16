@@ -2,7 +2,6 @@
 
 import { Suspense, useEffect, useState, useCallback, useMemo } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
 import { seesTeamTasks } from '@/lib/seesAll';
@@ -16,16 +15,11 @@ import { TaskToolbar, type ViewMode } from '@/components/tasks/TaskToolbar';
 import { TaskDetailPanel }        from '@/components/tasks/TaskDetailPanel';
 import { TaskForm }               from '@/components/tasks/TaskForm';
 import { ProjectForm }            from '@/components/tasks/ProjectForm';
-import { ItemTypeSelector }       from '@/components/tasks/ItemTypeSelector';
 import { PageLoader }             from '@/components/shared/PageLoader';
 import { ReassignBanner }         from '@/components/tasks/ReassignBanner';
 import type { Task } from '@/types';
 import type { TaskStatus } from '@prisma/client';
 
-const BugReportForm = dynamic(
-  () => import('@/components/tasks/BugReportForm').then((m) => m.BugReportForm),
-  { ssr: false, loading: () => <PageLoader /> },
-);
 
 const LS_VIEW    = 'tp-tasks-view';
 const LS_PROJECT = 'tp-tasks-project';
@@ -72,9 +66,7 @@ function TasksInner({ team }: { team: boolean }) {
   });
 
   const [selectedTaskId,    setSelectedTaskId]    = useState<string | null>(searchParams?.get('task') ?? null);
-  const [showItemSelector,  setShowItemSelector]  = useState(false);
   const [showTaskForm,      setShowTaskForm]      = useState(false);
-  const [showBugForm,       setShowBugForm]       = useState(false);
   const [showProjectForm,   setShowProjectForm]   = useState(false);
   const [defaultStatus,     setDefaultStatus]     = useState<TaskStatus>('TO_DO');
   const [groupBy,           setGroupBy]           = useState<GroupBy>('none');
@@ -112,14 +104,8 @@ function TasksInner({ team }: { team: boolean }) {
 
   const handleAddTask = useCallback((status: TaskStatus) => {
     setDefaultStatus(status);
-    setShowItemSelector(true);
+    setShowTaskForm(true);
   }, []);
-
-  function handleItemTypeSelect(type: 'TASK' | 'BUG') {
-    setShowItemSelector(false);
-    if (type === 'TASK') setShowTaskForm(true);
-    else                 setShowBugForm(true);
-  }
 
   return (
     <div className="flex flex-col h-full">
@@ -132,7 +118,7 @@ function TasksInner({ team }: { team: boolean }) {
         onFilters={handleFilters}
         groupBy={groupBy}
         onGroupByChange={setGroupBy}
-        onNewItem={() => setShowItemSelector(true)}
+        onNewItem={() => setShowTaskForm(true)}
         onNewProject={() => setShowProjectForm(true)}
         momOnly={momOnly}
         onMomOnly={setMomOnly}
@@ -160,12 +146,6 @@ function TasksInner({ team }: { team: boolean }) {
         <TaskDetailPanel taskId={selectedTaskId} onClose={handleClosePanel} />
       )}
 
-      {showItemSelector && (
-        <ItemTypeSelector
-          onSelect={handleItemTypeSelect}
-          onClose={() => setShowItemSelector(false)}
-        />
-      )}
 
       {showTaskForm && (
         <TaskForm
@@ -175,13 +155,6 @@ function TasksInner({ team }: { team: boolean }) {
         />
       )}
 
-      {showBugForm && (
-        <BugReportForm
-          defaultStatus={defaultStatus}
-          defaultProjectId={filters.projectId}
-          onClose={() => setShowBugForm(false)}
-        />
-      )}
 
       {showProjectForm && (
         <ProjectForm onClose={() => setShowProjectForm(false)} />

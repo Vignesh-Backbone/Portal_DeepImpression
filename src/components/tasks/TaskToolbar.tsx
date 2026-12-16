@@ -1,6 +1,6 @@
 'use client';
 
-import { LayoutGrid, List, Users, Search, Plus, ChevronDown, X, Bug, CheckSquare, AlertTriangle, Repeat, LayoutTemplate } from 'lucide-react';
+import { LayoutGrid, List, Users, Search, Plus, ChevronDown, X, AlertTriangle, Repeat, LayoutTemplate } from 'lucide-react';
 import Link from 'next/link';
 import { cn, getInitials } from '@/lib/utils';
 import { useEmployeeList } from '@/hooks/useTasks';
@@ -12,7 +12,7 @@ import { PRIORITY_LEVELS } from '@/lib/constants';
 import { TEAM_CONFIG } from '@/lib/teamConfig';
 import { useState, useEffect } from 'react';
 import type { TaskFilters, GroupBy } from '@/hooks/useTasks';
-import type { Priority, ItemType, BugSeverity, Team } from '@prisma/client';
+import type { Priority, BugSeverity, Team } from '@prisma/client';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -135,25 +135,6 @@ export function TaskToolbar({ page = 'all', view, onViewChange, filters, onFilte
   return (
     <div className="flex flex-wrap items-center gap-2 mb-5">
 
-      {/* ── Item type segmented control ── */}
-      <div className="flex items-center bg-gray-100 dark:bg-[#131317] rounded-lg p-0.5">
-        {([undefined, 'TASK', 'BUG'] as (ItemType | undefined)[]).map((type) => (
-          <button
-            key={type ?? 'all'}
-            onClick={() => onFilters({ ...filters, itemType: type })}
-            className={cn(
-              'flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-all duration-150',
-              filters.itemType === type
-                ? 'bg-white dark:bg-violet-500/15 text-gray-900 dark:text-white shadow-sm'
-                : 'text-gray-500 dark:text-violet-300/80 hover:text-gray-700 dark:hover:text-gray-100',
-            )}
-          >
-            {type === 'BUG'  && <Bug className="w-3 h-3 text-red-500" />}
-            {type === 'TASK' && <CheckSquare className="w-3 h-3 text-brand" />}
-            {type === undefined ? 'All' : type === 'TASK' ? 'Tasks' : 'Bugs'}
-          </button>
-        ))}
-      </div>
 
       {onMomOnly && (
         <button
@@ -468,7 +449,7 @@ export function TaskToolbar({ page = 'all', view, onViewChange, filters, onFilte
         className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-brand hover:bg-brand-hover text-white rounded-lg transition-colors duration-150 active:scale-[0.98] shadow-sm"
       >
         <Plus className="w-4 h-4" />
-        New Item
+        New Task
       </button>
     </div>
   );
