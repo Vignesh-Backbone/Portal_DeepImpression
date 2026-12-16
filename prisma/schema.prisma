@@ -2151,6 +2151,41 @@ model StockInbound {
   @@index([brand, status])
 }
 
+/// What the KAM decided for one Amazon product of a brand (My Brands → Product actions). Not set = keep selling.
+model BrandProduct {
+  id        String   @id @map("_id") // "<brand>|<asin>", so a product has one row
+  brand     String   // Command Centre brand slug
+  asin      String
+  state     String   // KEEP | SELLOUT
+  byId      String
+  updatedAt DateTime @updatedAt
+
+  @@index([brand])
+}
+
+/// Whether Desk makes the daily product-action tasks for a brand. No row = off.
+model BrandActionSetting {
+  brand     String   @id @map("_id") // Command Centre brand slug
+  autoTasks Boolean  @default(false)
+  byId      String
+  updatedAt DateTime @updatedAt
+}
+
+/// The tasks Desk made from the product actions: one open task per brand and kind of work (productActions.ts).
+model ProductActionTask {
+  id          String    @id @default(cuid()) @map("_id")
+  brand       String
+  group       String    // stock | ads | case | slow | listing
+  taskId      String
+  description String    // as Desk last wrote it: a description someone edited is not overwritten
+  asins       String[]  // the products on the list, to tell which are new
+  runDate     String    // the figures it was last updated from, yyyy-MM-dd
+  finishedAt  DateTime? // set when Desk marked the task Done because the list was empty
+  createdAt   DateTime  @default(now())
+
+  @@index([brand, group])
+}
+
 /// A KAM's forecast settings for a brand and month: a general change in sales and the events coming up
 /// (sale days, festivals) with the DRR spike expected and for how many days.
 model BrandForecast {

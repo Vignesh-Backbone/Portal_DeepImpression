@@ -13,6 +13,7 @@ import { createSign } from 'crypto';
 import { DriveError, parseServiceAccount } from '@/lib/google/drive';
 import { WEEK, buildAll, daysBetween, earliestNeeded, shiftDay, tabRows, type CommandCentreData, type DeltaRow, type Period } from '@/lib/commandCentre';
 import { planRows, walletSheetRows, type PlanSheet, type WalletSheet } from '@/lib/kamHome';
+import { readStockFile, type StockFile } from '@/lib/productActions';
 import { BOAT_DATA_FILE, BOAT_PAGE_FILE, boatDeltas, type BoatPayload } from '@/lib/commandCentreBoat';
 import { istDayKey } from '@/lib/recurringSchedule';
 import * as XLSX from 'xlsx';
@@ -242,6 +243,28 @@ export async function loadAmazonStock(fresh = false): Promise<Map<string, Map<st
     } catch { /* a file that cannot be read simply gives no stock figures */ }
   });
   stockCache = { at: Date.now(), byBrand };
+  return byBrand;
+}
+
+const STOCK_FILE = /^(.+)_stock_(\d{4}-\d{2}-\d{2})\.json$/;
+export interface StockFiles { now: StockFile; earlier: StockFile | null }
+let stockFiles: { at: number; byBrand: Map<string, StockFiles> } | null = null;
+
+/** Per brand, the newest "<brand>_stock_<date>.json" and the one from about a week before it (6 to 12 days older), if there is one. */
+export async function loadStockFiles(fresh = false): Promise<Map<string, StockFiles>> {
+  if (!fresh && stockFiles && Date.now() - stockFiles.at < CACHE_MS) return stockFiles.byBrand;
+  const since = new Date(Date.now() - 20 * 864e5).toISOString();
+  const q = `name contains '_stock_' and mimeType = 'application/json' and trashed = false and modifiedTime > '${since}'`;
+  const r = (await (await get(`${API}/files?q=${encodeURIComponent(q)}&orderBy=modifiedTime desc&pageSize=1000&fields=files(id,name)&supportsAllDrives=true&includeItemsFromAllDrives=true`)).json()) as { files?: { id: string; name: string }[] };
+  const groups = new Map<string, Map<string, string>>();   // brand → run date → file; the last saved copy of a day comes first
+  for (const f of r.files ?? []) { const m = STOCK_FILE.exec(f.name); if (!m) continue; const g = groups.get(m[1]) ?? new Map<string, string>(); if (!g.has(m[2])) g.set(m[2], f.id); groups.set(m[1], g); }
+  const byBrand = new Map<string, StockFiles>();
+  await inBatches([...groups.entries()], 8, async ([brand, g]) => {
+    const dates = [...g.keys()].sort().reverse(), newest = dates[0], before = dates.find((d) => { const age = daysBetween(d, newest); return age >= 6 && age <= 12; });
+    const read = async (d: string) => readStockFile(brand, d, JSON.parse(await download(g.get(d)!)));
+    try { byBrand.set(brand, { now: await read(newest), earlier: before ? await read(before).catch(() => null) : null }); } catch { /* an unreadable file gives no actions */ }
+  });
+  stockFiles = { at: Date.now(), byBrand };
   return byBrand;
 }
 
