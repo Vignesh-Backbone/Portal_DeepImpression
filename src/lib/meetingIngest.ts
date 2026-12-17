@@ -6,6 +6,7 @@
 import { prisma } from '@/lib/prisma';
 import { siteUrl } from '@/lib/env';
 import { INTERNAL_CLIENT_IDS } from '@/lib/internalClients';
+import { wrongNamesake } from '@/lib/teamScope';
 import { kindOf, leadActivityText, matchClient, matchLead, plainText, sameMeeting, type MeetingItem } from '@/lib/meetings';
 
 /** The "Backbone Internal" client: tasks from meetings that are not about one brand go there, as private tasks. */
@@ -95,7 +96,10 @@ export async function ingestMeetings(meetings: MeetingInput[], me: string) {
       const have = new Set((await prisma.task.findMany({ where: { momId: { in: ids } }, select: { momId: true } })).map((t) => t.momId));
       const day = (meeting.startAt ?? new Date()).toISOString().slice(0, 10);
       for (let n = 0; n < items.length; n++) {
-        const i = items[n], assigneeId = ownerId(m.items[n].owner, m.items[n].ownerEmail);
+        const i = items[n], named = ownerId(m.items[n].owner, m.items[n].ownerEmail);
+        // A namesake outside Backbone (Vignesh of Deep Impression): the point goes to whoever recorded the meeting.
+        const who = named ? staff.find((s) => s.id === named) : null;
+        const assigneeId = who && wrongNamesake(who.name, i.text) ? (m.recordedById ?? null) : named;
         if (!i.momId || have.has(i.momId) || !assigneeId) continue;
         const cid = meeting.clientId ?? INTERNAL_CLIENT;
         tasksToMake.push({

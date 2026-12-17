@@ -19,6 +19,7 @@ import { generateHumanId } from '@/lib/taskIds';
 import { captureProposal } from '@/lib/finance/leadCaptureServer';
 import { proposalInMail } from '@/lib/finance/leadCapture';
 import { keepLeadAnswer, keepLeadReply, mailLeads } from '@/lib/finance/leadReplies';
+import { mailOutOfScope } from '@/lib/teamScope';
 import { brandOfMail, noReplyNeeded, replyOwner, threadLink, threadOf } from '@/lib/taskTalk';
 import { progressFromTalk, talkContext, type TalkContext } from '@/lib/taskTalkSync';
 import { loadMailLogTabs } from '@/lib/commandCentreDrive';
@@ -83,7 +84,7 @@ export async function scanTaskMail(days = 2, budgetMs = 50_000): Promise<TaskSca
   return out;
 
   async function readOne(mail: Mail) {
-      if (isPortalMail(mail.body)) return;
+      if (isPortalMail(mail.body) || mailOutOfScope(mail)) return;
       const sender = await prisma.user.findFirst({ where: { email: { equals: mail.fromEmail, mode: 'insensitive' }, isActive: true }, select: { id: true, name: true } });
       if (!sender) {
         if (isTeamAddress(mail.fromEmail)) return;
@@ -110,7 +111,7 @@ export async function scanTaskMail(days = 2, budgetMs = 50_000): Promise<TaskSca
         model: MODEL, max_tokens: 8000, output_config: { effort: 'low' },
         system: [{ type: 'text', text: TASK_MAIL_SYSTEM, cache_control: { type: 'ephemeral' } }],
         tools: [REPORT_MOVES], tool_choice: { type: 'auto' },
-        messages: [{ role: 'user', content: taskMailPrompt({ subject: mail.subject, fromName: sender.name ?? mail.fromName, to: mail.to, cc: mail.cc, at: mail.at, body, files: mail.files }, tasks, { team: team.map((p) => ({ name: p.name ?? p.email, email: p.email })), brands: clients.map((c) => c.name) }) }],
+        messages: [{ role: 'user', content: taskMailPrompt({ subject: mail.subject, fromName: sender.name ?? mail.fromName, to: mail.to, cc: mail.cc, at: mail.at, body, files: mail.files }, tasks, { team: team.map((p) => ({ name: p.name ?? p.email, email: p.email })), brands: clients.map((c) => c.name), corrections: ctx.corrections }) }],
       });
       const use = res.content.find((b) => b.type === 'tool_use');
       const moves = acceptMoves(use && 'input' in use ? use.input : null, tasks, `${mail.subject} ${body}`);
@@ -286,6 +287,7 @@ export async function tidyReplyTasks(budgetMs = 50_000): Promise<ReplyTidyResult
     try {
       const msgs = await getThreadHeaders(threadId);
       const lastBrand = [...msgs].reverse().find((m) => !isTeamAddress(m.fromEmail));
+      if (lastBrand && mailOutOfScope(lastBrand)) continue; // not Desk's business: leave the task as it is
       const answer = lastBrand && [...msgs].reverse().find((m) => m.at > lastBrand.at && isTeamAddress(m.fromEmail) && [...addrs(m.to), ...addrs(m.cc)].some((a) => !isTeamAddress(a)));
       if (answer) {
         const by = ctx.team.find((p) => p.email.toLowerCase() === answer.fromEmail);

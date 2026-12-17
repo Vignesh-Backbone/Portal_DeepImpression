@@ -6,6 +6,7 @@
  * The model answers through the same tool as mail (REPORT_MOVES in taskMail.ts), and its answer goes through the
  * same checks (acceptMoves, acceptNewTasks): forward moves only, evidence quoted from the conversation itself.
  */
+import { correctionNotes, ownerNotes, wrongNamesake } from '@/lib/teamScope';
 import { WIN_RULES } from '@/lib/winCapture';
 import { STATUS_WORDS, type MailTask, type TaskStatus } from '@/lib/taskMail';
 
@@ -68,7 +69,7 @@ const addrs = (s: string) => (s.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z
  */
 export function replyOwner(mail: { to: string; body: string }, team: TeamPerson[], kamId: string | null, mailbox: string): string | null {
   const g = greetingName(mail.body);
-  const byName = g ? matchTeamName(g, team) : null;
+  const byName = g && !wrongNamesake(g, mail.body) ? matchTeamName(g, team) : null;
   if (byName) return byName;
   for (const a of addrs(mail.to)) {
     if (a === mailbox) continue;
@@ -131,13 +132,13 @@ const day = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata
 /** One line per message, text on one line, as the model reads it (and as evidence is checked against). */
 export const lineText = (l: TalkLine) => `[${when(l.at)}] ${l.name} (${l.team ? 'team' : 'brand'}): ${l.text.replace(/\s+/g, ' ').trim().slice(0, 1200)}`;
 
-export function talkPrompt(where: string, lines: TalkLine[], tasks: MailTask[], ctx: { team: { name: string; email: string }[]; brands: string[] }): string {
+export function talkPrompt(where: string, lines: TalkLine[], tasks: MailTask[], ctx: { team: { name: string; email: string }[]; brands: string[]; corrections?: string[] }): string {
   const list = tasks.map((t) => [
     `- id ${t.id} (${t.humanId}) · now ${STATUS_WORDS[t.status as TaskStatus] ?? t.status}${t.client ? ` · client ${t.client}` : ''}${t.due ? ` · due ${day(t.due)}` : ''}`,
     `  ${t.title}`,
     t.description?.trim() ? `  ${t.description.trim().replace(/\s+/g, ' ').slice(0, 300)}` : '',
   ].filter(Boolean).join('\n')).join('\n');
-  return `${where}\n\n${lines.map(lineText).join('\n')}\n\nOpen tasks:\n${list || '(none)'}\n\nTeam members (owner for new tasks):\n${ctx.team.map((p) => `- ${p.name} <${p.email}>`).join('\n')}\n\nBrands:\n${ctx.brands.join(', ')}`;
+  return `${where}\n\n${lines.map(lineText).join('\n')}\n\nOpen tasks:\n${list || '(none)'}\n\nTeam members (owner for new tasks):\n${ctx.team.map((p) => `- ${p.name} <${p.email}>`).join('\n')}${ownerNotes(ctx.team)}${correctionNotes(ctx.corrections)}\n\nBrands:\n${ctx.brands.join(', ')}`;
 }
 
 const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');

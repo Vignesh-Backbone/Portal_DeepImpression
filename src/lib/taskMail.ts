@@ -10,6 +10,7 @@
  * - only IN_PROGRESS, CLIENT_REVIEW or DONE;
  * - only when the model is sure and quotes the mail's own words as proof.
  */
+import { correctionNotes, ownerNotes, wrongNamesake } from '@/lib/teamScope';
 import { CASE_MAILBOX } from '@/lib/caseMail';
 import { WIN_RULES, WINS_SCHEMA } from '@/lib/winCapture';
 
@@ -54,14 +55,14 @@ Always answer by calling the report_progress tool exactly once, with empty lists
 const day = (d: Date) => d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
 
 /** The user message for the model: the mail, then the tasks it may move. */
-export function taskMailPrompt(mail: MailForTasks, tasks: MailTask[], ctx: { team?: { name: string; email: string }[]; brands?: string[] } = {}): string {
+export function taskMailPrompt(mail: MailForTasks, tasks: MailTask[], ctx: { team?: { name: string; email: string }[]; brands?: string[]; corrections?: string[] } = {}): string {
   const body = mail.body.length > 6000 ? `${mail.body.slice(0, 6000)} …` : mail.body;
   const list = tasks.map((t) => [
     `- id ${t.id} (${t.humanId}) · now ${STATUS_WORDS[t.status as TaskStatus] ?? t.status}${t.client ? ` · client ${t.client}` : ''}${t.due ? ` · due ${day(t.due)}` : ''}`,
     `  ${t.title}`,
     t.description?.trim() ? `  ${t.description.trim().replace(/\s+/g, ' ').slice(0, 300)}` : '',
   ].filter(Boolean).join('\n')).join('\n');
-  const team = ctx.team?.length ? `\n\nTeam members (owner for new tasks):\n${ctx.team.map((p) => `- ${p.name} <${p.email}>`).join('\n')}` : '';
+  const team = ctx.team?.length ? `\n\nTeam members (owner for new tasks):\n${ctx.team.map((p) => `- ${p.name} <${p.email}>`).join('\n')}${ownerNotes(ctx.team)}${correctionNotes(ctx.corrections)}` : '';
   const brands = ctx.brands?.length ? `\n\nBrands:\n${ctx.brands.join(', ')}` : '';
   return `Mail sent ${day(mail.at)} by ${mail.fromName}\nTo: ${mail.to}\nCc: ${mail.cc}\nSubject: ${mail.subject}${mail.files?.length ? `\nFiles: ${mail.files.slice(0, 10).join(', ')}` : ''}\n\n${body}\n\nOpen tasks of ${mail.fromName}:\n${list || '(none)'}${team}${brands}`;
 }
@@ -146,7 +147,7 @@ const brandSquash = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, '');
  * a sensible title, a known brand (or none), not the same as a task the owner already has open. At most 3.
  */
 export function acceptNewTasks(
-  raw: unknown, ctx: { team: { id: string; email: string }[]; brands: string[]; mailText: string; openTitles: Map<string, string[]>; now?: Date },
+  raw: unknown, ctx: { team: { id: string; email: string; name?: string | null }[]; brands: string[]; mailText: string; openTitles: Map<string, string[]>; now?: Date },
 ): MailNewTask[] {
   const list = (raw as { new_tasks?: unknown })?.new_tasks;
   if (!Array.isArray(list)) return [];
@@ -158,7 +159,7 @@ export function acceptNewTasks(
     const title = String(t.title ?? '').trim().replace(/\s+/g, ' ');
     if (title.length < 4 || title.length > 200) continue;
     const owner = ctx.team.find((p) => p.email.toLowerCase() === String(t.owner ?? '').trim().toLowerCase());
-    if (!owner) continue;
+    if (!owner || wrongNamesake(owner.name, `${t.title ?? ''} ${t.details ?? ''} ${t.evidence ?? ''}`)) continue;
     const evidence = String(t.evidence ?? '').trim();
     const proof = squash(evidence);
     if (proof.length < 8 || !text.includes(proof.slice(0, 120))) continue;

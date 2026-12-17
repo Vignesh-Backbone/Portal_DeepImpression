@@ -5,6 +5,7 @@
  * Each run reads only what came in since the last one. Rules and prompt: taskTalk.ts; checks: taskMail.ts.
  * Also used for mails a brand sends to info@ (taskMailSync.ts): those can move the brand's tasks.
  */
+import { correctionLine } from '@/lib/teamScope';
 import { saveWins } from '@/lib/winCaptureServer';
 import { dueFor } from '@/lib/taskTimelineServer';
 import { finishStamp } from '@/lib/taskFinish';
@@ -33,9 +34,36 @@ export interface TalkContext {
   internal: { id: string; name: string } | null;
   rules: BrandRule[];
   ai: Anthropic;
+  /** Owners the team corrected on tasks Desk made: examples the readers follow (teamScope.ts). */
+  corrections: string[];
 }
 
 /** Team, brands and the brand rules (Desk's brand contacts plus the Brand map tab, when given). */
+/**
+ * Tasks Desk made (from a mail, a chat or a meeting) whose owner a person then changed: the newest change per task,
+ * last 90 days, at most 30. Desk's own moves (metadata.source set) are not lessons.
+ */
+async function ownerCorrections(team: TeamPerson[]): Promise<string[]> {
+  const rows = await prisma.taskHistory.findMany({
+    where: { action: 'ASSIGNEE_CHANGED', createdAt: { gte: new Date(Date.now() - 90 * DAY) } },
+    orderBy: { createdAt: 'desc' }, take: 400,
+    select: { taskId: true, metadata: true, oldRawValue: true, newRawValue: true, task: { select: { title: true, description: true, deletedAt: true, client: { select: { name: true } } } } },
+  });
+  const name = (id: string | null) => team.find((p) => p.id === id)?.name ?? null;
+  const seen = new Set<string>(), out: string[] = [];
+  for (const r of rows) {
+    const m = (r.metadata ?? {}) as { source?: string };
+    if (m.source || seen.has(r.taskId) || r.task.deletedAt) continue;
+    if (!/Made by Desk|Action point from the meeting|From email \(/.test(r.task.description ?? '')) continue;
+    const from = name(r.oldRawValue), to = name(r.newRawValue);
+    if (!from || !to || from === to) continue;
+    seen.add(r.taskId);
+    out.push(correctionLine(r.task.title, r.task.client?.name ?? null, from, to));
+    if (out.length >= 30) break;
+  }
+  return out;
+}
+
 export async function talkContext(brandMap: Record<string, unknown>[] = []): Promise<TalkContext> {
   const [team, clients, contacts] = await Promise.all([
     prisma.user.findMany({ where: { isActive: true }, select: { id: true, name: true, email: true } }),
@@ -60,7 +88,8 @@ export async function talkContext(brandMap: Record<string, unknown>[] = []): Pro
   }
   const workspace = process.env.BEEBI_WORKSPACE_ID;
   const ai = new Anthropic(workspace ? { defaultHeaders: { 'anthropic-workspace-id': workspace } } : {});
-  return { team, clients, internal, rules: [...rules.values()], ai };
+  const corrections = await ownerCorrections(team);
+  return { team, clients, internal, rules: [...rules.values()], ai, corrections };
 }
 
 /** The open tasks a conversation may move: those of the team members in it, and the brand's own. */
@@ -97,7 +126,7 @@ export async function progressFromTalk(ctx: TalkContext, a: {
     model: MODEL, max_tokens: 8000, output_config: { effort: 'low' },
     system: [{ type: 'text', text: TALK_SYSTEM, cache_control: { type: 'ephemeral' } }],
     tools: [REPORT_MOVES], tool_choice: { type: 'auto' },
-    messages: [{ role: 'user', content: talkPrompt(`${a.where}${brand ? ` (brand: ${brand})` : ''}`, a.lines, tasks, { team: ctx.team.map((p) => ({ name: p.name ?? p.email, email: p.email })), brands: ctx.clients.map((c) => c.name) }) }],
+    messages: [{ role: 'user', content: talkPrompt(`${a.where}${brand ? ` (brand: ${brand})` : ''}`, a.lines, tasks, { team: ctx.team.map((p) => ({ name: p.name ?? p.email, email: p.email })), brands: ctx.clients.map((c) => c.name), corrections: ctx.corrections }) }],
   });
   const use = res.content.find((b) => b.type === 'tool_use');
   const input = use && 'input' in use ? use.input : null;
