@@ -112,3 +112,19 @@ describe('new products', () => {
     expect(newItem(rows.slice(1), { ...base, sellerSku: 'SAL-PV201-NEW' }, 'x', 't', false, 'B0H3QBGP7F')).toMatchObject({ row: { item_code: 'B0H3QBGP7F', seller_sku: 'SAL-PV201-NEW' } });
   });
 });
+
+describe('undoing an entry', () => {
+  it('allows only entries in the movement register, once, and not daily dispatches', async () => {
+    const { undoProblem, buildPool: build } = await import('./pool');
+    const b = book();
+    expect(undoProblem(b, 'MV-2612-0001')).toBeNull();
+    expect(undoProblem(b, 'DD-2612-0001')).toMatch(/Take back/);
+    expect(undoProblem(b, 'MV-2612-0099')).toMatch(/before corrections/);
+    b.Movements.push({ move_no: 'V00002', date: '2026-12-19', item_code: 'B0H3QBGP7F', type: 'UNDO', qty: 3, from_loc: 'Returns · Amazon', to_loc: 'Returned by Amazon', ref_no: 'MV-2612-0001', at: '2026-12-19T05:00:00Z' });
+    expect(undoProblem(b, 'MV-2612-0001')).toMatch(/already been undone/);
+    expect(build(b).movements.some((m) => m.undo)).toBe(false);
+    b.Shipments.push({ shipment_no: 'SHP-2612-0002', status: 'DELIVERED' });
+    b.Movements.push({ move_no: 'V00003', date: '2026-12-19', item_code: 'B0H3QBGP7F', type: 'DISPATCH', qty: 1, from_loc: 'Amazon', to_loc: 'Out · Amazon', ref_no: 'SHP-2612-0002', at: '2026-12-19T06:00:00Z' });
+    expect(undoProblem(b, 'SHP-2612-0002')).toMatch(/delivery GRN/);
+  });
+});

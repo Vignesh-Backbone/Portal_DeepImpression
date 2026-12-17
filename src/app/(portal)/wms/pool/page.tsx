@@ -169,7 +169,7 @@ export default function WarehousePoolPage() {
         </div>
       )}
 
-      {tab === 'movements' && <MovementsReport moves={pool!.movements} />}
+      {tab === 'movements' && <div className="space-y-3"><p className={cn('max-w-3xl text-sm', muted)}>Every movement of stock. An entry made by mistake (a GRN, a move, damage, a return, an inspection, a dispatch without its delivery GRN) can be undone: opposite entries are added and both stay in the register. Daily dispatches use “Take back”.</p><MovementsReport moves={pool!.movements} onUndo={(ref, what) => { const reason = window.prompt(`Undo ${ref} (${what}, and every line of this entry)? Write why:`); if (reason?.trim()) run({ action: 'undo', ref, reason }, `${ref} undone.`); }} /></div>}
 
       {tab === 'shipments' && (
         <div className="space-y-3">

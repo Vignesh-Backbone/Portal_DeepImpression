@@ -45,9 +45,9 @@ export function unsellableBuckets(ledger: Row[]): Map<string, Record<string, num
 export const MOVE_TYPES: Record<string, string> = {
   OPENING: 'Opening stock', GRN: 'Inward GRN', ALLOCATE: 'Allocated', RELEASE: 'Released', MOVE: 'Moved', DISPATCH: 'Shipment dispatched',
   DAILY: 'Daily dispatch', REVERSAL: 'Taken back', DAMAGE: 'Marked damaged', RETURN: 'Return received', INSPECT: 'Inspected',
-  DISPOSE: 'Disposed', TO_CLIENT: 'Sent back to client', SPLIT: 'Location split', ADJUST: 'Adjustment',
+  DISPOSE: 'Disposed', TO_CLIENT: 'Sent back to client', SPLIT: 'Location split', ADJUST: 'Adjustment', UNDO: 'Undone',
 };
-export interface Movement { id: string; date: string; at: string; code: string; name: string; type: string; qty: number; from: string; to: string; ref: string; note: string; by: string }
+export interface Movement { id: string; date: string; at: string; code: string; name: string; type: string; qty: number; from: string; to: string; ref: string; note: string; by: string; /** staff may undo this entry */ undo?: boolean }
 
 const fromMovementRow = (r: Row, names: Map<string, string>): Movement => ({ id: str(r.move_no), date: str(r.date), at: str(r.at), code: str(r.item_code), name: names.get(str(r.item_code)) ?? '', type: str(r.type), qty: num(r.qty), from: str(r.from_loc), to: str(r.to_loc), ref: str(r.ref_no), note: str(r.note), by: str(r.by) });
 

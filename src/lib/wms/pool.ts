@@ -157,7 +157,8 @@ export function buildPool(book: Book): Pool {
   const drafts = allDrafts.filter((d) => d.status === 'DRAFT');
   const skuMap = (book.Sku_Map ?? []).filter((r) => str(r.sku) && str(r.item_code)).map((r) => ({ sku: str(r.sku), code: str(r.item_code), per: Math.max(1, num(r.qty_per) || 1) }));
 
-  const movements = buildMovements(book.Movements ?? [], book.Ledger, book.Allocations, names);
+  const undoable = new Set([...new Set((book.Movements ?? []).map((r) => str(r.ref_no)))].filter((r) => r && !undoProblem(book, r)));
+  const movements = buildMovements(book.Movements ?? [], book.Ledger, book.Allocations, names).map((m) => (undoable.has(m.ref) && m.type !== 'UNDO' && m.at > lastUndo(book, m.ref) ? { ...m, undo: true } : m));
   return { platforms, entities: book.Entities.map((e) => str(e.entity)).filter(Boolean), items, shipments, inwards, dispatches, drafts, skuMap, orders: orderStatuses(allDrafts), movements };
 }
 
@@ -223,6 +224,25 @@ export function inwardProblem(pool: Pool, lines: (LineIn & { platform?: string }
   if (missing) return `${missing.code} is not in the product list. Add the product first (“New product”).`;
   const bad = lines.find((l) => l.platform && !pool.platforms.includes(l.platform));
   return bad ? `${bad.platform} is not a platform location of this warehouse.` : null;
+}
+
+/** When an entry was last undone ('' if never): only rows written after it belong to what is still in force (an inward can be received again after an undo). */
+export const lastUndo = (book: Book, ref: string) => (book.Movements ?? []).filter((r) => str(r.ref_no) === ref && str(r.type) === 'UNDO').reduce((m, r) => (str(r.at) > m ? str(r.at) : m), '');
+
+/** Why an entry cannot be undone, or null. Only entries with a Movements row can be (made since the movement register started). */
+export function undoProblem(book: Book, ref: string): string | null {
+  if (!ref) return 'Which entry?';
+  if (ref.startsWith('DD-')) return 'Use “Take back” on the daily dispatch instead.';
+  if (!/^(MV|IN|SHP)-/.test(ref)) return 'This kind of entry cannot be undone here.';
+  const moves = (book.Movements ?? []).filter((r) => str(r.ref_no) === ref);
+  if (!moves.length) return `${ref} was entered before corrections were possible. Ask an admin to correct it.`;
+  if (!moves.some((r) => str(r.type) !== 'UNDO' && str(r.at) > lastUndo(book, ref))) return `${ref} has already been undone.`;
+  if (ref.startsWith('SHP-')) {
+    const s = book.Shipments.find((r) => str(r.shipment_no) === ref);
+    if (str(s?.status) !== 'DISPATCHED') return 'Only a dispatched shipment (without its delivery GRN) can be undone.';
+  }
+  if (ref.startsWith('IN-') && str(book.Inwards.find((r) => str(r.inward_no) === ref)?.status) !== 'RECEIVED') return 'Only a received inward can be undone.';
+  return null;
 }
 
 /** Where sellable stock can sit: "Not allocated" or a platform. */

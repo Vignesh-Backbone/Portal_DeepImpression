@@ -4,7 +4,7 @@ import { createAuditLog } from '@/lib/audit';
 import { requireWms, bad } from '@/lib/wms/access';
 import { buildPool, platformsOf } from '@/lib/wms/pool';
 import { createFromWorkbook, poolSettings, readBook, sheetUrl } from '@/lib/wms/poolSheet';
-import { addItem, allocate, bookShipment, cancelInward, cancelPlan, confirmDay, dailyDispatch, deliver, dispatch, editItem, expectInward, inspect, mapSku, markDamaged, moveStock, receiveInward, recordReturn, reverseDaily, skipDrafts, splitD2C } from '@/lib/wms/poolStore';
+import { addItem, allocate, bookShipment, cancelInward, cancelPlan, confirmDay, dailyDispatch, deliver, dispatch, editItem, expectInward, inspect, mapSku, markDamaged, moveStock, receiveInward, recordReturn, reverseDaily, skipDrafts, splitD2C, undoEntry } from '@/lib/wms/poolStore';
 import { OLD_D2C } from '@/lib/wms/pool';
 import { binOf, type ItemInput } from '@/lib/wms/locations';
 import { pullOrders } from '@/lib/wms/orderPull';
@@ -146,6 +146,12 @@ export async function POST(req: NextRequest) {
         const outcome = text(data.outcome) as Parameters<typeof inspect>[1]['outcome'];
         const no = await inspect(user.name, { code: text(data.code), bin: binOf(data.bin), platform: text(data.platform), qty: whole(data.qty), outcome, to: text(data.to), note: text(data.note) });
         return NextResponse.json({ data: { ok: true, no } });
+      }
+      case 'undo': {
+        const ref = text(data.ref, 40);
+        await undoEntry(user.name, ref, text(data.reason));
+        await createAuditLog(user.id, 'WMS_UNDO', ref, 'Warehouse', { entry: { before: ref, after: `undone: ${text(data.reason)}` } });
+        break;
       }
       case 'split-d2c': {
         if (!admin) return bad('Only an admin can split D2C and CRED.', 403);

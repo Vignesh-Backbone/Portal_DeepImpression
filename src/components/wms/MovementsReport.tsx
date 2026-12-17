@@ -14,7 +14,7 @@ const day = (d: string) => (/^\d{4}-\d{2}-\d{2}/.test(d) ? new Date(`${d.slice(0
 const SHOW = 300;
 
 /** Every stock movement (from one location to another), filtered by date, product, type and location, with a CSV download. */
-export function MovementsReport({ moves, fileName = 'warehouse-movements' }: { moves: Movement[]; fileName?: string }) {
+export function MovementsReport({ moves, fileName = 'warehouse-movements', onUndo }: { moves: Movement[]; fileName?: string; onUndo?: (ref: string, what: string) => void }) {
   const [from, setFrom] = useState(''), [to, setTo] = useState(''), [q, setQ] = useState(''), [type, setType] = useState(''), [place, setPlace] = useState('');
   const types = useMemo(() => [...new Set(moves.map((m) => m.type))].sort((a, b) => (MOVE_TYPES[a] ?? a).localeCompare(MOVE_TYPES[b] ?? b)), [moves]);
   const places = useMemo(() => [...new Set(moves.flatMap((m) => [m.from, m.to]))].filter((p) => !/^(Inward|Out ·|Returned by)/.test(p)).sort(), [moves]);
@@ -23,6 +23,7 @@ export function MovementsReport({ moves, fileName = 'warehouse-movements' }: { m
     return moves.filter((m) => (!from || m.date >= from) && (!to || m.date <= to) && (!type || m.type === type) && (!place || m.from === place || m.to === place) && (!s || `${m.code} ${m.name} ${m.ref} ${m.note}`.toLowerCase().includes(s)));
   }, [moves, from, to, q, type, place]);
   const units = shown.reduce((t, m) => t + m.qty, 0);
+  const firstOf = useMemo(() => { const f = new Map<string, Movement>(); for (const m of moves) if (m.undo && !f.has(m.ref)) f.set(m.ref, m); return f; }, [moves]);
   const download = () => {
     const blob = new Blob([`﻿${movementsCsv(shown)}`], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
@@ -52,7 +53,7 @@ export function MovementsReport({ moves, fileName = 'warehouse-movements' }: { m
                 <td className={cn(td, 'text-right font-medium text-gray-900 dark:text-white')}>{n(m.qty)}</td>
                 <td className={td}>{m.from}</td>
                 <td className={td}>{m.to}</td>
-                <td className={cn(td, 'text-xs')}>{m.ref}{m.by && <span className={cn('block', muted)}>{m.by}</span>}{m.note && <span className={cn('block', muted)}>{m.note}</span>}</td>
+                <td className={cn(td, 'text-xs')}>{m.ref}{m.by && <span className={cn('block', muted)}>{m.by}</span>}{m.note && <span className={cn('block', muted)}>{m.note}</span>}{onUndo && m.undo && firstOf.get(m.ref) === m && <button type="button" className="mt-1 block font-medium text-red-600 hover:underline" onClick={() => onUndo(m.ref, `${MOVE_TYPES[m.type] ?? m.type} of ${m.name || m.code}`)}>Undo this entry</button>}</td>
               </tr>
             ))}
             {shown.length === 0 && <tr><td colSpan={7} className={cn(td, 'py-8 text-center', muted)}>No movements match.</td></tr>}
