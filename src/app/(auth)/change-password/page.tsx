@@ -2,6 +2,7 @@
 
 export const dynamic = 'force-dynamic';
 
+import { forgetSignedInUser } from '@/hooks/useAuth';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession, signOut } from 'next-auth/react';
@@ -65,6 +66,7 @@ export default function ChangePasswordPage() {
 
     // Sign out so the user re-authenticates with their new password
     toast.success('Password set! Please sign in with your new password.');
+    forgetSignedInUser();
     await signOut({ redirect: false });
     router.replace('/login');
   };

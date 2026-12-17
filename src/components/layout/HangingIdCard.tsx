@@ -8,7 +8,7 @@ import { signOut } from 'next-auth/react';
 import { CalendarDays, Eye, LogOut, RotateCcw, Settings, Umbrella, User, X } from 'lucide-react';
 import { cn, getInitials } from '@/lib/utils';
 import { formatWorkedTime } from '@/lib/attendance';
-import { useAuth } from '@/hooks/useAuth';
+import { useAuth, forgetSignedInUser } from '@/hooks/useAuth';
 import { useClockIn, useClockOut, useTodayAttendance } from '@/hooks/useAttendance';
 import { useUIStore } from '@/store/useUIStore';
 import { useViewAsStore } from '@/store/useViewAsStore';
@@ -403,7 +403,7 @@ function CardStage({ anchorX, onClose, name, role, designation, avatarUrl, canPr
               {canPreview ? (
                 <button onClick={() => { onClose(); setPickerOpen(true); }} className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[0.75em] font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/5"><Eye className="size-3.5" /> View as…</button>
               ) : <span />}
-              <button onClick={() => { onClose(); signOut({ callbackUrl: '/login', redirect: true }); }} className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[0.75em] font-medium text-status-absent hover:bg-red-50 dark:hover:bg-red-950/40"><LogOut className="size-3.5" /> Sign out</button>
+              <button onClick={() => { onClose(); forgetSignedInUser(); signOut({ callbackUrl: '/login', redirect: true }); }} className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[0.75em] font-medium text-status-absent hover:bg-red-50 dark:hover:bg-red-950/40"><LogOut className="size-3.5" /> Sign out</button>
             </div>
           </div>
         </div>
