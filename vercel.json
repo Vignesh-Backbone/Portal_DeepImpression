@@ -56,6 +56,10 @@
       "schedule": "0 15 * * *"
     },
     {
+      "path": "/api/cron/task-chat?run=0",
+      "schedule": "30 4 * * *"
+    },
+    {
       "path": "/api/cron/task-chat?run=1",
       "schedule": "30 6 * * *"
     },
