@@ -237,6 +237,7 @@ export function undoProblem(book: Book, ref: string): string | null {
   const moves = (book.Movements ?? []).filter((r) => str(r.ref_no) === ref);
   if (!moves.length) return `${ref} was entered before corrections were possible. Ask an admin to correct it.`;
   if (!moves.some((r) => str(r.type) !== 'UNDO' && str(r.at) > lastUndo(book, ref))) return `${ref} has already been undone.`;
+  if (moves.some((r) => str(r.type) === 'SPLIT')) return 'The D2C / CRED split cannot be undone. Move stock between D2C and CRED instead.';
   if (ref.startsWith('SHP-')) {
     const s = book.Shipments.find((r) => str(r.shipment_no) === ref);
     if (str(s?.status) !== 'DISPATCHED') return 'Only a dispatched shipment (without its delivery GRN) can be undone.';
