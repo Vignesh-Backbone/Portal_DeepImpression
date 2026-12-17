@@ -4,7 +4,9 @@ import { createAuditLog } from '@/lib/audit';
 import { requireWms, bad } from '@/lib/wms/access';
 import { buildPool, platformsOf } from '@/lib/wms/pool';
 import { createFromWorkbook, poolSettings, readBook, sheetUrl } from '@/lib/wms/poolSheet';
-import { allocate, bookShipment, cancelInward, cancelPlan, confirmDay, dailyDispatch, deliver, dispatch, expectInward, mapSku, receiveInward, reverseDaily, skipDrafts } from '@/lib/wms/poolStore';
+import { addItem, allocate, bookShipment, cancelInward, cancelPlan, confirmDay, dailyDispatch, deliver, dispatch, editItem, expectInward, inspect, mapSku, markDamaged, moveStock, receiveInward, recordReturn, reverseDaily, skipDrafts, splitD2C } from '@/lib/wms/poolStore';
+import { OLD_D2C } from '@/lib/wms/pool';
+import { binOf, type ItemInput } from '@/lib/wms/locations';
 import { pullOrders } from '@/lib/wms/orderPull';
 import { shiprocketCheck, shiprocketPickups, shiprocketReady } from '@/lib/wms/shiprocket';
 import { istDayKey } from '@/lib/recurringSchedule';
@@ -76,12 +78,12 @@ export async function POST(req: NextRequest) {
         await cancelPlan(user.name, text(data.no), null);
         break;
       case 'receive': {
-        const lines = Array.isArray(data.lines) ? data.lines.map((l) => { const x = l as Record<string, unknown>; return { code: text(x.code), invoiced: whole(x.invoiced) || 0, received: whole(x.received) || 0, unsellable: whole(x.unsellable) || 0 }; }) : [];
+        const lines = Array.isArray(data.lines) ? data.lines.map((l) => { const x = l as Record<string, unknown>; return { code: text(x.code), invoiced: whole(x.invoiced) || 0, received: whole(x.received) || 0, unsellable: whole(x.unsellable) || 0, ...(typeof x.platform === 'string' ? { platform: text(x.platform) } : {}) }; }) : [];
         const no = await receiveInward(user.name, { inwardNo: text(data.inwardNo), supplier: text(data.supplier), invoiceNo: text(data.invoiceNo), invoiceDate: text(data.invoiceDate), date: text(data.date), grnNo: text(data.grnNo), notes: text(data.notes, 500), lines });
         return NextResponse.json({ data: { ok: true, no } });
       }
       case 'expect': {
-        const lines = Array.isArray(data.lines) ? data.lines.map((l) => { const x = l as Record<string, unknown>; return { code: text(x.code), qty: whole(x.qty), boxes: whole(x.boxes) }; }) : [];
+        const lines = Array.isArray(data.lines) ? data.lines.map((l) => { const x = l as Record<string, unknown>; return { code: text(x.code), qty: whole(x.qty), boxes: whole(x.boxes), platform: text(x.platform) }; }) : [];
         const no = await expectInward(user.name, { supplier: text(data.supplier), invoiceNo: text(data.invoiceNo), invoiceDate: text(data.invoiceDate), ewayBill: text(data.ewayBill), transporter: text(data.transporter), tracking: text(data.tracking), expectedOn: text(data.expectedOn), notes: text(data.notes, 500), lines }, await file('invoice'), false);
         return NextResponse.json({ data: { ok: true, no } });
       }
@@ -123,6 +125,38 @@ export async function POST(req: NextRequest) {
       case 'skip-drafts':
         await skipDrafts(user.name, Array.isArray(data.ids) ? data.ids.map((x) => text(x)) : []);
         break;
+      case 'item-add':
+        return NextResponse.json({ data: { ok: true, no: await addItem(user.name, itemInput(data), false) } });
+      case 'item-edit':
+        await editItem(user.name, text(data.code), { ...itemInput(data), active: data.active !== false });
+        break;
+      case 'move': {
+        const no = await moveStock(user.name, text(data.code), text(data.from), text(data.to), whole(data.qty), text(data.note));
+        return NextResponse.json({ data: { ok: true, no } });
+      }
+      case 'damage': {
+        const no = await markDamaged(user.name, text(data.code), text(data.from), text(data.platform), whole(data.qty), text(data.note));
+        return NextResponse.json({ data: { ok: true, no } });
+      }
+      case 'return': {
+        const no = await recordReturn(user.name, text(data.code), text(data.platform), whole(data.qty), text(data.ref, 80), text(data.date), text(data.note));
+        return NextResponse.json({ data: { ok: true, no } });
+      }
+      case 'inspect': {
+        const outcome = text(data.outcome) as Parameters<typeof inspect>[1]['outcome'];
+        const no = await inspect(user.name, { code: text(data.code), bin: binOf(data.bin), platform: text(data.platform), qty: whole(data.qty), outcome, to: text(data.to), note: text(data.note) });
+        return NextResponse.json({ data: { ok: true, no } });
+      }
+      case 'split-d2c': {
+        if (!admin) return bad('Only an admin can split D2C and CRED.', 403);
+        const done = await splitD2C(user.name);
+        // client logins that saw "D2C & CRED" now see both new locations
+        const { clientId } = await poolSettings();
+        const logins = clientId ? await prisma.clientUser.findMany({ where: { clientId, platforms: { has: OLD_D2C } }, select: { id: true, platforms: true } }) : [];
+        for (const l of logins) await prisma.clientUser.update({ where: { id: l.id }, data: { platforms: [...new Set(l.platforms.flatMap((p) => (p === OLD_D2C ? ['D2C', 'CRED'] : [p])))] } });
+        await createAuditLog(user.id, 'WMS_SPLIT_D2C', clientId ?? 'singleton', 'Client', { locations: { before: OLD_D2C, after: 'D2C, CRED' } });
+        return NextResponse.json({ data: { ok: true, ...done, logins: logins.length } });
+      }
       case 'reverse-daily':
         await reverseDaily(user.name, text(data.no));
         break;
@@ -166,3 +200,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ data: { ok: true } });
   } catch (e) { return fail(e); }
 }
+
+const itemInput = (d: Record<string, unknown>): ItemInput => ({ asin: text(d.asin, 20), fsn: text(d.fsn, 30), sellerSku: text(d.sellerSku, 60), ean: text(d.ean, 20), hsn: text(d.hsn, 10), name: text(d.name), brand: text(d.brand, 60), category: text(d.category, 60), mrp: text(String(d.mrp ?? ''), 12), unitsPerBox: text(String(d.unitsPerBox ?? ''), 6), reorder: text(String(d.reorder ?? ''), 8) });

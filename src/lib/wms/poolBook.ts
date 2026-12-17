@@ -28,7 +28,7 @@ export function parseWorkbook(file: Buffer): { book: Book; missing: [] } | { boo
 const README: [string, string][] = [
   ['What this file is', 'The warehouse database of Backbone Desk for Jins, Nibit and Brandex (one stock pool, split by platform).'],
   ['IMPORTANT', 'Make changes in the Desk (Warehouse > Jins · Nibit · Brandex), not here. The Desk rewrites this whole file on every save, so anything typed here at the same moment can be lost. Never rename a tab or change the first row of a tab.'],
-  ['Items', 'One row per product. item_code is the ASIN used in every other tab. To add a product, add a row here.'],
+  ['Items', 'One row per product. item_code is the ASIN (else the FSN, else the seller SKU) used in every other tab. Add products in the Desk; review = CLIENT means a client added it and Backbone has not checked it yet.'],
   ['Ledger', 'Every movement of stock. sellable and unsellable are changes: + in, - out. Stock on hand is the sum of this tab.'],
   ['Allocations', 'Stock set aside for a platform. qty is a change: + allocate, - release or used by a dispatch.'],
   ['Shipments / Shipment_Lines', 'A shipment plan booked for a platform. PLANNED blocks the stock. DISPATCHED takes it out of the warehouse. DELIVERED when the delivery GRN is entered.'],
@@ -36,6 +36,8 @@ const README: [string, string][] = [
   ['Dispatches', 'The daily dispatch tracker: Easy Ship, Website and CRED orders sent out each day, one row per product. Each row also has a Ledger row (stock out) and an Allocations row (off the platform).'],
   ['Order_Drafts', 'Orders pulled from Shiprocket (Website) and EasyEcom (CRED), one row per order and product, with no customer details. DRAFT until the warehouse team confirms the day in the Desk; then CONFIRMED with the Daily dispatch number.'],
   ['Sku_Map', 'Which warehouse item a Shiprocket or EasyEcom SKU is. A combo has one row per item, qty_per = units of that item in one combo. Set in the Desk when an order\'s SKU is not recognised.'],
+  ['Movements', 'Every movement of stock from one location to another (Not allocated, a platform, Damaged · platform, Returns · platform, or in/out of the warehouse), one row per product. Written with each action; the reports read it.'],
+  ['Locations', 'Sellable stock sits in "Not allocated" or a platform location (its allocation). Unsellable stock is in the Ledger\'s unsellable column, with bin DAMAGED or RETURNS and the platform it belongs to.'],
   ['Platforms / Entities', 'The platforms stock is split by, and the billing companies. Add a row to add one.'],
   ['Stock', 'Worked out by formulas from the other tabs. Nothing to type.'],
 ];

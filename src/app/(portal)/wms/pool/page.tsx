@@ -2,9 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ClipboardList, ExternalLink, FileText, Loader2, PackageCheck, Plus, Search, Truck, X } from 'lucide-react';
+import { ArrowLeft, ClipboardList, ExternalLink, FileText, Loader2, PackageCheck, Plus, Search, Truck, Undo2, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { CHANNELS, STATUS_LABEL, type Inward, type ItemStock, type Pool, type Shipment } from '@/lib/wms/pool';
+import { CHANNELS, OLD_D2C, STATUS_LABEL, channelPlatform, type Inward, type ItemStock, type Pool, type Shipment } from '@/lib/wms/pool';
+import { ProductForm } from '@/components/wms/ProductForm';
+import { MovementsReport } from '@/components/wms/MovementsReport';
+import { Inspect, MarkDamaged, MoveStock, RecordReturn, UnsellableTable } from '@/components/wms/StockActions';
 import { SendStock } from '@/components/wms/SendStock';
 import { DailyTable } from '@/components/wms/DailyTable';
 import { PulledOrders } from '@/components/wms/PulledOrders';
@@ -44,9 +47,9 @@ function Dialog({ title, onClose, children, wide }: { title: string; onClose: ()
 
 export default function WarehousePoolPage() {
   const [state, setState] = useState<State | null>(null), [error, setError] = useState('');
-  const [tab, setTab] = useState<'stock' | 'shipments' | 'inwards' | 'daily' | 'logins'>('stock');
+  const [tab, setTab] = useState<'stock' | 'products' | 'unsellable' | 'shipments' | 'inwards' | 'daily' | 'movements' | 'logins'>('stock');
   const [q, setQ] = useState(''), [busy, setBusy] = useState(false);
-  const [dialog, setDialog] = useState<null | { kind: 'book' } | { kind: 'allocate'; item: ItemStock } | { kind: 'dispatch' | 'deliver'; s: Shipment } | { kind: 'receive'; inward: Inward | null } | { kind: 'expect' } | { kind: 'daily' }>(null);
+  const [dialog, setDialog] = useState<null | { kind: 'book' } | { kind: 'move' | 'damage'; item: ItemStock } | { kind: 'inspect'; item: ItemStock; bucket: string } | { kind: 'return' } | { kind: 'product'; item?: ItemStock } | { kind: 'dispatch' | 'deliver'; s: Shipment } | { kind: 'receive'; inward: Inward | null } | { kind: 'expect' } | { kind: 'daily' }>(null);
 
   const load = useCallback(async () => {
     try {
@@ -80,7 +83,7 @@ export default function WarehousePoolPage() {
       </div>
       <div className="flex flex-wrap gap-2">
         {state.sheetUrl && <a href={state.sheetUrl} target="_blank" rel="noopener" className={ghost}><ExternalLink className="h-4 w-4" />Open the Google Sheet</a>}
-        {state.setup && <><button className={ghost} onClick={() => setDialog({ kind: 'daily' })}><ClipboardList className="h-4 w-4" />Daily dispatch</button><button className={ghost} onClick={() => setDialog({ kind: 'receive', inward: null })}><PackageCheck className="h-4 w-4" />Receive stock</button><button className={primary} onClick={() => setDialog({ kind: 'book' })}><Plus className="h-4 w-4" />Book shipment</button></>}
+        {state.setup && <><button className={ghost} onClick={() => setDialog({ kind: 'daily' })}><ClipboardList className="h-4 w-4" />Daily dispatch</button><button className={ghost} onClick={() => setDialog({ kind: 'receive', inward: null })}><PackageCheck className="h-4 w-4" />Receive stock</button><button className={ghost} onClick={() => setDialog({ kind: 'return' })}><Undo2 className="h-4 w-4" />Record a return</button><button className={primary} onClick={() => setDialog({ kind: 'book' })}><Plus className="h-4 w-4" />Book shipment</button></>}
       </div>
     </div>
   );
@@ -94,25 +97,33 @@ export default function WarehousePoolPage() {
     </div>
   );
 
+  const unsellable = (pool?.items ?? []).reduce((t, i) => t + Object.values(i.bad).reduce((a, q) => a + Math.max(q, 0), 0), 0);
+  const toCheck = (pool?.items ?? []).filter((i) => i.review).length;
   return (
     <div className="p-4 sm:p-6">{head}
+      {state.admin && pool!.platforms.includes(OLD_D2C) && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span>D2C and CRED share one location. Split it: all of today’s “D2C &amp; CRED” stock becomes <b>D2C</b>, <b>CRED</b> starts at 0, and client logins on D2C &amp; CRED see both.</span>
+          <button className={primary} disabled={busy} onClick={() => { if (window.confirm('Split D2C & CRED now? All its stock moves to D2C; CRED starts empty. Website orders then come off D2C and CRED orders off CRED.')) run({ action: 'split-d2c' }, 'D2C and CRED are now separate locations.'); }}>Split D2C and CRED</button>
+        </div>
+      )}
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[['In the warehouse', n(totals.onHand), 'sellable units'], ['Allocated to platforms', n(totals.allocated), `${n(totals.blocked)} blocked in plans`], ['Not allocated', n(totals.unallocated), 'free to give to a platform'], ['Short', n(totals.short), 'products allocated beyond stock']].map(([a, b, c], i) => (
-          <div key={a} className={cn(card, 'p-4')}><p className={cn('text-xs uppercase tracking-wide', muted)}>{a}</p><p className={cn('mt-1 text-2xl font-semibold', i === 3 && totals.short > 0 ? 'text-red-600' : strong)}>{b}</p><p className={cn('text-xs', muted)}>{c}</p></div>
+        {[['In the warehouse', n(totals.onHand), 'sellable units'], ['Allocated to platforms', n(totals.allocated), `${n(totals.blocked)} blocked in plans`], ['Not allocated', n(totals.unallocated), 'free to give to a platform'], ['Damaged & returns', n(unsellable), totals.short ? `${n(totals.short)} products allocated beyond stock` : 'waiting for inspection or disposal']].map(([a, b, c], i) => (
+          <div key={a} className={cn(card, 'p-4')}><p className={cn('text-xs uppercase tracking-wide', muted)}>{a}</p><p className={cn('mt-1 text-2xl font-semibold', i === 3 && unsellable > 0 ? 'text-amber-700 dark:text-amber-300' : strong)}>{b}</p><p className={cn('text-xs', muted)}>{c}</p></div>
         ))}
       </div>
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-1" role="tablist">
-          {([['stock', 'Stock by platform'], ['shipments', `Shipments (${pool!.shipments.filter((s) => s.status === 'PLANNED' || s.status === 'DISPATCHED').length} open)`], ['inwards', `Inwards (${pool!.inwards.filter((w) => w.status === 'EXPECTED').length} on the way)`], ['daily', 'Daily dispatch'], ...(state.manage ? [['logins', 'Client logins']] : [])] as [typeof tab, string][]).map(([k, name]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('rounded-lg px-3 py-1.5 text-sm font-medium', tab === k ? 'bg-brand text-white' : 'text-gray-600 hover:bg-gray-100 dark:text-violet-200 dark:hover:bg-white/5')}>{name}</button>)}
+          {([['stock', 'Stock by location'], ['products', `Products${toCheck ? ` (${toCheck} to check)` : ''}`], ['unsellable', `Damaged & returns${unsellable ? ` (${n(unsellable)})` : ''}`], ['shipments', `Shipments (${pool!.shipments.filter((s) => s.status === 'PLANNED' || s.status === 'DISPATCHED').length} open)`], ['inwards', `Inwards (${pool!.inwards.filter((w) => w.status === 'EXPECTED').length} on the way)`], ['daily', 'Daily dispatch'], ['movements', 'Movements'], ...(state.manage ? [['logins', 'Client logins']] : [])] as [typeof tab, string][]).map(([k, name]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('rounded-lg px-3 py-1.5 text-sm font-medium', tab === k ? 'bg-brand text-white' : 'text-gray-600 hover:bg-gray-100 dark:text-violet-200 dark:hover:bg-white/5')}>{name}</button>)}
         </div>
-        {tab === 'stock' && <div className="relative"><Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-gray-400" /><input aria-label="Search products" placeholder="Search product or ASIN" className={cn(input, 'w-64 pl-9')} value={q} onChange={(e) => setQ(e.target.value)} /></div>}
+        {(tab === 'stock' || tab === 'products') && <div className="relative"><Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-gray-400" /><input aria-label="Search products" placeholder="Search product or ASIN" className={cn(input, 'w-64 pl-9')} value={q} onChange={(e) => setQ(e.target.value)} /></div>}
       </div>
 
       {tab === 'stock' && (
         <div className={cn(card, 'overflow-x-auto')}>
           <table className="w-full min-w-[900px]">
-            <thead><tr className="border-b border-gray-200 dark:border-violet-900/40"><th className={th}>Product</th><th className={cn(th, 'text-right')}>In warehouse</th>{pool!.platforms.map((p) => <th key={p} className={cn(th, 'text-right')}>{p}</th>)}<th className={cn(th, 'text-right')}>Not allocated</th><th className={th} /></tr></thead>
+            <thead><tr className="border-b border-gray-200 dark:border-violet-900/40"><th className={th}>Product</th><th className={cn(th, 'text-right')}>In warehouse</th>{pool!.platforms.map((p) => <th key={p} className={cn(th, 'text-right')}>{p}</th>)}<th className={cn(th, 'text-right')}>Not allocated</th><th className={cn(th, 'text-right')}>Damaged / returns</th><th className={th} /></tr></thead>
             <tbody>
               {items.map((i) => (
                 <tr key={i.code} className="border-b border-gray-100 last:border-0 dark:border-violet-900/20">
@@ -120,14 +131,45 @@ export default function WarehousePoolPage() {
                   <td className={cn(td, 'text-right font-medium', i.onHand < 0 && 'text-red-600')}>{n(i.onHand)}</td>
                   {pool!.platforms.map((p) => { const x = i.platforms[p]; return <td key={p} className={cn(td, 'text-right')}>{x && (x.allocated || x.blocked) ? <><span className={cn('font-medium', strong)}>{n(x.allocated)}</span>{x.blocked > 0 && <span className="block text-xs text-amber-700 dark:text-amber-300">{n(x.blocked)} blocked · {n(x.free)} free</span>}</> : <span className={muted}>–</span>}</td>; })}
                   <td className={cn(td, 'text-right font-medium', i.unallocated < 0 ? 'text-red-600' : strong)}>{n(i.unallocated)}</td>
-                  <td className={cn(td, 'text-right')}><button className={ghost} onClick={() => setDialog({ kind: 'allocate', item: i })}>Allocate</button></td>
+                  <td className={cn(td, 'text-right')}>{i.unsellable ? <button className="font-medium text-amber-700 hover:underline dark:text-amber-300" onClick={() => setTab('unsellable')}>{n(i.unsellable)}</button> : <span className={muted}>–</span>}</td>
+                  <td className={cn(td, 'whitespace-nowrap text-right')}><button className={ghost} onClick={() => setDialog({ kind: 'move', item: i })}>Move</button> <button className={ghost} onClick={() => setDialog({ kind: 'damage', item: i })}>Damaged</button></td>
                 </tr>
               ))}
-              {items.length === 0 && <tr><td colSpan={pool!.platforms.length + 4} className={cn(td, 'py-8 text-center', muted)}>No product matches.</td></tr>}
+              {items.length === 0 && <tr><td colSpan={pool!.platforms.length + 5} className={cn(td, 'py-8 text-center', muted)}>No product matches.</td></tr>}
             </tbody>
           </table>
         </div>
       )}
+
+      {tab === 'products' && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className={cn('max-w-3xl text-sm', muted)}>The master product list. Clients can add a product when they send stock; it can be used at once and shows “added by client” until someone here opens it and saves.</p><button className={primary} onClick={() => setDialog({ kind: 'product' })}><Plus className="h-4 w-4" />New product</button></div>
+          <div className={cn(card, 'overflow-x-auto')}>
+            <table className="w-full min-w-[900px]">
+              <thead><tr className="border-b border-gray-200 dark:border-violet-900/40"><th className={th}>Product</th><th className={th}>ASIN / code</th><th className={th}>FSN</th><th className={th}>Seller SKU</th><th className={th}>EAN · HSN</th><th className={cn(th, 'text-right')}>MRP</th><th className={th} /></tr></thead>
+              <tbody>
+                {[...items].sort((a, b) => (a.review ? 0 : 1) - (b.review ? 0 : 1)).map((i) => (
+                  <tr key={i.code} className="border-b border-gray-100 last:border-0 dark:border-violet-900/20">
+                    <td className={td}><p className={cn('font-medium', strong)}>{i.name}{i.review && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">added by client</span>}</p><p className={cn('text-xs', muted)}>{[i.brand, i.category, i.unitsPerBox && `${i.unitsPerBox} per box`, i.addedBy && `added by ${i.addedBy}`].filter(Boolean).join(' · ')}</p></td>
+                    <td className={cn(td, 'text-xs')}>{i.code}</td><td className={cn(td, 'text-xs')}>{i.fsn || '–'}</td><td className={cn(td, 'text-xs')}>{i.sku || '–'}</td><td className={cn(td, 'text-xs')}>{[i.ean, i.hsn].filter(Boolean).join(' · ') || '–'}</td>
+                    <td className={cn(td, 'text-right')}>{i.mrp != null ? `₹${n(i.mrp)}` : '–'}</td>
+                    <td className={cn(td, 'text-right')}><button className={ghost} onClick={() => setDialog({ kind: 'product', item: i })}>{i.review ? 'Check' : 'Edit'}</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'unsellable' && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className={cn('max-w-3xl text-sm', muted)}>Units that cannot be sold, kept per platform: damaged in the warehouse or on arrival, and returns waiting for inspection. “Inspect” sends good units back to sellable stock, or moves them to Damaged, disposal or back to the client.</p><button className={ghost} onClick={() => setDialog({ kind: 'return' })}><Undo2 className="h-4 w-4" />Record a return</button></div>
+          <UnsellableTable pool={pool!} onInspect={(item, bucket) => setDialog({ kind: 'inspect', item, bucket })} />
+        </div>
+      )}
+
+      {tab === 'movements' && <MovementsReport moves={pool!.movements} />}
 
       {tab === 'shipments' && (
         <div className="space-y-3">
@@ -166,7 +208,7 @@ export default function WarehousePoolPage() {
                   {w.file && <a href={`${API}/file?no=${encodeURIComponent(w.no)}&kind=inward-invoice`} target="_blank" rel="noopener" className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline dark:text-violet-200"><FileText className="h-3.5 w-3.5" />Invoice copy</a>}</div>
                 {w.status === 'EXPECTED' && <div className="flex flex-wrap gap-2"><button className={ghost} disabled={busy} onClick={() => { if (window.confirm(`Cancel ${w.no}? It will no longer show as on the way.`)) run({ action: 'inward-cancel', no: w.no }, 'Shipment to the warehouse cancelled.'); }}>Cancel</button><button className={primary} onClick={() => setDialog({ kind: 'receive', inward: w })}><PackageCheck className="h-4 w-4" />Receive (enter GRN)</button></div>}
               </div>
-              <ul className="mt-3 divide-y divide-gray-100 text-sm dark:divide-violet-900/20">{w.lines.map((l) => <li key={l.code} className="flex justify-between gap-2 py-1.5"><span className="text-gray-700 dark:text-violet-200">{l.name || l.code} <span className={cn('text-xs', muted)}>{l.code}</span></span><span className={cn('font-medium', strong)}>{n(l.invoiced)} invoiced{w.status === 'RECEIVED' && ` · ${n(l.received)} received${l.unsellable ? ` (${n(l.unsellable)} unsellable)` : ''}`}</span></li>)}</ul>
+              <ul className="mt-3 divide-y divide-gray-100 text-sm dark:divide-violet-900/20">{w.lines.map((l) => <li key={l.code} className="flex justify-between gap-2 py-1.5"><span className="text-gray-700 dark:text-violet-200">{l.name || l.code} <span className={cn('text-xs', muted)}>{l.code}{l.platform && ` · for ${l.platform}`}</span></span><span className={cn('font-medium', strong)}>{n(l.invoiced)} invoiced{w.status === 'RECEIVED' && ` · ${n(l.received)} received${l.unsellable ? ` (${n(l.unsellable)} unsellable)` : ''}`}</span></li>)}</ul>
             </div>
           ))}
         </div>
@@ -174,7 +216,7 @@ export default function WarehousePoolPage() {
 
       {tab === 'daily' && (
         <div className="space-y-8">
-          <div className="flex flex-wrap items-center justify-between gap-2"><p className={cn('max-w-3xl text-sm', muted)}>Orders sent out each day that are not shipment plans. Easy Ship comes off Amazon’s stock; Website and CRED come off D2C &amp; CRED. Website orders arrive from Shiprocket and are confirmed a day at a time below.</p><button className={primary} onClick={() => setDialog({ kind: 'daily' })}><Plus className="h-4 w-4" />Record a dispatch</button></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className={cn('max-w-3xl text-sm', muted)}>Orders sent out each day that are not shipment plans. Easy Ship comes off Amazon’s stock, Website off D2C and CRED off CRED. Website orders arrive from Shiprocket and are confirmed a day at a time below.</p><button className={primary} onClick={() => setDialog({ kind: 'daily' })}><Plus className="h-4 w-4" />Record a dispatch</button></div>
           <DispatchDashboard pool={pool!} today={today()} connected={!!state.shiprocket} />
           <Section title="Waiting to confirm" hint="Pulled orders take no stock until their day is confirmed here.">
             <PulledOrders pool={pool!} connected={!!state.shiprocket} admin={state.admin} busy={busy} run={run} pickups={state.pickups ?? []} onChanged={load} />
@@ -214,12 +256,16 @@ export default function WarehousePoolPage() {
       )}
 
       {dialog?.kind === 'book' && <Dialog wide title="Book a shipment" onClose={() => setDialog(null)}><BookShipment items={pool!.items} platforms={pool!.platforms} entities={pool!.entities} endpoint={API} onCancel={() => setDialog(null)} onDone={(no) => { toast.success(`${no} booked. Its stock is blocked.`); setDialog(null); setTab('shipments'); load(); }} /></Dialog>}
-      {dialog?.kind === 'allocate' && <Allocate item={dialog.item} platforms={pool!.platforms} busy={busy} onClose={() => setDialog(null)} onGo={(platform, qty, note) => run({ action: 'allocate', code: dialog.item.code, platform, qty, note }, 'Allocation saved.')} />}
+      {dialog?.kind === 'move' && <MoveStock pool={pool!} item={dialog.item} busy={busy} run={run} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'damage' && <MarkDamaged pool={pool!} item={dialog.item} busy={busy} run={run} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'inspect' && <Inspect pool={pool!} item={dialog.item} bucket={dialog.bucket} busy={busy} run={run} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'return' && <RecordReturn pool={pool!} busy={busy} run={run} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'product' && <Dialog wide title={dialog.item ? `Product · ${dialog.item.name}` : 'New product'} onClose={() => setDialog(null)}><ProductForm endpoint={API} item={dialog.item} brands={[...new Set(pool!.items.map((i) => i.brand).filter(Boolean))]} onCancel={() => setDialog(null)} onDone={(p) => { toast.success(dialog.item ? 'Product saved.' : `${p.code} added.`); setDialog(null); load(); }} /></Dialog>}
       {dialog?.kind === 'dispatch' && <Dispatch s={dialog.s} busy={busy} onClose={() => setDialog(null)} onGo={(v) => run({ action: 'dispatch', no: dialog.s.no, ...v }, `${dialog.s.no} dispatched.`)} />}
       {dialog?.kind === 'deliver' && <Deliver s={dialog.s} busy={busy} onClose={() => setDialog(null)} onGo={(v, file) => run({ action: 'deliver', no: dialog.s.no, ...v }, `Delivery GRN saved for ${dialog.s.no}.`, { grn: file })} />}
-      {dialog?.kind === 'expect' && <Dialog wide title="Shipment on its way to the warehouse" onClose={() => setDialog(null)}><SendStock items={pool!.items} entities={pool!.entities} endpoint={API} needInvoice={false} onCancel={() => setDialog(null)} onDone={(no) => { toast.success(`${no} created. Receive it when it arrives.`); setDialog(null); setTab('inwards'); load(); }} /></Dialog>}
-      {dialog?.kind === 'daily' && <Daily items={pool!.items} entities={pool!.entities} busy={busy} onClose={() => setDialog(null)} onGo={async (v) => { if (await run({ action: 'daily', ...v }, 'Dispatch recorded. Stock updated.')) setTab('daily'); }} />}
-      {dialog?.kind === 'receive' && <Receive inward={dialog.inward} items={pool!.items} busy={busy} onClose={() => setDialog(null)} onGo={(v) => run({ action: 'receive', ...v }, 'Stock received.')} />}
+      {dialog?.kind === 'expect' && <Dialog wide title="Shipment on its way to the warehouse" onClose={() => setDialog(null)}><SendStock items={pool!.items} entities={pool!.entities} platforms={pool!.platforms} brands={[...new Set(pool!.items.map((i) => i.brand).filter(Boolean))]} endpoint={API} needInvoice={false} onCancel={() => setDialog(null)} onDone={(no) => { toast.success(`${no} created. Receive it when it arrives.`); setDialog(null); setTab('inwards'); load(); }} /></Dialog>}
+      {dialog?.kind === 'daily' && <Daily platforms={pool!.platforms} items={pool!.items} entities={pool!.entities} busy={busy} onClose={() => setDialog(null)} onGo={async (v) => { if (await run({ action: 'daily', ...v }, 'Dispatch recorded. Stock updated.')) setTab('daily'); }} />}
+      {dialog?.kind === 'receive' && <Receive inward={dialog.inward} platforms={pool!.platforms} items={pool!.items} busy={busy} onClose={() => setDialog(null)} onGo={(v) => run({ action: 'receive', ...v }, 'Stock received.')} />}
     </div>
   );
 
@@ -244,25 +290,6 @@ function AddLogin({ busy, onGo }: { busy: boolean; onGo: (name: string, email: s
       <label className="block"><span className={label}>Email</span><input type="email" className={cn(input, 'w-64')} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
       <button className={primary} disabled={busy || !name.trim() || !email.trim()} onClick={async () => { if (await onGo(name, email)) { setName(''); setEmail(''); } }}>Add client login</button>
     </div>
-  );
-}
-
-function Allocate({ item, platforms, busy, onClose, onGo }: { item: ItemStock; platforms: string[]; busy: boolean; onClose: () => void; onGo: (platform: string, qty: number, note: string) => void }) {
-  const [platform, setPlatform] = useState(platforms[0] ?? ''), [mode, setMode] = useState<'add' | 'release'>('add'), [qty, setQty] = useState(''), [note, setNote] = useState('');
-  const now = item.platforms[platform] ?? { allocated: 0, blocked: 0, free: 0 };
-  const max = mode === 'add' ? Math.max(item.unallocated, 0) : Math.max(now.free, 0), v = Math.floor(Number(qty)) || 0;
-  return (
-    <Dialog title={`Allocate · ${item.name}`} onClose={onClose}>
-      <p className={cn('mb-3 text-sm', muted)}>{n(item.onHand)} in the warehouse · {n(item.allocated)} allocated · <b className={strong}>{n(item.unallocated)} not allocated</b></p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block"><span className={label}>Platform</span><select className={input} value={platform} onChange={(e) => setPlatform(e.target.value)}>{platforms.map((p) => <option key={p}>{p}</option>)}</select></label>
-        <label className="block"><span className={label}>Change</span><select className={input} value={mode} onChange={(e) => setMode(e.target.value as 'add')}><option value="add">Allocate more</option><option value="release">Release back</option></select></label>
-        <label className="block"><span className={label}>Units (up to {n(max)})</span><input type="number" min={1} max={max} className={input} value={qty} onChange={(e) => setQty(e.target.value)} /></label>
-        <label className="block"><span className={label}>Note</span><input className={input} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-      </div>
-      <p className={cn('mt-3 text-xs', muted)}>{platform} now: {n(now.allocated)} allocated, {n(now.blocked)} blocked in plans, {n(now.free)} free.</p>
-      <div className="mt-4 flex justify-end gap-2"><button className={ghost} onClick={onClose}>Close</button><button className={primary} disabled={busy || v < 1 || v > max} onClick={() => onGo(platform, mode === 'add' ? v : -v, note)}>Save</button></div>
-    </Dialog>
   );
 }
 
@@ -299,9 +326,9 @@ function Deliver({ s, busy, onClose, onGo }: { s: Shipment; busy: boolean; onClo
   );
 }
 
-function Receive({ inward, items, busy, onClose, onGo }: { inward: Inward | null; items: ItemStock[]; busy: boolean; onClose: () => void; onGo: (v: Record<string, unknown>) => void }) {
+function Receive({ inward, platforms, items, busy, onClose, onGo }: { inward: Inward | null; platforms: string[]; items: ItemStock[]; busy: boolean; onClose: () => void; onGo: (v: Record<string, unknown>) => void }) {
   const [v, setV] = useState({ supplier: inward?.supplier ?? '', invoiceNo: inward?.invoiceNo ?? '', invoiceDate: inward?.invoiceDate ?? '', date: today(), grnNo: '', notes: '' });
-  const [lines, setLines] = useState<{ code: string; invoiced: string; received: string; unsellable: string }[]>(inward ? inward.lines.map((l) => ({ code: l.code, invoiced: String(l.invoiced), received: String(l.invoiced), unsellable: '0' })) : [{ code: '', invoiced: '', received: '', unsellable: '0' }]);
+  const [lines, setLines] = useState<{ code: string; invoiced: string; received: string; unsellable: string; platform: string }[]>(inward ? inward.lines.map((l) => ({ code: l.code, invoiced: String(l.invoiced), received: String(l.invoiced), unsellable: '0', platform: l.platform })) : [{ code: '', invoiced: '', received: '', unsellable: '0', platform: '' }]);
   const edit = (i: number, k: string, x: string) => setLines((p) => p.map((l, j) => (j === i ? { ...l, [k]: x } : l)));
   return (
     <Dialog wide title={inward ? `Receive ${inward.no}` : 'Receive stock (inward GRN)'} onClose={onClose}>
@@ -313,25 +340,26 @@ function Receive({ inward, items, busy, onClose, onGo }: { inward: Inward | null
         <label className="block sm:col-span-2"><span className={label}>Notes</span><input className={input} value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} /></label>
       </div>
       <div className="mt-4 space-y-2">
-        <div className={cn('grid grid-cols-[1fr_5.5rem_5.5rem_5.5rem] gap-2 text-xs uppercase tracking-wide', muted)}><span>Product</span><span>Invoiced</span><span>Received</span><span>Unsellable</span></div>
+        <div className={cn('grid grid-cols-[1fr_8rem_5.5rem_5.5rem_5.5rem] gap-2 text-xs uppercase tracking-wide', muted)}><span>Product</span><span>Good units to</span><span>Invoiced</span><span>Received</span><span>Damaged</span></div>
         {lines.map((l, i) => (
-          <div key={i} className="grid grid-cols-[1fr_5.5rem_5.5rem_5.5rem] gap-2">
+          <div key={i} className="grid grid-cols-[1fr_8rem_5.5rem_5.5rem_5.5rem] gap-2">
             <select aria-label="Product" className={input} value={l.code} onChange={(e) => edit(i, 'code', e.target.value)}><option value="">Choose a product…</option>{items.map((c) => <option key={c.code} value={c.code}>{c.name} · {c.code}</option>)}</select>
+            <select aria-label="Good units to" className={input} value={l.platform} onChange={(e) => edit(i, 'platform', e.target.value)}><option value="">Not allocated</option>{platforms.map((p) => <option key={p}>{p}</option>)}</select>
             {(['invoiced', 'received', 'unsellable'] as const).map((k) => <input key={k} aria-label={k} type="number" min={0} className={input} value={l[k]} onChange={(e) => edit(i, k, e.target.value)} />)}
           </div>
         ))}
-        <button type="button" className="inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline dark:text-violet-200" onClick={() => setLines((p) => [...p, { code: '', invoiced: '', received: '', unsellable: '0' }])}><Plus className="h-4 w-4" />Add another product</button>
+        <button type="button" className="inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline dark:text-violet-200" onClick={() => setLines((p) => [...p, { code: '', invoiced: '', received: '', unsellable: '0', platform: '' }])}><Plus className="h-4 w-4" />Add another product</button>
       </div>
-      <p className={cn('mt-3 text-xs', muted)}>Received stock is added to the warehouse as “not allocated”. Allocate it to a platform afterwards.</p>
-      <div className="mt-4 flex justify-end gap-2"><button className={ghost} onClick={onClose}>Close</button><button className={primary} disabled={busy} onClick={() => onGo({ ...v, inwardNo: inward?.no ?? '', lines: lines.filter((l) => l.code).map((l) => ({ code: l.code, invoiced: Math.floor(Number(l.invoiced)) || 0, received: Math.floor(Number(l.received)) || 0, unsellable: Math.floor(Number(l.unsellable)) || 0 })) })}>Save</button></div>
+      <p className={cn('mt-3 text-xs', muted)}>Good units go into the chosen platform location (as the client asked when creating the shipment), or stay “not allocated”. Damaged units go to Damaged · that platform.</p>
+      <div className="mt-4 flex justify-end gap-2"><button className={ghost} onClick={onClose}>Close</button><button className={primary} disabled={busy} onClick={() => onGo({ ...v, inwardNo: inward?.no ?? '', lines: lines.filter((l) => l.code).map((l) => ({ code: l.code, platform: l.platform, invoiced: Math.floor(Number(l.invoiced)) || 0, received: Math.floor(Number(l.received)) || 0, unsellable: Math.floor(Number(l.unsellable)) || 0 })) })}>Save</button></div>
     </Dialog>
   );
 }
 
-function Daily({ items, entities, busy, onClose, onGo }: { items: ItemStock[]; entities: string[]; busy: boolean; onClose: () => void; onGo: (v: Record<string, unknown>) => void }) {
+function Daily({ platforms, items, entities, busy, onClose, onGo }: { platforms: string[]; items: ItemStock[]; entities: string[]; busy: boolean; onClose: () => void; onGo: (v: Record<string, unknown>) => void }) {
   const [v, setV] = useState({ date: today(), channel: 'Easy Ship', entity: '', orders: '', note: '' });
   const [lines, setLines] = useState<{ code: string; qty: string }[]>([{ code: '', qty: '' }]);
-  const platform = CHANNELS[v.channel];
+  const platform = channelPlatform(platforms, v.channel);
   const free = (code: string) => Math.max(Math.min(items.find((i) => i.code === code)?.platforms[platform]?.free ?? 0, items.find((i) => i.code === code)?.onHand ?? 0), 0);
   const choices = items.filter((i) => (i.platforms[platform]?.free ?? 0) > 0 && i.onHand > 0);
   const edit = (i: number, k: 'code' | 'qty', x: string) => setLines((p) => p.map((l, j) => (j === i ? { ...l, [k]: x } : l)));

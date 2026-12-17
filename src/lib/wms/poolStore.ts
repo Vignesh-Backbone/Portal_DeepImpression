@@ -1,14 +1,17 @@
 /** The actions on the warehouse pool: each reads the sheet fresh, checks the rule, then writes. One at a time. */
-import { CHANNELS, allocationProblem, bookingLines, bookingProblem, buildPool, dailyProblem, fileRef, inwardProblem, nextId, nextNo, type Book, type LineIn, type Pool, type Row } from '@/lib/wms/pool';
+import { OLD_D2C, allocationProblem, bookingLines, bookingProblem, buildPool, channelPlatform, dailyProblem, damageProblem, fileRef, inspectProblem, inwardProblem, moveProblem, nextId, nextNo, returnProblem, type Book, type LineIn, type Outcome, type Pool, type Row } from '@/lib/wms/pool';
+import { GENERAL, badLocation, newItem, type Bin, type ItemInput } from '@/lib/wms/locations';
 import { PoolError, appendRows, commit, discard, readBook, saveDocument, updateRows } from '@/lib/wms/poolSheet';
 import { istDayKey } from '@/lib/recurringSchedule';
 import { afterOpening, isOurPickup, otherPickupDrafts, newLines, planDay, readDrafts, readSkuMap, skuKey, statusChanges, type OrderLine, type OrderState } from '@/lib/wms/orderSync';
 
 let queue: Promise<unknown> = Promise.resolve();
 /** Two saves at the same moment would both see the same free stock, so they take turns (within one server); each ends with one upload of the sheet. */
-const inTurn = <T,>(work: () => Promise<T>): Promise<T> => { const run = async () => { try { const r = await work(); await commit(); return r; } finally { discard(); } }; const next = queue.then(run, run); queue = next.catch(() => undefined); return next; };
+const inTurn = <T,>(work: () => Promise<T>): Promise<T> => { const run = async () => { actionAt = new Date().toISOString(); try { const r = await work(); await commit(); return r; } finally { discard(); actionAt = null; } }; const next = queue.then(run, run); queue = next.catch(() => undefined); return next; };
 
-const stamp = () => new Date().toISOString();
+/** One time for every row an action writes, so the Ledger and Allocations rows of an action match its Movements rows exactly. */
+let actionAt: string | null = null;
+const stamp = () => actionAt ?? new Date().toISOString();
 const today = () => istDayKey(new Date());
 const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 async function fresh(): Promise<{ book: Book; pool: Pool }> {
@@ -16,6 +19,17 @@ async function fresh(): Promise<{ book: Book; pool: Pool }> {
   if (!book) throw new PoolError('The warehouse database has not been set up yet.');
   return { book, pool: buildPool(book) };
 }
+
+interface Move { date: string; code: string; type: string; qty: number; from: string; to: string; ref: string; note?: string }
+/** Writes the Movements rows of an action (the report register): one per product and step, from one location to another. */
+async function logMoves(book: Book, by: string, moves: Move[]) {
+  book.Movements ??= [];
+  const ids = book.Movements.map((r) => String(r.move_no));
+  await appendRows('Movements', moves.filter((m) => m.qty > 0).map((m, i): Row => ({ move_no: nextId('V', ids, i), date: m.date, item_code: m.code, type: m.type, qty: m.qty, from_loc: m.from, to_loc: m.to, ref_no: m.ref, note: (m.note ?? '').slice(0, 200), by, at: stamp() })));
+}
+const ledgerIds = (book: Book) => book.Ledger.map((m) => String(m.move_id));
+const allocIds = (book: Book) => book.Allocations.map((m) => String(m.alloc_id));
+const moveNo = (book: Book) => nextNo('MV', (book.Movements ?? []).map((r) => String(r.ref_no)).filter((r) => r.startsWith('MV-')));
 
 export interface Upload { name: string; type: string; body: Buffer }
 const OK_TYPES = /^(application\/pdf|image\/(jpeg|png|webp)|text\/csv|application\/vnd\.(openxmlformats-officedocument\.spreadsheetml\.sheet|ms-excel))$/;
@@ -55,7 +69,9 @@ export const allocate = (by: string, code: string, platform: string, qty: number
   const { book, pool } = await fresh();
   const problem = allocationProblem(pool, code, platform, qty);
   if (problem) throw new PoolError(problem);
-  await appendRows('Allocations', [{ alloc_id: nextId('A', book.Allocations.map((a) => String(a.alloc_id))), date: today(), item_code: code, platform, qty, note: note.trim().slice(0, 200), by, at: stamp() }]);
+  const ref = moveNo(book);
+  await appendRows('Allocations', [{ alloc_id: nextId('A', allocIds(book)), date: today(), item_code: code, platform, qty, note: note.trim().slice(0, 200), by, at: stamp(), ref_no: ref }]);
+  await logMoves(book, by, [{ date: today(), code, type: qty > 0 ? 'ALLOCATE' : 'RELEASE', qty: Math.abs(qty), from: qty > 0 ? GENERAL : platform, to: qty > 0 ? platform : GENERAL, ref, note }]);
 });
 
 const setShipment = (no: string, from: string, patch: Row) => updateRows('Shipments', (r) => (String(r.shipment_no) === no && String(r.status) === from ? { ...r, ...patch } : null));
@@ -73,6 +89,7 @@ export const dispatch = (by: string, no: string, a: { date: string; transporter:
   const moves = book.Ledger.map((m) => String(m.move_id)), allocs = book.Allocations.map((m) => String(m.alloc_id));
   await appendRows('Ledger', s.lines.map((l, i): Row => ({ move_id: nextId('M', moves, i), date: a.date, item_code: l.code, type: 'DISPATCH', sellable: -l.planned, unsellable: 0, platform: s.platform, ref_type: 'SHIPMENT', ref_no: no, note: [s.platform, s.po && `PO ${s.po}`].filter(Boolean).join(' · '), by, at: stamp() })));
   await appendRows('Allocations', s.lines.map((l, i): Row => ({ alloc_id: nextId('A', allocs, i), date: a.date, item_code: l.code, platform: s.platform, qty: -l.planned, note: `Used by ${no}`, by, at: stamp() })));
+  await logMoves(book, by, s.lines.map((l) => ({ date: a.date, code: l.code, type: 'DISPATCH', qty: l.planned, from: s.platform, to: `Out · ${s.platform}`, ref: no, note: s.po ? `PO ${s.po}` : '' })));
 });
 
 /** The delivery GRN: what the platform's warehouse counted in. */
@@ -99,7 +116,7 @@ export const cancelPlan = (by: string, no: string, allowed: string[] | null) => 
   await setShipment(no, 'PLANNED', { status: 'CANCELLED', updated_by: by, updated_at: stamp() });
 });
 
-export interface ReceiveInput { inwardNo: string; supplier: string; invoiceNo: string; invoiceDate: string; date: string; grnNo: string; notes: string; lines: { code: string; invoiced: number; received: number; unsellable: number }[] }
+export interface ReceiveInput { inwardNo: string; supplier: string; invoiceNo: string; invoiceDate: string; date: string; grnNo: string; notes: string; lines: { code: string; invoiced: number; received: number; unsellable: number; platform?: string }[] }
 /** Stock counted into the warehouse: an expected inward, or a new one. Adds to the ledger. */
 export const receiveInward = (by: string, a: ReceiveInput) => inTurn(async () => {
   const { book, pool } = await fresh();
@@ -110,27 +127,37 @@ export const receiveInward = (by: string, a: ReceiveInput) => inTurn(async () =>
   for (const l of lines) {
     if (!known.has(l.code)) throw new PoolError(`${l.code} is not in the item list.`);
     if (![l.invoiced, l.received, l.unsellable].every((q) => Number.isInteger(q) && q >= 0) || l.unsellable > l.received) throw new PoolError(`${l.code}: enter whole numbers; unsellable cannot be more than received.`);
+    if (l.platform && !pool.platforms.includes(l.platform)) throw new PoolError(`${l.platform} is not a platform location of this warehouse.`);
   }
+  // where the good units go: the line's choice, else what the client said when creating the shipment
+  const planned = new Map((pool.inwards.find((i) => i.no === a.inwardNo)?.lines ?? []).map((l) => [l.code, l.platform]));
+  const dest = (code: string, given?: string) => (given !== undefined ? given : planned.get(code) ?? '');
   let no = a.inwardNo;
   if (no) {
     const existing = pool.inwards.find((i) => i.no === no);
     if (!existing || existing.status !== 'EXPECTED') throw new PoolError('That inward has already been received.');
     await updateRows('Inwards', (r) => (String(r.inward_no) === no ? { ...r, status: 'RECEIVED', received_on: a.date, grn_no: a.grnNo.trim() || no, notes: [r.notes, a.notes.trim()].filter(Boolean).join(' | '), by, at: stamp() } : null));
     const got = new Map(lines.map((l) => [l.code, l]));
-    await updateRows('Inward_Lines', (r) => (String(r.inward_no) === no && got.has(String(r.item_code)) ? { ...r, qty_received: got.get(String(r.item_code))!.received, qty_unsellable: got.get(String(r.item_code))!.unsellable } : null));
+    await updateRows('Inward_Lines', (r) => (String(r.inward_no) === no && got.has(String(r.item_code)) ? { ...r, qty_received: got.get(String(r.item_code))!.received, qty_unsellable: got.get(String(r.item_code))!.unsellable, platform: dest(String(r.item_code), got.get(String(r.item_code))!.platform) } : null));
     const had = new Set(existing.lines.map((l) => l.code));
-    await appendRows('Inward_Lines', lines.filter((l) => !had.has(l.code)).map((l): Row => ({ inward_no: no, item_code: l.code, qty_invoiced: l.invoiced, boxes: '', qty_received: l.received, qty_unsellable: l.unsellable })));
+    await appendRows('Inward_Lines', lines.filter((l) => !had.has(l.code)).map((l): Row => ({ inward_no: no, item_code: l.code, qty_invoiced: l.invoiced, boxes: '', qty_received: l.received, qty_unsellable: l.unsellable, platform: dest(l.code, l.platform) })));
   } else {
     no = nextNo('IN', book.Inwards.map((s) => String(s.inward_no)));
-    await appendRows('Inward_Lines', lines.map((l): Row => ({ inward_no: no, item_code: l.code, qty_invoiced: l.invoiced, boxes: '', qty_received: l.received, qty_unsellable: l.unsellable })));
+    await appendRows('Inward_Lines', lines.map((l): Row => ({ inward_no: no, item_code: l.code, qty_invoiced: l.invoiced, boxes: '', qty_received: l.received, qty_unsellable: l.unsellable, platform: dest(l.code, l.platform) })));
     await appendRows('Inwards', [{ inward_no: no, status: 'RECEIVED', supplier: a.supplier.trim(), invoice_no: a.invoiceNo.trim(), invoice_date: a.invoiceDate, received_on: a.date, grn_no: a.grnNo.trim() || no, notes: a.notes.trim().slice(0, 500), by, at: stamp() }]);
   }
-  const moves = book.Ledger.map((m) => String(m.move_id));
-  await appendRows('Ledger', lines.filter((l) => l.received > 0).map((l, i): Row => ({ move_id: nextId('M', moves, i), date: a.date, item_code: l.code, type: 'GRN', sellable: l.received - l.unsellable, unsellable: l.unsellable, platform: '', ref_type: 'INWARD', ref_no: no, note: a.grnNo.trim() ? `GRN ${a.grnNo.trim()}` : '', by, at: stamp() })));
+  const got = lines.filter((l) => l.received > 0), grn = a.grnNo.trim() ? `GRN ${a.grnNo.trim()}` : '';
+  await appendRows('Ledger', got.map((l, i): Row => ({ move_id: nextId('M', ledgerIds(book), i), date: a.date, item_code: l.code, type: 'GRN', sellable: l.received - l.unsellable, unsellable: l.unsellable, platform: dest(l.code, l.platform), ref_type: 'INWARD', ref_no: no, note: grn, by, at: stamp(), bin: l.unsellable ? 'DAMAGED' : '' })));
+  const toPlatform = got.filter((l) => dest(l.code, l.platform) && l.received > l.unsellable);
+  await appendRows('Allocations', toPlatform.map((l, i): Row => ({ alloc_id: nextId('A', allocIds(book), i), date: a.date, item_code: l.code, platform: dest(l.code, l.platform), qty: l.received - l.unsellable, note: `Received in ${no}`, by, at: stamp(), ref_no: no })));
+  await logMoves(book, by, got.flatMap((l) => [
+    { date: a.date, code: l.code, type: 'GRN', qty: l.received - l.unsellable, from: `Inward ${no}`, to: dest(l.code, l.platform) || GENERAL, ref: no, note: grn },
+    { date: a.date, code: l.code, type: 'GRN', qty: l.unsellable, from: `Inward ${no}`, to: badLocation('DAMAGED', dest(l.code, l.platform)), ref: no, note: [grn, 'damaged on arrival'].filter(Boolean).join(' · ') },
+  ]));
   return no;
 });
 
-export interface ExpectInput { supplier: string; invoiceNo: string; invoiceDate: string; ewayBill: string; transporter: string; tracking: string; expectedOn: string; notes: string; lines: (LineIn & { boxes?: number })[] }
+export interface ExpectInput { supplier: string; invoiceNo: string; invoiceDate: string; ewayBill: string; transporter: string; tracking: string; expectedOn: string; notes: string; lines: (LineIn & { boxes?: number; platform?: string })[] }
 /** A shipment on its way to the Backbone warehouse, created by the client's team (or by Backbone for them). Adds no stock: the inward GRN does. */
 export const expectInward = (by: string, a: ExpectInput, invoice: Upload | null, needInvoice: boolean) => inTurn(async () => {
   const { book, pool } = await fresh();
@@ -142,8 +169,8 @@ export const expectInward = (by: string, a: ExpectInput, invoice: Upload | null,
   if (pool.inwards.some((i) => i.status === 'EXPECTED' && i.invoiceNo.toLowerCase() === a.invoiceNo.trim().toLowerCase() && i.supplier === a.supplier.trim())) throw new PoolError(`A shipment with invoice ${a.invoiceNo.trim()} is already on its way to the warehouse.`);
   const no = nextNo('IN', book.Inwards.map((s) => String(s.inward_no)));
   const file = invoice ? fileRef(await saveDocument(invoice.name, invoice.type, invoice.body, no), invoice.name) : '';
-  const boxes = new Map(a.lines.map((l) => [String(l.code).trim(), l.boxes]));
-  await appendRows('Inward_Lines', bookingLines(a.lines).map((l): Row => ({ inward_no: no, item_code: l.code, qty_invoiced: l.qty, boxes: Number.isInteger(boxes.get(l.code)) && boxes.get(l.code)! > 0 ? boxes.get(l.code)! : '', qty_received: '', qty_unsellable: '' })));
+  const boxes = new Map(a.lines.map((l) => [String(l.code).trim(), l.boxes])), dest = new Map(a.lines.map((l) => [String(l.code).trim(), l.platform ?? '']));
+  await appendRows('Inward_Lines', bookingLines(a.lines).map((l): Row => ({ inward_no: no, item_code: l.code, qty_invoiced: l.qty, boxes: Number.isInteger(boxes.get(l.code)) && boxes.get(l.code)! > 0 ? boxes.get(l.code)! : '', qty_received: '', qty_unsellable: '', platform: dest.get(l.code) ?? '' })));
   await appendRows('Inwards', [{ inward_no: no, status: 'EXPECTED', supplier: a.supplier.trim(), invoice_no: a.invoiceNo.trim(), invoice_date: a.invoiceDate, eway_bill: a.ewayBill.trim(), transporter: a.transporter.trim(), tracking_no: a.tracking.trim(), expected_on: a.expectedOn, received_on: '', grn_no: '', notes: a.notes.trim().slice(0, 500), by: '', at: stamp(), invoice_file: file, created_by: by }]);
   return no;
 });
@@ -164,13 +191,14 @@ export const dailyDispatch = (by: string, a: DailyInput) => inTurn(async () => {
   if (!Number.isInteger(a.orders) || a.orders < 0) throw new PoolError('Enter the number of orders as a whole number.');
   const problem = dailyProblem(pool, a.channel, a.lines);
   if (problem) throw new PoolError(problem);
-  const platform = CHANNELS[a.channel], lines = bookingLines(a.lines);
+  const platform = channelPlatform(pool.platforms, a.channel), lines = bookingLines(a.lines);
   const no = nextNo('DD', (book.Dispatches ?? []).map((d) => String(d.dispatch_id).split('/')[0]));
   const moves = book.Ledger.map((m) => String(m.move_id)), allocs = book.Allocations.map((m) => String(m.alloc_id));
   book.Dispatches ??= [];
   await appendRows('Dispatches', lines.map((l, i): Row => ({ dispatch_id: `${no}/${i + 1}`, date: a.date, channel: a.channel, platform, entity: a.entity, item_code: l.code, qty: l.qty, orders: a.orders, note: a.note.trim().slice(0, 200), by, at: stamp() })));
   await appendRows('Ledger', lines.map((l, i): Row => ({ move_id: nextId('M', moves, i), date: a.date, item_code: l.code, type: 'DISPATCH', sellable: -l.qty, unsellable: 0, platform, ref_type: 'DAILY', ref_no: no, note: `${a.channel} daily dispatch`, by, at: stamp() })));
   await appendRows('Allocations', lines.map((l, i): Row => ({ alloc_id: nextId('A', allocs, i), date: a.date, item_code: l.code, platform, qty: -l.qty, note: `Used by ${no} (${a.channel})`, by, at: stamp() })));
+  await logMoves(book, by, lines.map((l) => ({ date: a.date, code: l.code, type: 'DAILY', qty: l.qty, from: platform, to: `Out · ${platform}`, ref: no, note: `${a.channel} daily dispatch` })));
   return no;
 });
 
@@ -227,7 +255,7 @@ export const confirmDay = (by: string, date: string, channel: string, entity: st
   if (entity && !pool.entities.includes(entity)) throw new PoolError('Choose the billing company.');
   const problem = dailyProblem(pool, channel, plan.lines);
   if (problem) throw new PoolError(problem);
-  const platform = CHANNELS[channel];
+  const platform = channelPlatform(pool.platforms, channel);
   const no = nextNo('DD', (book.Dispatches ?? []).map((d) => String(d.dispatch_id).split('/')[0]));
   const moves = book.Ledger.map((m) => String(m.move_id)), allocs = book.Allocations.map((m) => String(m.alloc_id));
   book.Dispatches ??= [];
@@ -235,6 +263,7 @@ export const confirmDay = (by: string, date: string, channel: string, entity: st
   await appendRows('Dispatches', plan.lines.map((l, i): Row => ({ dispatch_id: `${no}/${i + 1}`, date, channel, platform, entity, item_code: l.code, qty: l.qty, orders: plan.orders, note: `${plan.orders} ${src} orders, confirmed`, by, at: stamp() })));
   await appendRows('Ledger', plan.lines.map((l, i): Row => ({ move_id: nextId('M', moves, i), date, item_code: l.code, type: 'DISPATCH', sellable: -l.qty, unsellable: 0, platform, ref_type: 'DAILY', ref_no: no, note: `${channel} daily dispatch (${src})`, by, at: stamp() })));
   await appendRows('Allocations', plan.lines.map((l, i): Row => ({ alloc_id: nextId('A', allocs, i), date, item_code: l.code, platform, qty: -l.qty, note: `Used by ${no} (${channel})`, by, at: stamp() })));
+  await logMoves(book, by, plan.lines.map((l) => ({ date, code: l.code, type: 'DAILY', qty: l.qty, from: platform, to: `Out · ${platform}`, ref: no, note: `${channel} daily dispatch (${src})` })));
   const ids = new Set(plan.draftIds);
   await updateRows('Order_Drafts', (r) => (ids.has(String(r.draft_id)) ? { ...r, status: 'CONFIRMED', dispatch_no: no, by, at: stamp() } : null));
   return { no, orders: plan.orders, units: plan.lines.reduce((t, l) => t + l.qty, 0) };
@@ -258,7 +287,103 @@ export const reverseDaily = (by: string, no: string) => inTurn(async () => {
   const moves = book.Ledger.map((m) => String(m.move_id)), allocs = book.Allocations.map((m) => String(m.alloc_id)), d = today();
   await appendRows('Ledger', rows.map((r, i): Row => ({ move_id: nextId('M', moves, i), date: d, item_code: String(r.item_code), type: 'REVERSAL', sellable: Number(r.qty), unsellable: 0, platform: String(r.platform), ref_type: 'DAILY', ref_no: no, note: `Taken back: ${no}`, by, at: stamp() })));
   await appendRows('Allocations', rows.map((r, i): Row => ({ alloc_id: nextId('A', allocs, i), date: d, item_code: String(r.item_code), platform: String(r.platform), qty: Number(r.qty), note: `Taken back: ${no}`, by, at: stamp() })));
+  await logMoves(book, by, rows.map((r) => ({ date: d, code: String(r.item_code), type: 'REVERSAL', qty: Number(r.qty), from: `Out · ${String(r.platform)}`, to: String(r.platform), ref: no, note: `Taken back: ${no}` })));
   await updateRows('Dispatches', (r) => (String(r.dispatch_id).split('/')[0] === no ? { ...r, reversed_by: by, reversed_at: stamp() } : null));
   await updateRows('Order_Drafts', (r) => (String(r.dispatch_no) === no ? { ...r, status: 'DRAFT', dispatch_no: '', by, at: stamp() } : null));
   return no;
+});
+
+/* ---------------- Products ---------------- */
+
+/** Adds a product to the master list. A client's product can be used at once and shows as "added by client" until Backbone checks it. */
+export const addItem = (by: string, a: ItemInput, fromClient: boolean) => inTurn(async () => {
+  const { book } = await fresh();
+  const made = newItem(book.Items, a, by, stamp(), fromClient);
+  if ('error' in made) throw new PoolError(made.error);
+  await appendRows('Items', [made.row]);
+  return String(made.row.item_code);
+});
+
+/** Backbone corrects a product's details (its item code stays) and marks it checked. */
+export const editItem = (by: string, code: string, a: ItemInput & { active?: boolean }) => inTurn(async () => {
+  const { book } = await fresh();
+  const row = book.Items.find((r) => String(r.item_code) === code);
+  if (!row) throw new PoolError('That product was not found.');
+  const made = newItem(book.Items.filter((r) => r !== row), a, String(row.added_by ?? ''), String(row.added_at ?? ''), false, code);
+  if ('error' in made) throw new PoolError(made.error);
+  await updateRows('Items', (r) => (r === row ? { ...row, ...made.row, item_code: code, uom: row.uom || 'PCS', active: a.active === false ? 'no' : 'yes', added_by: row.added_by ?? '', added_at: row.added_at ?? '', review: '' } : null));
+  void by;
+});
+
+/* ---------------- Locations ---------------- */
+
+/** Moves sellable stock from one location to another (Not allocated, Amazon, Flipkart, D2C, CRED, ...). */
+export const moveStock = (by: string, code: string, from: string, to: string, qty: number, note: string) => inTurn(async () => {
+  const { book, pool } = await fresh();
+  const problem = moveProblem(pool, code, from, to, qty);
+  if (problem) throw new PoolError(problem);
+  const ref = moveNo(book), d = today(), rows: Row[] = [];
+  if (from !== GENERAL) rows.push({ date: d, item_code: code, platform: from, qty: -qty });
+  if (to !== GENERAL) rows.push({ date: d, item_code: code, platform: to, qty });
+  await appendRows('Allocations', rows.map((r, i): Row => ({ alloc_id: nextId('A', allocIds(book), i), ...r, note: `${from} → ${to}${note.trim() ? `: ${note.trim()}` : ''}`.slice(0, 200), by, at: stamp(), ref_no: ref })));
+  await logMoves(book, by, [{ date: d, code, type: from === GENERAL ? 'ALLOCATE' : to === GENERAL ? 'RELEASE' : 'MOVE', qty, from, to, ref, note: note.trim() }]);
+  return ref;
+});
+
+/** Sellable units found damaged: out of sellable stock (and its platform), into "Damaged · <platform>". */
+export const markDamaged = (by: string, code: string, from: string, platform: string, qty: number, note: string) => inTurn(async () => {
+  const { book, pool } = await fresh();
+  const tag = from !== GENERAL ? from : platform;
+  const problem = damageProblem(pool, code, from, tag, qty);
+  if (problem) throw new PoolError(problem);
+  const ref = moveNo(book), d = today();
+  await appendRows('Ledger', [{ move_id: nextId('M', ledgerIds(book)), date: d, item_code: code, type: 'DAMAGE', sellable: -qty, unsellable: qty, platform: tag, ref_type: 'MOVE', ref_no: ref, note: note.trim().slice(0, 200), by, at: stamp(), bin: 'DAMAGED' }]);
+  if (from !== GENERAL) await appendRows('Allocations', [{ alloc_id: nextId('A', allocIds(book)), date: d, item_code: code, platform: from, qty: -qty, note: `Marked damaged (${ref})`, by, at: stamp(), ref_no: ref }]);
+  await logMoves(book, by, [{ date: d, code, type: 'DAMAGE', qty, from, to: badLocation('DAMAGED', tag), ref, note: note.trim() }]);
+  return ref;
+});
+
+/** Units returned by a platform (customer return, RTO, FC removal): into "Returns · <platform>" until they are inspected. */
+export const recordReturn = (by: string, code: string, platform: string, qty: number, refNo: string, date: string, note: string) => inTurn(async () => {
+  const { book, pool } = await fresh();
+  const problem = returnProblem(pool, code, platform, qty);
+  if (problem) throw new PoolError(problem);
+  if (!isDay(date) || date > today()) throw new PoolError('Enter the date the return arrived (not in the future).');
+  const ref = moveNo(book), text = [refNo.trim() && `Ref ${refNo.trim()}`, note.trim()].filter(Boolean).join(' · ');
+  await appendRows('Ledger', [{ move_id: nextId('M', ledgerIds(book)), date, item_code: code, type: 'RETURN', sellable: 0, unsellable: qty, platform, ref_type: 'RETURN', ref_no: ref, note: text.slice(0, 200), by, at: stamp(), bin: 'RETURNS' }]);
+  await logMoves(book, by, [{ date, code, type: 'RETURN', qty, from: `Returned by ${platform}`, to: badLocation('RETURNS', platform), ref, note: text }]);
+  return ref;
+});
+
+/** The result of inspecting damaged or returned units: back to sellable, to Damaged, disposed, or sent back to the client. */
+export const inspect = (by: string, a: { code: string; bin: Bin; platform: string; qty: number; outcome: Outcome; to: string; note: string }) => inTurn(async () => {
+  const { book, pool } = await fresh();
+  const problem = inspectProblem(pool, a.code, a.bin, a.platform, a.qty, a.outcome, a.to);
+  if (problem) throw new PoolError(problem);
+  const ref = moveNo(book), d = today(), from = badLocation(a.bin, a.platform), note = a.note.trim().slice(0, 200);
+  const out: Row = { move_id: nextId('M', ledgerIds(book)), date: d, item_code: a.code, type: 'INSPECT', sellable: 0, unsellable: -a.qty, platform: a.platform, ref_type: 'INSPECT', ref_no: ref, note, by, at: stamp(), bin: a.bin };
+  const rows: Row[] = [out];
+  let to = '';
+  if (a.outcome === 'SELLABLE') { out.sellable = a.qty; to = a.to; }
+  else if (a.outcome === 'DAMAGED') { rows.push({ ...out, move_id: nextId('M', ledgerIds(book), 1), unsellable: a.qty, bin: 'DAMAGED' }); to = badLocation('DAMAGED', a.platform); }
+  else to = a.outcome === 'DISPOSE' ? 'Disposed' : 'Sent back to client';
+  await appendRows('Ledger', rows);
+  if (a.outcome === 'SELLABLE' && a.to !== GENERAL) await appendRows('Allocations', [{ alloc_id: nextId('A', allocIds(book)), date: d, item_code: a.code, platform: a.to, qty: a.qty, note: `Back to sellable after inspection (${ref})`, by, at: stamp(), ref_no: ref }]);
+  await logMoves(book, by, [{ date: d, code: a.code, type: a.outcome === 'DISPOSE' ? 'DISPOSE' : a.outcome === 'TO_CLIENT' ? 'TO_CLIENT' : 'INSPECT', qty: a.qty, from, to, ref, note }]);
+  return ref;
+});
+
+/** One-time: the shared "D2C & CRED" location becomes D2C (all its stock), and CRED starts empty. Planned shipments follow. */
+export const splitD2C = (by: string) => inTurn(async () => {
+  const { book, pool } = await fresh();
+  if (!book.Platforms.some((p) => String(p.platform) === OLD_D2C && !/^(no|false|0)$/i.test(String(p.active)))) throw new PoolError('D2C and CRED are already separate.');
+  const ref = moveNo(book), d = today();
+  const held = pool.items.map((i) => ({ code: i.code, qty: i.platforms[OLD_D2C]?.allocated ?? 0 })).filter((x) => x.qty !== 0);
+  await appendRows('Allocations', held.flatMap((x) => [{ item_code: x.code, platform: OLD_D2C, qty: -x.qty }, { item_code: x.code, platform: 'D2C', qty: x.qty }]).map((r, i): Row => ({ alloc_id: nextId('A', allocIds(book), i), date: d, ...r, note: 'Split of D2C & CRED: all to D2C', by, at: stamp(), ref_no: ref })));
+  await logMoves(book, by, held.filter((x) => x.qty > 0).map((x) => ({ date: d, code: x.code, type: 'SPLIT', qty: x.qty, from: OLD_D2C, to: 'D2C', ref, note: 'D2C and CRED are now separate locations' })));
+  const planned = await updateRows('Shipments', (r) => (String(r.platform) === OLD_D2C && String(r.status) === 'PLANNED' ? { ...r, platform: 'D2C', updated_by: by, updated_at: stamp() } : null));
+  await updateRows('Platforms', (r) => (String(r.platform) === OLD_D2C ? { ...r, active: 'no' } : ['D2C', 'CRED'].includes(String(r.platform)) ? { ...r, active: 'yes' } : null));
+  const have = new Set(book.Platforms.map((p) => String(p.platform)));
+  await appendRows('Platforms', ['D2C', 'CRED'].filter((p) => !have.has(p)).map((p): Row => ({ platform: p, active: 'yes' })));
+  return { products: held.length, units: held.reduce((t, x) => t + x.qty, 0), planned };
 });

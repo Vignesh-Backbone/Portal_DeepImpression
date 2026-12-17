@@ -15,7 +15,7 @@ const book = (): Book => ({
   Inward_Lines: [{ inward_no: 'IN-2612-0001', item_code: 'B2', qty_invoiced: 60 }],
   Platforms: [{ platform: 'Amazon', active: 'yes' }, { platform: 'Blinkit', active: 'yes' }, { platform: 'Flipkart', active: 'yes' }, { platform: 'Old', active: 'no' }],
   Entities: [{ entity: 'Jins' }, { entity: 'Nibit' }, { entity: 'Brandex' }],
-  Dispatches: [], Order_Drafts: [], Sku_Map: [],
+  Dispatches: [], Order_Drafts: [], Sku_Map: [], Movements: [],
 });
 
 describe('warehouse pool', () => {
@@ -77,7 +77,7 @@ describe('warehouse workbook file', () => {
     expect(buildPool(back.book!).items[0]).toMatchObject({ onHand: 400, allocated: 350, blocked: 120 });
     expect(back.book!.Shipments).toHaveLength(3);
     const wb = XLSX.read(file, { type: 'buffer' });
-    expect(wb.SheetNames).toEqual(['Read_me', 'Items', 'Ledger', 'Allocations', 'Shipments', 'Shipment_Lines', 'Inwards', 'Inward_Lines', 'Platforms', 'Entities', 'Dispatches', 'Order_Drafts', 'Sku_Map', 'Stock']);
+    expect(wb.SheetNames).toEqual(['Read_me', 'Items', 'Ledger', 'Allocations', 'Shipments', 'Shipment_Lines', 'Inwards', 'Inward_Lines', 'Platforms', 'Entities', 'Dispatches', 'Order_Drafts', 'Sku_Map', 'Movements', 'Stock']);
     expect(wb.Sheets.Stock.D2.f).toBe('SUMIFS(Ledger!E:E,Ledger!C:C,A2)');
     expect(wb.Sheets.Stock.K2.f).toBe('SUM(H2:J2)'); // three platforms switched on
     expect(wb.Sheets.Stock.L2.f).toBe('D2-K2');
@@ -96,7 +96,7 @@ describe('shipments to the warehouse and the daily dispatch tracker', () => {
   it('accepts a shipment to the warehouse only for products in the item list', () => {
     const pool = buildPool(book());
     expect(inwardProblem(pool, [{ code: 'B2', qty: 60 }])).toBeNull();
-    expect(inwardProblem(pool, [{ code: 'ZZ', qty: 1 }])).toMatch(/not in the item list/);
+    expect(inwardProblem(pool, [{ code: 'ZZ', qty: 1 }])).toMatch(/not in the product list/);
     expect(inwardProblem(pool, [{ code: 'B2', qty: 0 }])).toMatch(/at least one product/);
     expect(forPlatforms(pool, ['Blinkit']).inwards).toHaveLength(1); // every client contact sees what is on its way in
   });

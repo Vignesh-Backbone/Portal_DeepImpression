@@ -1,10 +1,12 @@
 import { redirect } from 'next/navigation';
-import { buildPool, CHANNELS, forPlatforms, STATUS_LABEL } from '@/lib/wms/pool';
+import { buildPool, CHANNELS, channelPlatform, forPlatforms, STATUS_LABEL } from '@/lib/wms/pool';
+import { MovementsReport } from '@/components/wms/MovementsReport';
+import { UnsellableTable } from '@/components/wms/StockActions';
 import { readBook } from '@/lib/wms/poolSheet';
 import { poolViewer } from '@/lib/wms/poolAccess';
 import { Docs } from '@/components/wms/BookShipment';
 import { Frame, Message } from '../Frame';
-import { Booking, CancelInward, CancelPlan, Sending } from './Booking';
+import { AddProduct, Booking, CancelInward, CancelPlan, Sending } from './Booking';
 import { DailyTable } from '@/components/wms/DailyTable';
 
 export const dynamic = 'force-dynamic';
@@ -27,7 +29,9 @@ export default async function ClientWarehousePage(props: { searchParams: Promise
   const whole = buildPool(book);
   const pool = forPlatforms(whole, platforms);
   const catalogue = whole.items.map((i) => ({ code: i.code, name: i.name }));
-  const myChannels = Object.keys(CHANNELS).filter((c) => pool.platforms.includes(CHANNELS[c]));
+  const brands = [...new Set(whole.items.map((i) => i.brand).filter(Boolean))];
+  const myChannels = Object.keys(CHANNELS).filter((c) => pool.platforms.includes(channelPlatform(whole.platforms, c)));
+  const mine = whole.items.filter((i) => i.review === 'CLIENT');
   const q = viewer.preview ? `?as=${encodeURIComponent(viewer.client.id)}` : '';
   const open = pool.shipments.filter((s) => s.status === 'PLANNED' || s.status === 'DISPATCHED');
   const totals = pool.items.reduce((t, i) => ({ allocated: t.allocated + i.allocated, blocked: t.blocked + i.blocked }), { allocated: 0, blocked: 0 });
@@ -41,7 +45,8 @@ export default async function ClientWarehousePage(props: { searchParams: Promise
         {[['Allocated to you', n(totals.allocated)], ['Blocked in shipment plans', n(totals.blocked)], ['Free to plan', n(totals.allocated - totals.blocked)], ['Shipments in progress', n(open.length)]].map(([a, b]) => <div key={a} className="rounded-xl border border-gray-200 bg-white p-4"><p className="text-xs uppercase tracking-wide text-gray-500">{a}</p><p className="mt-1 text-2xl font-semibold text-gray-900">{b}</p></div>)}
       </div>
 
-      <div className="mt-6 space-y-3"><Booking items={pool.items} platforms={pool.platforms} entities={pool.entities} preview={viewer.preview} /><Sending items={catalogue} entities={pool.entities} preview={viewer.preview} /></div>
+      <div className="mt-6 space-y-3"><Booking items={pool.items} platforms={pool.platforms} entities={pool.entities} preview={viewer.preview} /><Sending items={catalogue} entities={pool.entities} platforms={pool.platforms} brands={brands} preview={viewer.preview} /><AddProduct brands={brands} preview={viewer.preview} /></div>
+      {mine.length > 0 && <p className="mt-3 text-xs text-gray-500">Products added by your team and waiting for Backbone to check: {mine.map((i) => `${i.name} (${i.code})`).join(', ')}.</p>}
 
       <h2 className="mt-8 text-base font-semibold text-gray-900">Your stock</h2>
       {pool.items.length === 0 ? <p className="mt-3 rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-600">No stock has been allocated to your platform yet.</p> : (
@@ -104,6 +109,16 @@ export default async function ClientWarehousePage(props: { searchParams: Promise
           ))}
         </div>
       )}
+
+      {pool.items.some((i) => i.unsellable > 0) && <>
+        <h2 className="mt-8 text-base font-semibold text-gray-900">Damaged and returns</h2>
+        <p className="mt-1 text-sm text-gray-600">Units of your platforms that cannot be sold now: damaged, or returned and waiting for the Backbone team to inspect them. Good units go back to your stock after inspection.</p>
+        <div className="mt-3"><UnsellableTable pool={pool} /></div>
+      </>}
+
+      <h2 className="mt-8 text-base font-semibold text-gray-900">Stock movements</h2>
+      <p className="mt-1 text-sm text-gray-600">Every movement in and out of your locations: inwards, moves, dispatches, damage, returns and inspections. Filter it and download it as a report.</p>
+      <div className="mt-3"><MovementsReport moves={pool.movements} fileName="backbone-warehouse-movements" /></div>
 
       {myChannels.length > 0 && <>
         <h2 className="mt-8 text-base font-semibold text-gray-900">Daily dispatches</h2>

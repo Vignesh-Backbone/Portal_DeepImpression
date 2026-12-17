@@ -1,5 +1,7 @@
 'use client';
 
+import { channelPlatform } from '@/lib/wms/pool';
+
 import { useMemo, useState } from 'react';
 import { CheckCircle2, Download, Link2, Loader2 } from 'lucide-react';
 import { itemsFor, planDay, readSkuMap } from '@/lib/wms/orderSync';
@@ -107,7 +109,7 @@ export function PulledOrders({ pool, connected, admin, busy, run, pickups = [], 
                 <div className="flex gap-2">
                   <button className="text-xs text-gray-500 hover:text-gray-800" disabled={busy} onClick={() => { if (window.confirm(`Leave out the ${g.orders} orders of ${day(g.date)} (${g.channel})? They take no stock and are not pulled again.`)) run({ action: 'skip-drafts', ids: g.draftIds }, 'Left out.'); }}>Leave out</button>
                   <button className={primary} disabled={busy || g.unmatched.length > 0} title={g.unmatched.length ? 'Match the SKUs first' : undefined}
-                    onClick={() => { if (window.confirm(`Confirm ${day(g.date)} ${g.channel}: ${n(units)} units leave the warehouse and come off D2C & CRED?`)) run({ action: 'confirm-day', date: g.date, channel: g.channel, entity }, 'Day confirmed: stock updated.'); }}>
+                    onClick={() => { if (window.confirm(`Confirm ${day(g.date)} ${g.channel}: ${n(units)} units leave the warehouse and come off ${channelPlatform(pool.platforms, g.channel)}?`)) run({ action: 'confirm-day', date: g.date, channel: g.channel, entity }, 'Day confirmed: stock updated.'); }}>
                     {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}Confirm day
                   </button>
                 </div>
