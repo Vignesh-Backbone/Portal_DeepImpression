@@ -39,11 +39,11 @@ export async function POST(req: NextRequest) {
   const d = p.data;
   const brand = await prisma.retailBrand.findUnique({ where: { id: d.brandId } });
   if (!brand) return bad('That brand was not found.');
-  const partner = (await prisma.retailPartner.findFirst({ where: { name: { equals: d.partnerName, mode: 'insensitive' } } }))
-    ?? (await prisma.retailPartner.create({ data: { name: d.partnerName } }));
+  const partner = await prisma.retailPartner.findFirst({ where: { name: { equals: d.partnerName, mode: 'insensitive' }, active: true } });
+  if (!partner) return bad('Pick a retail partner from the list (add new ones in Brands & products).');
   const dup = await prisma.retailOrder.findFirst({ where: { partnerId: partner.id, brandId: brand.id, partnerPoNo: d.partnerPoNo, cancelledAt: null }, select: { number: true } });
   if (dup) return bad(`This PO is already in Desk as ${dup.number}. Open it to send a corrected PO.`);
-  const lines = await checkAgainstMaster(brand, d.lines, d.pricesExGst);
+  const lines = await checkAgainstMaster(brand, d.lines, d.pricesExGst, partner.id);
   const base = {
     number: await nextOrderNumber(), partnerId: partner.id, partnerName: partner.name, partnerPoNo: d.partnerPoNo, partnerPoDate: d.partnerPoDate,
     pricesExGst: d.pricesExGst, brandId: brand.id, brandName: brand.name, delivery: d.delivery, lines: json(lines), notes: d.notes || null,

@@ -7,13 +7,18 @@ import { saveLedgerEntry } from '@/lib/finance/ledger';
 import { safeFileName, sniffFile } from '@/lib/fileSafety';
 import { RetailError } from './access';
 import {
-  addDays, checkLines, issuesIn, orderMoney, stageOf, type Appointment, type BrandTerms, type Discrepancy, type MasterProduct, type Payout,
+  DEFAULT_PARTNERS, addDays, checkLines, termsFor, issuesIn, orderMoney, stageOf, type Appointment, type BrandTerms, type Discrepancy, type MasterProduct, type Payout,
   type POInputLine, type Receipt, type RetailLine,
 } from './math';
 
-export const termsOf = (b: RetailBrand): BrandTerms => ({
-  rkMargin: b.rkMargin, commissionPct: b.commissionPct, commissionBase: b.commissionBase, ixdPerUnit: b.ixdPerUnit, ixdUpfront: b.ixdUpfront, defaultGst: b.defaultGst,
-});
+export const termsOf = (b: RetailBrand, partnerId?: string | null): BrandTerms => termsFor(b, partnerId);
+
+/** Makes sure RK World (Amazon) and Flipkart Minutes (Flipkart) exist; never changes ones already there. */
+export async function ensurePartners() {
+  const have = await prisma.retailPartner.findMany({ select: { name: true } });
+  const names = new Set(have.map((p) => p.name.toLowerCase()));
+  for (const p of DEFAULT_PARTNERS) if (!names.has(p.name.toLowerCase())) await prisma.retailPartner.create({ data: { ...p } }).catch(() => null);
+}
 
 export const arr = <T>(v: Prisma.JsonValue | null | undefined): T[] => (Array.isArray(v) ? (v as unknown as T[]) : []);
 export const obj = <T>(v: Prisma.JsonValue | null | undefined): T | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as unknown as T) : null);
@@ -43,8 +48,8 @@ export async function nextOrderNumber(now = new Date()): Promise<string> {
 }
 
 /** Lines checked against the master as it is today. */
-export async function checkAgainstMaster(brand: RetailBrand, input: POInputLine[], pricesExGst: boolean) {
-  return checkLines(input, await productsOf(brand.id), termsOf(brand), pricesExGst);
+export async function checkAgainstMaster(brand: RetailBrand, input: POInputLine[], pricesExGst: boolean, partnerId: string) {
+  return checkLines(input, await productsOf(brand.id), termsOf(brand, partnerId), pricesExGst);
 }
 
 /** Everything that follows from the order's data: the stage, the issue count and when the partner must pay. */

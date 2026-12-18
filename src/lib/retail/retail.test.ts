@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkLines, issuesIn, orderMoney, parsePasted, payoutFor, stageOf, unitPrices, addDays, type MasterProduct } from './math';
+import { checkLines, issuesIn, orderMoney, parsePasted, payoutFor, stageOf, unitPrices, addDays, marginFor, termsFor, DEFAULT_PARTNERS, type MasterProduct } from './math';
 import { readWorkbook } from './importMaster';
 
 const terms = { rkMargin: 0.35, commissionPct: 0.05, commissionBase: 'EX', ixdPerUnit: 5, ixdUpfront: true, defaultGst: 0.18 };
@@ -126,5 +126,25 @@ describe('master workbook import', () => {
   it('refuses products of a brand with no settings row', () => {
     const bad = { ...sheets, 'Internal Master': [...sheets['Internal Master'].slice(0, 3), [1, 'Ghost', '', '', '', 'X1', 1, 100, 1, 0.05]] };
     expect(() => readWorkbook(bad)).toThrow(/Ghost/);
+  });
+});
+
+describe('partners', () => {
+  const brand = { rkMargin: 0.35, commissionPct: 0.05, commissionBase: 'EX', ixdPerUnit: 5, ixdUpfront: true, defaultGst: 0.18, partnerMargins: { fk: 0.3 } };
+  it('has RK World (Amazon) and Flipkart Minutes (Flipkart)', () => {
+    expect(DEFAULT_PARTNERS.map((p) => `${p.name}/${p.channel}`)).toEqual(['RK World/Amazon', 'Flipkart Minutes/Flipkart']);
+  });
+  it('uses the brand margin for a partner unless it has its own', () => {
+    expect(marginFor(brand, 'rk')).toBe(0.35);
+    expect(marginFor(brand, 'fk')).toBe(0.3);
+    expect(marginFor({ rkMargin: 0.35, partnerMargins: null }, 'fk')).toBe(0.35);
+    expect(marginFor({ rkMargin: 0.35, partnerMargins: { fk: 'x' } }, 'fk')).toBe(0.35);
+  });
+  it('checks a Flipkart Minutes PO at its own margin', () => {
+    const products: MasterProduct[] = [{ id: 'p', sku: 'A1', asin: null, name: null, sellingPrice: 1000, gstRate: 0.18, active: true }];
+    const [ok] = checkLines([{ sku: 'A1', qty: 2, price: 700 }], products, termsFor(brand, 'fk'), false);
+    expect(ok.issue).toBeNull();
+    const [held] = checkLines([{ sku: 'A1', qty: 2, price: 700 }], products, termsFor(brand, 'rk'), false);
+    expect(held.issue).toMatch(/master 650/);
   });
 });

@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 import { prisma } from '@/lib/prisma';
 import { bad, canApprovePayout, canEditMasters, requireRetail } from '@/lib/retail/access';
 import { readWorkbook, type Grid } from '@/lib/retail/importMaster';
+import { ensurePartners } from '@/lib/retail/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,6 +11,7 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   const { user, error } = await requireRetail();
   if (error) return error;
+  await ensurePartners();
   const [brands, products, partners, clients] = await Promise.all([
     prisma.retailBrand.findMany({ orderBy: { name: 'asc' } }),
     prisma.retailProduct.findMany({ orderBy: [{ brandId: 'asc' }, { name: 'asc' }] }),
@@ -57,6 +59,6 @@ export async function POST(req: NextRequest) {
     if (existing) { await prisma.retailProduct.update({ where: { id: existing.id }, data }); productsUpdated++; }
     else { await prisma.retailProduct.create({ data: { brandId, sku: p.sku, ...data } }); productsNew++; }
   }
-  if (!(await prisma.retailPartner.count())) await prisma.retailPartner.create({ data: { name: 'RK World', paymentDays: 45 } });
+  await ensurePartners();
   return NextResponse.json({ data: { brands: parsed.brands.length, brandsNew, productsNew, productsUpdated, skipped: parsed.skipped } });
 }

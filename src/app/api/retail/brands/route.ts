@@ -15,6 +15,7 @@ const schema = z.object({
   rkMargin: pct, commissionPct: pct, commissionBase: z.enum(['EX', 'INCL']),
   ixdPerUnit: z.number().min(0).max(1000), ixdUpfront: z.boolean(), defaultGst: z.number().min(0).max(0.4),
   payoutDays: z.number().int().min(0).max(90), active: z.boolean(),
+  partnerMargins: z.record(z.string(), pct).optional(), // per partner; a partner left out uses rkMargin
 });
 
 /** Adds or changes a brand and its margins (Vineeth, Anju or Waseem). Orders already made keep their prices. */
@@ -26,7 +27,7 @@ export async function POST(req: NextRequest) {
   const p = schema.safeParse(await req.json().catch(() => null));
   if (!p.success) return bad(p.error.issues[0]?.message ?? 'Check the form.');
   const { id, ...d } = p.data;
-  const data = { ...d, legalName: d.legalName || null, gstin: d.gstin || null, address: d.address || null, email: d.email || null, clientId: d.clientId || null, updatedByName: user.name };
+  const data = { ...d, partnerMargins: d.partnerMargins ?? undefined, legalName: d.legalName || null, gstin: d.gstin || null, address: d.address || null, email: d.email || null, clientId: d.clientId || null, updatedByName: user.name };
   const clash = await prisma.retailBrand.findFirst({ where: { name: { equals: d.name, mode: 'insensitive' }, ...(id ? { NOT: { id } } : {}) }, select: { id: true } });
   if (clash) return bad('There is already a brand with that name.');
   const row = id ? await prisma.retailBrand.update({ where: { id }, data }) : await prisma.retailBrand.create({ data });

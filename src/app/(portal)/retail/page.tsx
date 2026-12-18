@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Retail: partner POs (RK World) from the PO to the brand's payout, and the masters the prices are checked against.
+ * Retail: partner POs (RK World for Amazon, Flipkart Minutes for Flipkart) from the PO to the brand's payout, and the masters the prices are checked against.
  * Admins and the Operations team (Waseem and team). Rules: src/lib/retail/math.ts and access.ts.
  */
 import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -10,11 +10,11 @@ import { AlertTriangle, FileUp, Loader2, Pencil, Plus, Printer, Upload, X } from
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import {
-  STAGE_LABEL, checkLines, gstOf, orderMoney, parsePasted, unitPrices, type Appointment, type BrandTerms, type Discrepancy, type Payout, type Receipt,
+  CHANNELS, STAGE_LABEL, checkLines, gstOf, termsFor, orderMoney, parsePasted, unitPrices, type Appointment, type BrandTerms, type Discrepancy, type Payout, type Receipt,
   type RetailLine, type Stage,
 } from '@/lib/retail/math';
 
-interface Brand extends BrandTerms { id: string; name: string; legalName: string | null; gstin: string | null; address: string | null; email: string | null; clientId: string | null; payoutDays: number; active: boolean; updatedByName: string | null }
+interface Brand extends BrandTerms { id: string; name: string; partnerMargins: Record<string, number> | null; legalName: string | null; gstin: string | null; address: string | null; email: string | null; clientId: string | null; payoutDays: number; active: boolean; updatedByName: string | null }
 interface Product { id: string; brandId: string; sku: string; asin: string | null; name: string | null; category: string | null; mrp: number | null; sellingPrice: number; gstRate: number | null; active: boolean }
 interface FileRef { kind: string; fileId: string; name: string; at: string; by: string }
 interface Order {
@@ -24,7 +24,8 @@ interface Order {
   appointments: Appointment[]; grn: { date: string; no: string | null } | null; paymentDueOn: string | null; receipts: Receipt[]; payouts: Payout[]; discrepancies: Discrepancy[]; files: FileRef[];
   notes: string | null; cancelledAt: string | null; cancelReason: string | null; createdByName: string; createdAt: string;
 }
-interface Masters { brands: Brand[]; products: Product[]; partners: { id: string; name: string; paymentDays: number }[]; clients: { id: string; name: string }[]; canEdit: boolean; canApprove: boolean }
+interface Partner { id: string; name: string; channel: string; paymentDays: number; active: boolean; updatedByName: string | null }
+interface Masters { brands: Brand[]; products: Product[]; partners: Partner[]; clients: { id: string; name: string }[]; canEdit: boolean; canApprove: boolean }
 
 const input = 'w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-white';
 const label = 'mb-1 block text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-violet-300/55';
@@ -178,11 +179,13 @@ function Orders({ orders, onOpen }: { orders: Order[]; onOpen: (id: string) => v
 
 function NewOrder({ m, onClose, onSaved }: { m: Masters; onClose: () => void; onSaved: (o: Order) => void }) {
   const brands = m.brands.filter((b) => b.active);
-  const [f, setF] = useState({ partnerName: m.partners[0]?.name ?? 'RK World', partnerPoNo: '', partnerPoDate: today(), pricesExGst: false, brandId: brands[0]?.id ?? '', delivery: 'BRAND' as 'BRAND' | 'BACKBONE', paste: '', notes: '' });
+  const partners = m.partners.filter((p) => p.active);
+  const [f, setF] = useState({ partnerName: partners[0]?.name ?? '', partnerPoNo: '', partnerPoDate: today(), pricesExGst: false, brandId: brands[0]?.id ?? '', delivery: 'BRAND' as 'BRAND' | 'BACKBONE', paste: '', notes: '' });
   const [busy, setBusy] = useState(false);
   const brand = brands.find((b) => b.id === f.brandId);
+  const partner = partners.find((p) => p.name === f.partnerName);
   const parsed = useMemo(() => parsePasted(f.paste), [f.paste]);
-  const preview = useMemo(() => brand ? checkLines(parsed.lines, m.products.filter((p) => p.brandId === brand.id), brand, f.pricesExGst) : [], [parsed, brand, m.products, f.pricesExGst]);
+  const preview = useMemo(() => brand ? checkLines(parsed.lines, m.products.filter((p) => p.brandId === brand.id), termsFor(brand, partner?.id), f.pricesExGst) : [], [parsed, brand, partner, m.products, f.pricesExGst]);
   const save = async () => {
     setBusy(true);
     try { onSaved(await api<Order>('/api/retail/orders', { method: 'POST', body: { ...f, lines: parsed.lines } })); toast.success('PO recorded'); }
@@ -191,7 +194,7 @@ function NewOrder({ m, onClose, onSaved }: { m: Masters; onClose: () => void; on
   return (
     <Dialog title="New partner PO" onClose={onClose} wide>
       <div className="grid gap-3 md:grid-cols-3">
-        <Field l="Partner"><input className={input} list="partners" value={f.partnerName} onChange={(e) => setF({ ...f, partnerName: e.target.value })} /><datalist id="partners">{m.partners.map((p) => <option key={p.id} value={p.name} />)}</datalist></Field>
+        <Field l="Partner"><select className={input} value={f.partnerName} onChange={(e) => setF({ ...f, partnerName: e.target.value })}>{partners.map((p) => <option key={p.id} value={p.name}>{p.name} ({p.channel})</option>)}</select></Field>
         <Field l="Partner PO no"><input className={input} value={f.partnerPoNo} onChange={(e) => setF({ ...f, partnerPoNo: e.target.value })} /></Field>
         <Field l="PO date"><input type="date" className={input} value={f.partnerPoDate} onChange={(e) => setF({ ...f, partnerPoDate: e.target.value })} /></Field>
         <Field l="Brand"><select className={input} value={f.brandId} onChange={(e) => setF({ ...f, brandId: e.target.value })}>{brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
@@ -205,7 +208,7 @@ function NewOrder({ m, onClose, onSaved }: { m: Masters; onClose: () => void; on
       {preview.length > 0 && <LinesTable lines={preview} />}
       {preview.some((l) => l.issue) && <p className="mt-2 flex items-center gap-1.5 text-sm text-red-700"><AlertTriangle className="h-4 w-4" /> Mismatches: the order will be saved on hold until a corrected PO comes.</p>}
       <Field l="Notes" className="mt-3"><input className={input} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
-      <div className="mt-4 flex justify-end gap-2"><button className={ghost} onClick={onClose}>Cancel</button><button className={primary} disabled={busy || !parsed.lines.length || !f.partnerPoNo} onClick={save}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} Save PO</button></div>
+      <div className="mt-4 flex justify-end gap-2"><button className={ghost} onClick={onClose}>Cancel</button><button className={primary} disabled={busy || !parsed.lines.length || !f.partnerPoNo || !partner} onClick={save}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} Save PO</button></div>
     </Dialog>
   );
 }
@@ -453,8 +456,11 @@ function MastersView({ m, reload }: { m: Masters; reload: () => Promise<void> })
   const [brandId, setBrandId] = useState(m.brands[0]?.id ?? '');
   const [editBrand, setEditBrand] = useState<Brand | 'new' | null>(null);
   const [editProduct, setEditProduct] = useState<Product | 'new' | null>(null);
+  const [editPartner, setEditPartner] = useState<Partner | 'new' | null>(null);
+  const [priceFor, setPriceFor] = useState(m.partners.find((p) => p.active)?.id ?? '');
   const [busy, setBusy] = useState(false);
   const brand = m.brands.find((b) => b.id === brandId);
+  const terms = brand ? termsFor(brand, priceFor) : null;
   const products = m.products.filter((p) => p.brandId === brandId);
   const importFile = async (file: File | undefined) => {
     if (!file) return;
@@ -468,6 +474,20 @@ function MastersView({ m, reload }: { m: Masters; reload: () => Promise<void> })
   };
   return (
     <div className="space-y-4">
+      <div className={cn(card, 'p-4')}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className={cn('text-sm font-semibold', strong)}>Retail partners</p>
+          {m.canEdit && <button className={ghost} onClick={() => setEditPartner('new')}><Plus className="h-4 w-4" /> Partner</button>}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {m.partners.map((p) => (
+            <div key={p.id} className={cn('flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-1.5 text-sm dark:border-white/10', !p.active && 'opacity-50')}>
+              <span className={strong}>{p.name}</span><span className={muted}>{p.channel} · pays {p.paymentDays} days after GRN{p.active ? '' : ' · off'}</span>
+              {m.canEdit && <button aria-label={`Edit ${p.name}`} className="rounded p-1 hover:bg-gray-100 dark:hover:bg-white/10" onClick={() => setEditPartner(p)}><Pencil className="h-3.5 w-3.5" /></button>}
+            </div>
+          ))}
+        </div>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         {m.brands.map((b) => <button key={b.id} onClick={() => setBrandId(b.id)} className={cn(ghost, brandId === b.id && 'border-brand text-brand', !b.active && 'opacity-60')}>{b.name}</button>)}
         {m.canEdit && <>
@@ -482,16 +502,17 @@ function MastersView({ m, reload }: { m: Masters; reload: () => Promise<void> })
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className={cn('text-base font-semibold', strong)}>{brand.name} <span className={cn('text-sm font-normal', muted)}>{brand.legalName}</span></p>
-              <p className={cn('text-sm', muted)}>Partner margin {pc(brand.rkMargin)} · Backbone commission {pc(brand.commissionPct)} on {brand.commissionBase === 'EX' ? 'value before GST' : 'value incl. GST'} · IXD ₹{brand.ixdPerUnit}/unit {brand.ixdUpfront ? 'taken off upfront' : 'not taken off'} · default GST {pc(brand.defaultGst)} · brand paid {brand.payoutDays} days after receipt</p>
+              <p className={cn('text-sm', muted)}>Partner margin {m.partners.filter((p) => p.active).map((p) => `${p.name} ${pc(termsFor(brand, p.id).rkMargin)}`).join(', ') || pc(brand.rkMargin)} · Backbone commission {pc(brand.commissionPct)} on {brand.commissionBase === 'EX' ? 'value before GST' : 'value incl. GST'} · IXD ₹{brand.ixdPerUnit}/unit {brand.ixdUpfront ? 'taken off upfront' : 'not taken off'} · default GST {pc(brand.defaultGst)} · brand paid {brand.payoutDays} days after receipt</p>
               <p className={cn('text-sm', muted)}>GSTIN {brand.gstin ?? '—'} · client dashboard: {m.clients.find((c) => c.id === brand.clientId)?.name ?? 'not linked'}{brand.updatedByName ? ` · last changed by ${brand.updatedByName}` : ''}</p>
             </div>
             {m.canEdit && <div className="flex gap-2"><button className={ghost} onClick={() => setEditBrand(brand)}><Pencil className="h-4 w-4" /> Edit brand</button><button className={ghost} onClick={() => setEditProduct('new')}><Plus className="h-4 w-4" /> Product</button></div>}
           </div>
+          {m.partners.length > 1 && <div className="mt-3 flex items-center gap-2 text-sm"><span className={muted}>Prices for</span><select className={cn(input, 'w-auto py-1')} value={priceFor} onChange={(e) => setPriceFor(e.target.value)}>{m.partners.filter((p) => p.active).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>}
           <div className="mt-3 overflow-x-auto">
             <table className="w-full">
               <thead><tr><th className={th}>SKU / ASIN</th><th className={th}>Product</th><th className={cn(th, 'text-right')}>MRP</th><th className={cn(th, 'text-right')}>Selling price</th><th className={cn(th, 'text-right')}>GST</th><th className={cn(th, 'text-right')}>Partner price</th><th className={cn(th, 'text-right')}>Brand price ex-GST</th><th className={cn(th, 'text-right')}>Margin / unit</th><th /></tr></thead>
               <tbody>
-                {products.map((p) => { const u = unitPrices(p.sellingPrice, gstOf(p, brand), brand); return (
+                {products.map((p) => { const u = unitPrices(p.sellingPrice, gstOf(p, brand), terms ?? brand); return (
                   <tr key={p.id} className={cn('border-t border-gray-50 dark:border-white/5', !p.active && 'opacity-50')}>
                     <td className={td}>{p.sku}<span className={cn('block text-xs', muted)}>{p.asin}</span></td>
                     <td className={td}>{p.name}<span className={cn('block text-xs', muted)}>{p.category}</span></td>
@@ -506,23 +527,26 @@ function MastersView({ m, reload }: { m: Masters; reload: () => Promise<void> })
           </div>
         </div>
       )}
-      {editBrand && <BrandForm b={editBrand === 'new' ? null : editBrand} clients={m.clients} onClose={() => setEditBrand(null)} onSaved={async (b) => { setEditBrand(null); setBrandId(b.id); await reload(); }} />}
+      {editPartner && <PartnerForm p={editPartner === 'new' ? null : editPartner} onClose={() => setEditPartner(null)} onSaved={async () => { setEditPartner(null); await reload(); }} />}
+      {editBrand && <BrandForm b={editBrand === 'new' ? null : editBrand} partners={m.partners} clients={m.clients} onClose={() => setEditBrand(null)} onSaved={async (b) => { setEditBrand(null); setBrandId(b.id); await reload(); }} />}
       {editProduct && brand && <ProductForm p={editProduct === 'new' ? null : editProduct} brand={brand} onClose={() => setEditProduct(null)} onSaved={async () => { setEditProduct(null); await reload(); }} />}
     </div>
   );
 }
 
-function BrandForm({ b, clients, onClose, onSaved }: { b: Brand | null; clients: Masters['clients']; onClose: () => void; onSaved: (b: Brand) => Promise<void> }) {
+function BrandForm({ b, partners, clients, onClose, onSaved }: { b: Brand | null; partners: Partner[]; clients: Masters['clients']; onClose: () => void; onSaved: (b: Brand) => Promise<void> }) {
   const [f, setF] = useState({
     name: b?.name ?? '', legalName: b?.legalName ?? '', gstin: b?.gstin ?? '', address: b?.address ?? '', email: b?.email ?? '', clientId: b?.clientId ?? '',
     rkMargin: String((b?.rkMargin ?? 0.35) * 100), commissionPct: String((b?.commissionPct ?? 0.05) * 100), commissionBase: b?.commissionBase ?? 'EX',
     ixdPerUnit: String(b?.ixdPerUnit ?? 5), ixdUpfront: b?.ixdUpfront ?? true, defaultGst: String((b?.defaultGst ?? 0.18) * 100), payoutDays: String(b?.payoutDays ?? 7), active: b?.active ?? true,
   });
+  const [margins, setMargins] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(b?.partnerMargins ?? {}).map(([k, v]) => [k, String(Math.round(v * 1000) / 10)])));
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
     try {
-      const row = await api<Brand>('/api/retail/brands', { method: 'POST', body: { id: b?.id, ...f, rkMargin: num(f.rkMargin) / 100, commissionPct: num(f.commissionPct) / 100, ixdPerUnit: num(f.ixdPerUnit), defaultGst: num(f.defaultGst) / 100, payoutDays: Math.floor(num(f.payoutDays)) } });
+      const partnerMargins = Object.fromEntries(Object.entries(margins).filter(([, v]) => v.trim() !== '').map(([k, v]) => [k, num(v) / 100]));
+      const row = await api<Brand>('/api/retail/brands', { method: 'POST', body: { id: b?.id, ...f, partnerMargins, rkMargin: num(f.rkMargin) / 100, commissionPct: num(f.commissionPct) / 100, ixdPerUnit: num(f.ixdPerUnit), defaultGst: num(f.defaultGst) / 100, payoutDays: Math.floor(num(f.payoutDays)) } });
       toast.success('Brand saved'); await onSaved(row);
     } catch (e) { toast.error(e instanceof Error ? e.message : 'Could not save.'); } finally { setBusy(false); }
   };
@@ -532,7 +556,8 @@ function BrandForm({ b, clients, onClose, onSaved }: { b: Brand | null; clients:
       <div className="grid grid-cols-2 gap-3">
         {t('name', 'Brand')}{t('legalName', 'Legal name')}{t('gstin', 'GSTIN')}{t('email', 'PO email')}
         <Field l="Address" className="col-span-2"><input className={input} value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></Field>
-        {t('rkMargin', 'Partner margin %', 'number')}{t('commissionPct', 'Backbone commission %', 'number')}
+        {t('rkMargin', 'Partner margin % (default)', 'number')}{t('commissionPct', 'Backbone commission %', 'number')}
+        {partners.filter((p) => p.active).map((p) => <Field key={p.id} l={`${p.name} margin % (blank = default)`}><input type="number" className={input} value={margins[p.id] ?? ''} placeholder={f.rkMargin} onChange={(e) => setMargins({ ...margins, [p.id]: e.target.value })} /></Field>)}
         <Field l="Commission on"><select className={input} value={f.commissionBase} onChange={(e) => setF({ ...f, commissionBase: e.target.value })}><option value="EX">Value before GST</option><option value="INCL">Value incl. GST</option></select></Field>
         {t('ixdPerUnit', 'IXD ₹ per unit', 'number')}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.ixdUpfront} onChange={(e) => setF({ ...f, ixdUpfront: e.target.checked })} /> Take IXD off the brand price upfront</label>
@@ -567,6 +592,30 @@ function ProductForm({ p, brand, onClose, onSaved }: { p: Product | null; brand:
       </div>
       {u && <p className={cn('mt-3 text-sm', muted)}>Partner price {rs(u.partnerIncl)} incl. GST · brand price {rs(u.brandEx)} ex-GST ({rs(u.brandIncl)} incl.) · Backbone keeps {rs(u.margin)} per unit</p>}
       <div className="mt-4 flex justify-end gap-2"><button className={ghost} onClick={onClose}>Cancel</button><button className={primary} disabled={busy || !f.sku || !(sp > 0)} onClick={save}>Save</button></div>
+    </Dialog>
+  );
+}
+
+function PartnerForm({ p, onClose, onSaved }: { p: Partner | null; onClose: () => void; onSaved: () => Promise<void> }) {
+  const [f, setF] = useState({ name: p?.name ?? '', channel: p?.channel ?? 'Amazon', paymentDays: String(p?.paymentDays ?? 45), active: p?.active ?? true });
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api('/api/retail/partners', { method: 'POST', body: { id: p?.id, ...f, paymentDays: Math.floor(num(f.paymentDays)) } });
+      toast.success('Partner saved'); await onSaved();
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Could not save.'); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog title={p ? `Edit ${p.name}` : 'New retail partner'} onClose={onClose}>
+      <div className="grid grid-cols-2 gap-3">
+        <Field l="Partner"><input className={input} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        <Field l="Marketplace"><select className={input} value={f.channel} onChange={(e) => setF({ ...f, channel: e.target.value })}>{CHANNELS.map((c) => <option key={c} value={c}>{c}</option>)}</select></Field>
+        <Field l="Pays (days after GRN)"><input type="number" className={input} value={f.paymentDays} onChange={(e) => setF({ ...f, paymentDays: e.target.value })} /></Field>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Active</label>
+      </div>
+      <p className={cn('mt-3 text-xs', muted)}>Each brand can have its own margin for this partner (Edit brand). New partner POs use the payment days from here.</p>
+      <div className="mt-4 flex justify-end gap-2"><button className={ghost} onClick={onClose}>Cancel</button><button className={primary} disabled={busy || !f.name} onClick={save}>Save</button></div>
     </Dialog>
   );
 }

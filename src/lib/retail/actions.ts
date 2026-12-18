@@ -23,14 +23,14 @@ export async function applyAction(o: RetailOrder, a: Action, by: Actor): Promise
   switch (a.action) {
     case 'correctPo': {
       need(!obj(o.brandPo), 'The PO has already gone to the brand. Cancel this order and record the new PO instead.');
-      const fresh = await checkAgainstMaster(brand!, a.lines, a.pricesExGst);
+      const fresh = await checkAgainstMaster(brand!, a.lines, a.pricesExGst, o.partnerId);
       data = { partnerPoNo: a.partnerPoNo, partnerPoDate: a.partnerPoDate, pricesExGst: a.pricesExGst, lines: json(fresh) };
       break;
     }
     case 'recheck': {
       need(!obj(o.brandPo), 'The PO has already gone to the brand.');
       const input = lines.map((l) => ({ sku: l.sku, asin: l.asin, qty: l.qty, price: o.pricesExGst ? l.poPrice / (1 + l.gstRate) : l.poPrice }));
-      data = { lines: json(await checkAgainstMaster(brand!, input, o.pricesExGst)) };
+      data = { lines: json(await checkAgainstMaster(brand!, input, o.pricesExGst, o.partnerId)) };
       break;
     }
     case 'brandPo':

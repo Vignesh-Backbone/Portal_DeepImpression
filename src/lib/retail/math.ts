@@ -27,6 +27,24 @@ export interface BrandTerms {
   defaultGst: number;
 }
 
+/** The two partners Backbone sells through (Vineeth, 18 Dec 2026). Created in Desk when missing; payment days are editable. */
+export const DEFAULT_PARTNERS = [
+  { name: 'RK World', channel: 'Amazon', paymentDays: 45 },
+  { name: 'Flipkart Minutes', channel: 'Flipkart', paymentDays: 45 },
+] as const;
+export const CHANNELS = ['Amazon', 'Flipkart', 'Other'] as const;
+
+/** The margin a partner takes on this brand: the brand's own margin for that partner, else the brand's default margin. */
+export function marginFor(b: { rkMargin: number; partnerMargins?: unknown }, partnerId?: string | null): number {
+  const m = b.partnerMargins && typeof b.partnerMargins === 'object' && partnerId ? (b.partnerMargins as Record<string, unknown>)[partnerId] : undefined;
+  return typeof m === 'number' && m >= 0 && m < 1 ? m : b.rkMargin;
+}
+
+/** The brand's terms as they apply to one partner's POs. */
+export function termsFor<T extends BrandTerms & { partnerMargins?: unknown }>(b: T, partnerId?: string | null): BrandTerms {
+  return { rkMargin: marginFor(b, partnerId), commissionPct: b.commissionPct, commissionBase: b.commissionBase, ixdPerUnit: b.ixdPerUnit, ixdUpfront: b.ixdUpfront, defaultGst: b.defaultGst };
+}
+
 export interface UnitPrices {
   gstRate: number;
   partnerIncl: number;

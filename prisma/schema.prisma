@@ -2381,7 +2381,8 @@ model RetailBrand {
   address        String?
   email          String?
   clientId       String?  // the Desk client: its logins see this brand's retail orders on the client dashboard
-  rkMargin       Float    // the partner's margin on the selling price (0.35)
+  rkMargin       Float    // the partner's margin on the selling price (0.35): the default for every partner
+  partnerMargins Json?    // { [RetailPartner.id]: 0.30 } a different margin for one partner (Flipkart Minutes may differ from RK World)
   commissionPct  Float    // Backbone's commission (0.05)
   commissionBase String   @default("EX") // EX = on the value before GST | INCL = including GST
   ixdPerUnit     Float    @default(5)
@@ -2414,13 +2415,15 @@ model RetailProduct {
   @@index([asin])
 }
 
-/// A retail partner that sends POs (RK World).
+/// A retail partner that sends POs: RK World (Amazon) and Flipkart Minutes (Vineeth, 18 Dec 2026).
 model RetailPartner {
-  id          String   @id @default(cuid()) @map("_id")
-  name        String   @unique
-  paymentDays Int      @default(45) // days from the GRN date
-  active      Boolean  @default(true)
-  createdAt   DateTime @default(now())
+  id            String   @id @default(cuid()) @map("_id")
+  name          String   @unique
+  channel       String   @default("Amazon") // the marketplace it buys for: Amazon | Flipkart | Other
+  paymentDays   Int      @default(45) // days from the GRN date
+  active        Boolean  @default(true)
+  updatedByName String?
+  createdAt     DateTime @default(now())
 }
 
 /// One partner PO for one brand, from the PO to the brand's payout. The lists are JSON (see src/lib/retail/math.ts types).
