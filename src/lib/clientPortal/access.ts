@@ -23,7 +23,7 @@ export interface ClientViewer {
   preview: boolean;
   /** Countries this login is limited to ("UAE"); empty = every country of the client. A preview sees everything. */
   regions: string[];
-  client: { id: string; name: string; logoUrl: string | null; names: string[]; /** Its logins see the shared warehouse pool. */ warehouse: boolean };
+  client: { id: string; name: string; logoUrl: string | null; names: string[]; /** Its logins see the shared warehouse pool. */ warehouse: boolean; /** It sells through a retail partner (RK World): its logins see Billing. */ retail?: boolean };
 }
 
 export type ClientView = { viewer: ClientViewer; error: null } | { viewer: null; error: 'signed-out' | 'forbidden' | 'no-client' };
@@ -48,12 +48,13 @@ export async function clientViewer(asClientId?: string | null): Promise<ClientVi
       if (!mayPreview(a.user, lead)) return { viewer: null, error: 'forbidden' };
     }
   }
-  const [client, settings] = await Promise.all([
+  const [client, settings, retailBrands] = await Promise.all([
     prisma.client.findUnique({ where: { id: clientId }, select: { id: true, name: true, logoUrl: true, brands: true, status: true } }),
     prisma.companySettings.findUnique({ where: { id: 'singleton' }, select: { wmsPoolClientId: true, wmsPoolSheetId: true } }),
+    prisma.retailBrand.count({ where: { clientId } }),
   ]);
   if (!client || (!preview && client.status !== 'ACTIVE')) return { viewer: null, error: 'no-client' };
-  return { viewer: { name, email, preview, regions, client: { id: client.id, name: client.name, logoUrl: client.logoUrl, names: clientNames(client), warehouse: !!settings?.wmsPoolSheetId && settings.wmsPoolClientId === client.id } }, error: null };
+  return { viewer: { name, email, preview, regions, client: { id: client.id, name: client.name, logoUrl: client.logoUrl, names: clientNames(client), warehouse: !!settings?.wmsPoolSheetId && settings.wmsPoolClientId === client.id, retail: retailBrands > 0 } }, error: null };
 }
 
 export { dashboardsFor } from '@/lib/clientPortal/dashboards';

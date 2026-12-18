@@ -2366,3 +2366,98 @@ model AmazonAdsSettings {
   pauseReason   String?
   updatedAt     DateTime  @updatedAt
 }
+
+// ── Retail (Amazon / Flipkart retail partners such as RK World) ─────────────
+// Backbone buys from a brand and resells to a retail partner. The masters (brands, products, margins) are kept here and
+// edited in Desk by Vineeth, Anju or Waseem; every partner PO is checked against them. Files (POs, invoices, e-way bills,
+// GRNs) live on Google Drive under Finance/Retail; these rows only hold the workflow. Maths: src/lib/retail/math.ts.
+
+/// A brand Backbone resells through retail partners, with its own margins.
+model RetailBrand {
+  id             String   @id @default(cuid()) @map("_id")
+  name           String   @unique
+  legalName      String?
+  gstin          String?
+  address        String?
+  email          String?
+  clientId       String?  // the Desk client: its logins see this brand's retail orders on the client dashboard
+  rkMargin       Float    // the partner's margin on the selling price (0.35)
+  commissionPct  Float    // Backbone's commission (0.05)
+  commissionBase String   @default("EX") // EX = on the value before GST | INCL = including GST
+  ixdPerUnit     Float    @default(5)
+  ixdUpfront     Boolean  @default(true) // IXD is taken off Backbone's price to the brand (Vineeth, 12 Dec 2026)
+  defaultGst     Float    @default(0.18)
+  payoutDays     Int      @default(7)    // the brand is paid this many days after the partner's money arrives
+  active         Boolean  @default(true)
+  updatedByName  String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+/// One product of a retail brand, at the selling price the partner's price is worked from.
+model RetailProduct {
+  id            String   @id @default(cuid()) @map("_id")
+  brandId       String
+  category      String?
+  name          String?
+  asin          String?
+  sku           String
+  mrp           Float?
+  sellingPrice  Float
+  gstRate       Float?   // blank = the brand's default
+  active        Boolean  @default(true)
+  updatedByName String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([brandId, sku])
+  @@index([asin])
+}
+
+/// A retail partner that sends POs (RK World).
+model RetailPartner {
+  id          String   @id @default(cuid()) @map("_id")
+  name        String   @unique
+  paymentDays Int      @default(45) // days from the GRN date
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+}
+
+/// One partner PO for one brand, from the PO to the brand's payout. The lists are JSON (see src/lib/retail/math.ts types).
+model RetailOrder {
+  id             String    @id @default(cuid()) @map("_id")
+  number         String    @unique // RO-2612-0001
+  partnerId      String
+  partnerName    String
+  partnerPoNo    String
+  partnerPoDate  String    // yyyy-MM-dd
+  pricesExGst    Boolean   @default(false) // the partner's PO shows prices before GST
+  brandId        String
+  brandName      String
+  stage          String    // see STAGES in src/lib/retail/math.ts
+  delivery       String    @default("BRAND") // BRAND delivers | BACKBONE ships from its warehouse
+  lines          Json      // [RetailLine]
+  priceIssues    Int       @default(0)
+  brandPo        Json?     // { no, date, sentAt, sentBy }
+  confirmation   Json?     // { at, by, byClient, deliverBy, note }
+  invoice        Json?     // Backbone's invoice to the partner (from Tally): { no, date, amount }
+  ewayBill       Json?     // { no, date }
+  brandInvoice   Json?     // the brand's invoice to Backbone: { no, date, amount }
+  appointments   Json      @default("[]") // [Appointment]
+  grn            Json?     // { date, no }
+  paymentDueOn   String?   // GRN date + the partner's payment days
+  receipts       Json      @default("[]") // [Receipt]
+  payouts        Json      @default("[]") // [Payout]
+  discrepancies  Json      @default("[]") // [Discrepancy]
+  files          Json      @default("[]") // [{ kind, fileId, name, mime, size, at, by }]
+  notes          String?
+  cancelledAt    DateTime?
+  cancelReason   String?
+  createdById    String
+  createdByName  String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([brandId, createdAt])
+  @@index([stage])
+}
