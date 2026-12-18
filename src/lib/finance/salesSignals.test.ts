@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { brandInText, brandsFrom, groupByBrand, inviteSignal, minutesSignal, stageAfter, taskSignal, type Known } from './salesSignals';
+import { brandInText, brandsFrom, groupByBrand, inviteSignal, mailSignal, minutesSignal, stageAfter, taskSignal, type Known } from './salesSignals';
 
 const known: Known = {
   leads: [
@@ -102,5 +102,38 @@ describe('grouping and stages', () => {
   });
   it('collects brand names from titles', () => {
     expect(brandsFrom(['Meeting with Melting Aromas (UK launch)', 'DI X BB', 'Send proposal to Biji US'])).toEqual(['Melting Aromas', 'Biji US']);
+  });
+});
+
+describe('mails, tasks and how sure Desk is', () => {
+  const mail = (over: Partial<import('./salesSignals').MailLike>) => ({ id: 'm1', threadId: 't1', at: '2026-12-17T10:00:00Z', subject: '', fromEmail: 'vineethayyappan@backboneindia.com', to: '', cc: 'info@backboneindia.com', ...over });
+  it('the team writing to a new company about an intro is Contacted, and clear when the subject names it', () => {
+    expect(mailSignal(mail({ subject: 'Backbone x Krispino – introduction', to: 'Ravi <ravi@krispino.in>' }), known)).toMatchObject({ brand: 'Krispino', stage: 'CONTACTED', strong: true });
+    expect(mailSignal(mail({ subject: 'Revised commercials', to: 'mayur@kdmindia.in' }), known)).toMatchObject({ stage: 'NEGOTIATION', strong: false });
+  });
+  it('a company asking about services is a New lead, never clear on its own', () => {
+    expect(mailSignal(mail({ fromEmail: 'owner@zestyfoods.com', to: 'info@backboneindia.com', subject: 'Enquiry about your Amazon services' }), known)).toMatchObject({ stage: 'NEW', strong: false, email: 'owner@zestyfoods.com' });
+  });
+  it('leaves proposal mails, clients, partners, free mail and team-only mails alone', () => {
+    expect(mailSignal(mail({ subject: 'Proposal – Krispino', to: 'ravi@krispino.in' }), known)).toBeNull();
+    expect(mailSignal(mail({ subject: 'Pricing discussion', to: 'cmo@srikrishnasweets.net' }), known)).toBeNull();
+    expect(mailSignal(mail({ subject: 'Partnership discussion', to: 'kam@flipkart.com' }), known)).toBeNull();
+    expect(mailSignal(mail({ fromEmail: 'someone@gmail.com', subject: 'Enquiry' }), known)).toBeNull();
+    expect(mailSignal(mail({ subject: 'Pricing review', to: 'anju@backboneindia.com' }), known)).toBeNull();
+    expect(mailSignal(mail({ subject: 'Re: V008 | Manufacturer & Private Label Enquiry | Incense', to: 'exports@meltingaromas.in' }), known)).toBeNull();
+  });
+  it('a planned meeting task is Contacted, a done one Meeting', () => {
+    const t = { id: 't306', humanId: 'TASK-306', title: 'Meeting with Melting Aromas (UK launch)', status: 'TO_DO', updatedAt: '2026-12-17' };
+    expect(taskSignal(t, known)).toMatchObject({ brand: 'Melting Aromas', stage: 'CONTACTED', kind: 'TASK' });
+    expect(taskSignal({ ...t, status: 'DONE' }, known)?.stage).toBe('MEETING');
+  });
+  it('a group is clear with one strong hint or two kinds agreeing', () => {
+    const k = { ...known, leads: [] };
+    const ev = { id: 'e', title: 'Backbone X krispino', start: '2026-12-19T12:00:00+05:30', guests: [{ email: 'ravi@krispino.in' }] };
+    expect(groupByBrand([inviteSignal(ev, k)!])[0].strong).toBe(true);
+    const m = { id: 'm', title: 'Impromptu Google Meet Meeting', startAt: '2026-12-18T06:00:00Z', attendees: null, summary: "Meeting Purpose\n\nDiscuss launching Melting Aromas' brand on Amazon UK.", items: [] };
+    expect(groupByBrand([minutesSignal(m, k)!])[0].strong).toBe(false);
+    const t = taskSignal({ id: 't', humanId: 'TASK-306', title: 'Meeting with Melting Aromas (UK launch)', status: 'TO_DO', updatedAt: '2026-12-17' }, k)!;
+    expect(groupByBrand([minutesSignal(m, k)!, t])[0]).toMatchObject({ strong: true, stage: 'MEETING' });
   });
 });

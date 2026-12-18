@@ -18,6 +18,7 @@ export interface Lead {
   id: string; name: string; company: string | null; phone: string | null; email: string | null; source: string | null;
   stage: string; valueInr: number | null; nextFollowUp: string | null; notes: string | null; lostReason: string | null;
   ownerId: string | null; clientId: string | null; createdAt: string; updatedAt: string; stageChangedAt: string;
+  proposalName?: string | null; proposalUrl?: string | null; proposalAt?: string | null; terms?: string | null; valueFromDeck?: boolean;
 }
 export interface LeadActivity { id: string; kind: string; text: string; createdAt: string }
 export interface LeadsData { leads: Lead[]; summary: FunnelSummary }
@@ -80,11 +81,11 @@ export const useConvertLead = () => useFinanceMutation((id: string) => financeFe
 
 export interface SalesSuggestion {
   id: string; brand: string; email: string | null; stage: string; leadId: string | null; updatedAt: string;
-  signals: { ref: string; kind: 'INVITE' | 'PROPOSAL' | 'MINUTES'; text: string; at: string; link: string | null }[];
+  signals: { ref: string; kind: 'INVITE' | 'PROPOSAL' | 'MINUTES' | 'TASK' | 'MAIL'; text: string; at: string; link: string | null }[];
 }
 export const useSalesSuggestions = (enabled: boolean) => useQuery({ queryKey: ['finance', 'suggestions'], enabled, retry: false, queryFn: () => financeFetch<SalesSuggestion[]>('/api/finance/leads/suggestions') });
 export const useDecideSuggestion = () => useFinanceMutation(({ id, ...b }: { id: string; action: 'add' | 'dismiss'; brand?: string; stage?: string }) => financeFetch<unknown>(`/api/finance/leads/suggestions/${id}`, send('POST', b)));
-export const useScanSuggestions = () => useFinanceMutation((_: void) => financeFetch<{ signals: number; suggested: unknown[]; moved: unknown[] }>('/api/finance/leads/suggestions', send('POST')));
+export const useScanSuggestions = () => useFinanceMutation((_: void) => financeFetch<{ signals: number; suggested: unknown[]; moved: unknown[]; added: unknown[] }>('/api/finance/leads/suggestions', send('POST')));
 
 // ── Overview, ledger, salaries ──────────────────────────────────────────────
 

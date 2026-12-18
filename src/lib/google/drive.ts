@@ -211,3 +211,22 @@ export async function listChildren(folderId: string, fetchImpl: typeof fetch = f
 
 export const serviceAccountEmail = () => parseServiceAccount()?.client_email ?? null;
 export const resetDriveTokenForTests = () => { cached = null; };
+
+/** Proposal decks and docs Desk's Google account can see ("proposal" in the name), changed in the last `days` days. */
+export async function findProposalFiles(days = 120, fetchImpl: typeof fetch = fetch): Promise<{ id: string; name: string; modifiedTime: string; url: string | null; mimeType: string }[]> {
+  const since = new Date(Date.now() - days * 86_400_000).toISOString();
+  const folder = process.env.PROPOSALS_DRIVE_FOLDER_ID?.trim();
+  const q = `name contains 'proposal' and trashed = false and modifiedTime > '${since}'${folder ? ` and '${folder}' in parents` : ''}`;
+  const r = await call<{ files?: { id: string; name: string; modifiedTime: string; webViewLink?: string; mimeType: string }[] }>(
+    `${API}/files?q=${encodeURIComponent(q)}&orderBy=modifiedTime%20desc&pageSize=200&fields=files(id,name,modifiedTime,webViewLink,mimeType)&supportsAllDrives=true&includeItemsFromAllDrives=true`, {}, fetchImpl);
+  return (r.files ?? []).map((f) => ({ id: f.id, name: f.name, modifiedTime: f.modifiedTime, url: f.webViewLink ?? null, mimeType: f.mimeType }));
+}
+
+/** The text of a Google Doc or Slides deck (other kinds: empty, the link is still kept). */
+export async function exportText(fileId: string, mimeType: string, fetchImpl: typeof fetch = fetch): Promise<string> {
+  if (mimeType !== 'application/vnd.google-apps.document' && mimeType !== 'application/vnd.google-apps.presentation') return '';
+  const token = await accessToken(fetchImpl);
+  const res = await fetchImpl(`${API}/files/${fileId}/export?mimeType=text/plain`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new DriveError(friendly(undefined, res.status), res.status, '');
+  return (await res.text()).slice(0, 200_000);
+}

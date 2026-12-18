@@ -11,7 +11,7 @@ export async function ownerId(): Promise<string | null> {
   return (await prisma.user.findFirst({ where: { role: 'ADMIN', isActive: true }, orderBy: { createdAt: 'asc' }, select: { id: true } }))?.id ?? null;
 }
 
-const LEAD_FIELDS = { id: true, name: true, company: true, email: true, stage: true, updatedAt: true } as const;
+const LEAD_FIELDS = { id: true, name: true, company: true, email: true, stage: true, updatedAt: true, proposalAt: true } as const;
 
 export interface ProposalInput {
   channel: 'EMAIL' | 'WHATSAPP';
@@ -21,7 +21,14 @@ export interface ProposalInput {
   toEmail?: string | null;
   toName?: string | null;
   valueInr?: number | null;
+  /** the proposal file attached to the mail: linked to the deal as its latest deck */
+  deck?: { name: string; url: string | null; at: Date } | null;
 }
+
+const deckFields = (p: ProposalInput, before?: Date | null) =>
+  p.deck && (!before || +p.deck.at > +before)
+    ? { proposalFileId: `mail:${p.messageId ?? ''}`.slice(0, 200), proposalName: p.deck.name.slice(0, 200), proposalUrl: p.deck.url, proposalAt: p.deck.at }
+    : {};
 
 /** A proposal was sent: move the brand's lead to Proposal, or add the brand as a new lead. Same Message-ID twice does nothing. */
 export async function captureProposal(p: ProposalInput) {
@@ -47,6 +54,7 @@ export async function captureProposal(p: ProposalInput) {
         ...(moved ? { stage: next, stageChangedAt: new Date(), wonAt: null, lostReason: null } : {}),
         ...(p.valueInr ? { valueInr: p.valueInr } : {}),
         ...(!hit.email && p.toEmail ? { email: p.toEmail } : {}),
+        ...deckFields(p, hit.proposalAt),
       },
     });
     await prisma.leadActivity.create({ data: { leadId: hit.id, kind: 'EMAIL', text, ref: p.messageId ?? null, createdById: owner } });
@@ -58,7 +66,7 @@ export async function captureProposal(p: ProposalInput) {
     data: {
       name: (p.toName?.trim() || brand || p.toEmail || 'New brand').slice(0, 120), company: brand, email: p.toEmail ?? null,
       source: p.channel === 'WHATSAPP' ? 'Proposal (WhatsApp)' : 'Proposal (email)', stage: 'PROPOSAL',
-      valueInr: p.valueInr ?? null, ownerId: owner, createdById: owner,
+      valueInr: p.valueInr ?? null, ownerId: owner, createdById: owner, ...deckFields(p),
     },
   });
   await prisma.leadActivity.create({ data: { leadId: lead.id, kind: 'EMAIL', text, ref: p.messageId ?? null, createdById: owner } });

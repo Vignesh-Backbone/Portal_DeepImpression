@@ -253,7 +253,11 @@ export async function scanProposals(days = 2, budgetMs = 25_000): Promise<Propos
         const mail = await getMessage(id);
         const prop = proposalInMail(mail);
         if (!prop) continue;
-        const r = await captureProposal({ channel: prop.channel, messageId: mail.id, subject: mail.subject, toEmail: prop.toEmail, toName: prop.toName });
+        const file = mail.files.find((f) => /proposal/i.test(f));
+        const r = await captureProposal({
+          channel: prop.channel, messageId: mail.id, subject: mail.subject, toEmail: prop.toEmail, toName: prop.toName,
+          deck: file ? { name: file, url: threadLink(CASE_MAILBOX, mail.threadId), at: mail.at } : null,
+        });
         out.captured.push({ result: r.result, subject: mail.subject, ...('stage' in r ? { stage: r.stage } : {}) });
       } catch (e) { out.errors = (out.errors ?? 0) + 1; console.error('proposal mail', id, (e as Error).message); }
     }

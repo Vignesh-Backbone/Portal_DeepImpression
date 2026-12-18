@@ -31,6 +31,7 @@ export async function PATCH(req: NextRequest, props: Ctx) {
   const stageChanged = d.stage !== undefined && d.stage !== before.stage;
   const data: Record<string, unknown> = { ...d };
   if (!user.isAdmin) delete data.ownerId; // only an admin can hand a lead to someone else
+  if (d.valueInr !== undefined && d.valueInr !== before.valueInr) data.valueFromDeck = false; // a value set by hand: newer decks never overwrite it
   if (d.nextFollowUp !== undefined && d.nextFollowUp !== before.nextFollowUp) data.followUpRemindedFor = null; // a new date gets its own reminder
   if (stageChanged) {
     data.stageChangedAt = new Date();

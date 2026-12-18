@@ -33,6 +33,7 @@ describe('lead capture', () => {
   it('reads the brand out of proposal subjects', () => {
     expect(brandFromSubject('Proposal – Boat')).toBe('Boat');
     expect(brandFromSubject('Fwd: Backbone x Lenyes: Amazon proposal')).toBe('Lenyes');
+    expect(brandFromSubject('FW: Sennheiser Professional x Backbone: e-commerce growth proposal')).toBe('Sennheiser Professional');
     expect(brandFromSubject('Amazon Proposal for Coco Factory')).toBe('Coco Factory');
     expect(brandFromSubject('Revised proposal - Fulva')).toBe('Fulva');
   });

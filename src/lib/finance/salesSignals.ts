@@ -6,13 +6,17 @@
  *  - PROPOSAL a task that says a proposal was sent (done) → Proposal
  *  - MINUTES  meeting minutes Desk could not tie to a client or a lead, about an outside brand → Meeting
  *
- * Desk only moves a lead by itself when it is sure: an existing open lead, matched by a guest's email or company
- * domain. Everything else (a new brand, a brand read from free text) becomes a suggestion that Vineeth approves.
+ *  - TASK     a task "meeting / call with <brand>" (Contacted while open, Meeting when done), a negotiation task
+ *  - MAIL     a mail the team sent to an outside company about an intro, pricing or a partnership, or a brand's enquiry
+ *
+ * Desk adds or moves a deal by itself when the hints are clear: a guest's email ties a meeting to an open lead, or the
+ * brand's own people are on an invite or mail whose title names them, or two different kinds of hint agree. When it
+ * is not clear (one hint read from free text, an enquiry), it becomes a suggestion that Vineeth approves.
  */
 import { brandKey, domainKey, findLead, type LeadLike } from './leadCapture';
 import type { Stage } from './funnel';
 
-export type SignalKind = 'INVITE' | 'PROPOSAL' | 'MINUTES';
+export type SignalKind = 'INVITE' | 'PROPOSAL' | 'MINUTES' | 'TASK' | 'MAIL';
 
 export interface Signal {
   /** where it came from, so the same hint is never counted twice: "cal:<event id>", "task:<id>", "meeting:<id>" */
@@ -27,6 +31,8 @@ export interface Signal {
   link: string | null;
   /** matched an open lead by a guest's email or company domain: Desk may move it without asking */
   sure: boolean;
+  /** clear on its own that this is a sale with this brand: the company's own people, named by the title or subject */
+  strong: boolean;
   leadId: string | null;
 }
 
@@ -172,30 +178,41 @@ export function inviteSignal(e: CalendarEvent, known: Known, team = 'backboneind
   const guest = companies[0] ?? outside[0];
   const dk = domainKey(guest.email);
   // the title's spelling of the company when it names it ("Backbone X krispino", "KDM | …"), else the title's brand, else the domain
-  const brand = titleWordsFor(e.title, dk) ?? fromTitle ?? (dk ? dk.charAt(0).toUpperCase() + dk.slice(1) : null);
+  const named = titleWordsFor(e.title, dk);
+  const brand = named ?? fromTitle ?? (dk ? dk.charAt(0).toUpperCase() + dk.slice(1) : null);
   if (!brand || !usableBrand(brand)) return null;
   const lead = leadFor(known.leads, brand, guest.email);
   const byMail = !!lead && !!lead.email && (lead.email.toLowerCase() === guest.email || (!!dk && domainKey(lead.email) === dk));
   return {
     ref: `cal:${e.id}`, kind: 'INVITE', brand, email: companies[0]?.email ?? null, stage: 'MEETING', at: e.start,
     text: `Meeting invite "${e.title}" on ${e.start.slice(0, 10)} with ${outside.map((g) => g.name || g.email).slice(0, 3).join(', ')}`,
-    link: e.link ?? null, sure: byMail && lead!.stage !== 'WON' && lead!.stage !== 'LOST', leadId: lead?.id ?? null,
+    link: e.link ?? null, sure: byMail && lead!.stage !== 'WON' && lead!.stage !== 'LOST', strong: !!named && companies.length > 0, leadId: lead?.id ?? null,
   };
 }
 
 export interface TaskLike { id: string; humanId: string; title: string; description?: string | null; status: string; updatedAt: string }
 
 const SENT = ['DONE', 'CLOSED', 'VERIFIED', 'CLIENT_REVIEW'];
-/** A task that says a proposal was sent: "Send proposal to Biji US" marked Done, "(Internal) Plan Sennheiser scope … and send proposal" Done. */
+const NEGOTIATION = /\b(negotiat\w*|revised (?:proposal|quote|quotation|commercials|pricing)|counter-?offer|final (?:commercials|pricing|quote))\b/i;
+
+/**
+ * A task that shows where a deal stands: a proposal sent ("Send proposal to Biji US", "Plan Sennheiser scope … and send
+ * proposal" marked done) → Proposal; a negotiation done → Negotiation; "Meeting with Melting Aromas" → Contacted while
+ * open, Meeting once done. Preparing a deck or reviewing prices is not a step the brand saw.
+ */
 export function taskSignal(t: TaskLike, known: Known, brands: string[] = []): Signal | null {
-  if (!/\bproposal\b/i.test(t.title) || !SENT.includes(t.status)) return null;
-  if (!/\b(send|sent|email|mail|share|submit)/i.test(t.title)) return null; // "prepare the deck", "review pricing" are not the sending
+  const done = SENT.includes(t.status);
+  let stage: Stage | null = null, kind: SignalKind = 'TASK';
+  if (/\bproposal\b/i.test(t.title) && done && /\b(send|sent|email|mail|share|submit)/i.test(t.title)) { stage = 'PROPOSAL'; kind = 'PROPOSAL'; }
+  else if (done && NEGOTIATION.test(t.title)) stage = 'NEGOTIATION';
+  else if (/\b(meeting|call|intro(?:duction)?|discussion|demo)\s+with\b/i.test(t.title)) stage = done ? 'MEETING' : 'CONTACTED';
+  if (!stage) return null;
   const brand = brandInText(t.title) ?? brandNamedIn(`${t.title} ${t.description ?? ''}`, brands);
-  if (!brand || isClient(brand, [], known)) return null;
+  if (!brand || isClient(brand, [], known, t.title)) return null;
   const lead = leadFor(known.leads, brand);
   return {
-    ref: `task:${t.id}`, kind: 'PROPOSAL', brand, email: null, stage: 'PROPOSAL', at: t.updatedAt,
-    text: `${t.humanId} "${t.title}" was marked done`, link: `/tasks?task=${t.id}`, sure: false, leadId: lead?.id ?? null,
+    ref: `task:${t.id}${kind === 'TASK' ? `:${stage}` : ''}`, kind, brand, email: null, stage, at: t.updatedAt,
+    text: `${t.humanId} "${t.title}"${done ? ' was marked done' : ' is planned'}`, link: `/tasks?task=${t.id}`, sure: false, strong: false, leadId: lead?.id ?? null,
   };
 }
 
@@ -213,13 +230,65 @@ export function minutesSignal(m: MinutesLike, known: Known, brands: string[] = [
   if (!brand || isClient(brand, [], known, m.title)) return null;
   const lead = leadFor(known.leads, brand);
   const said = /proposal/i.test(all) ? ' (a proposal is the next step)' : '';
+  const stage: Stage = NEGOTIATION.test(all) ? 'NEGOTIATION' : 'MEETING';
   return {
-    ref: `meeting:${m.id}`, kind: 'MINUTES', brand, email: null, stage: 'MEETING', at: m.startAt ?? new Date().toISOString(),
-    text: `Minutes "${m.title}"${m.startAt ? ` of ${m.startAt.slice(0, 10)}` : ''}${said}`, link: `/meetings?open=${m.id}`, sure: false, leadId: lead?.id ?? null,
+    ref: `meeting:${m.id}`, kind: 'MINUTES', brand, email: null, stage, at: m.startAt ?? new Date().toISOString(),
+    text: `Minutes "${m.title}"${m.startAt ? ` of ${m.startAt.slice(0, 10)}` : ''}${said}`, link: `/meetings?open=${m.id}`, sure: false, strong: false, leadId: lead?.id ?? null,
   };
 }
 
-export interface Suggestion { brand: string; brandKey: string; email: string | null; stage: Stage; leadId: string | null; signals: Signal[] }
+export interface MailLike { id: string; threadId: string; at: string; subject: string; fromEmail: string; fromName?: string; to: string; cc: string; snippet?: string }
+
+const OUT_WORDS = /\b(introduction|intro|partnership|collaborat\w*|onboarding|pricing|quote|quotation|commercials|pitch|meeting request|catch-?up|discussion|services)\b|backbone\s*(?:x|×|<>|&)\s*\w/i;
+const IN_WORDS = /\b(enquiry|inquiry|interested in|looking for (?:an? )?(?:agency|partner|consultant)|your services|collaborat\w*|partnership|quote|quotation|pricing|proposal)\b/i;
+/** Mails about buying from suppliers ("V008 | Manufacturer & Private Label Enquiry"), not selling to brands. */
+const SOURCING = /\b(manufacturer|manufacturing|private label|supplier|sourcing|vendor registration|rfq)\b|^\s*V\d{2,4}\s*\|/i;
+const addresses = (s: string) => (String(s || '').match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) ?? []).map((a) => a.toLowerCase());
+
+/**
+ * A mail with an outside company that is not a client, partner or marketplace: the team writing about an intro, pricing,
+ * a partnership (Contacted; Negotiation for revised commercials), or a company's own enquiry (New lead). Proposal
+ * mails are left to the proposal capture.
+ */
+export function mailSignal(m: MailLike, known: Known, team = 'backboneindia.com'): Signal | null {
+  const partners = known.partnerDomains ?? PARTNER_DOMAINS;
+  const from = m.fromEmail.toLowerCase();
+  const fromTeam = from.endsWith(`@${team}`);
+  const company = (a: string) => { const d = domainOf(a); return !!d && !a.endsWith(`@${team}`) && !FREE.has(d) && !isPartner(d, partners); };
+  const subject = m.subject.replace(/^\s*((re|fw|fwd)\s*:\s*)+/i, '').trim();
+  if (SOURCING.test(subject)) return null; // the team sourcing from manufacturers and suppliers: they sell to us, not a sale
+  let who: string | undefined, stage: Stage;
+  if (fromTeam) {
+    if (!OUT_WORDS.test(subject) && !NEGOTIATION.test(subject)) return null;
+    if (/\bproposal\b/i.test(subject) && !NEGOTIATION.test(subject)) return null; // the proposal capture handles these
+    who = [...addresses(m.to), ...addresses(m.cc)].find(company);
+    stage = NEGOTIATION.test(subject) ? 'NEGOTIATION' : 'CONTACTED';
+  } else {
+    if (!company(from) || !IN_WORDS.test(`${subject} ${m.snippet ?? ''}`)) return null;
+    who = from;
+    stage = 'NEW';
+  }
+  if (!who) return null;
+  const emails = [who];
+  if (isClient(null, emails, known, subject)) return null;
+  const dk = domainKey(who);
+  const named = titleWordsFor(subject, dk);
+  const brand = named ?? brandInText(subject) ?? (dk ? dk.charAt(0).toUpperCase() + dk.slice(1) : null);
+  if (!brand || !usableBrand(brand) || isClient(brand, emails, known)) return null;
+  const lead = leadFor(known.leads, brand, who);
+  const byMail = !!lead && !!lead.email && (lead.email.toLowerCase() === who || (!!dk && domainKey(lead.email) === dk));
+  return {
+    ref: `mail:${m.id}`, kind: 'MAIL', brand, email: who, stage, at: m.at,
+    text: `${fromTeam ? 'Mail to' : 'Enquiry from'} ${who}: "${subject.slice(0, 120)}"`, link: null,
+    sure: byMail && lead!.stage !== 'WON' && lead!.stage !== 'LOST', strong: fromTeam && !!named, leadId: lead?.id ?? null,
+  };
+}
+
+export interface Suggestion {
+  brand: string; brandKey: string; email: string | null; stage: Stage; leadId: string | null; signals: Signal[];
+  /** clear enough for Desk to act without asking: one strong hint, or two different kinds of hint agreeing */
+  strong: boolean;
+}
 
 /** One suggestion per brand: the furthest stage any hint shows, every hint kept as the reason. */
 export function groupByBrand(signals: Signal[]): Suggestion[] {
@@ -229,7 +298,7 @@ export function groupByBrand(signals: Signal[]): Suggestion[] {
     if (!k) continue;
     // a short name inside a longer one is the same brand ("Sennheiser" / "Sennheiser India")
     const key = [...by.keys()].find((x) => x === k || (Math.min(x.length, k.length) >= 5 && (x.includes(k) || k.includes(x)))) ?? k;
-    const g = by.get(key) ?? { brand: s.brand, brandKey: key, email: null, stage: s.stage, leadId: null, signals: [] };
+    const g = by.get(key) ?? { brand: s.brand, brandKey: key, email: null, stage: s.stage, leadId: null, signals: [], strong: false };
     g.signals.push(s);
     if (stageRank(s.stage) > stageRank(g.stage)) g.stage = s.stage;
     g.email ??= s.email;
@@ -237,6 +306,7 @@ export function groupByBrand(signals: Signal[]): Suggestion[] {
     if (s.kind === 'INVITE' || /[A-Z]/.test(s.brand) && !/[A-Z]/.test(g.brand)) g.brand = s.brand; // the nicest spelling
     by.set(key, g);
   }
+  for (const g of by.values()) g.strong = g.signals.some((s) => s.strong) || new Set(g.signals.map((s) => s.kind)).size >= 2;
   return [...by.values()];
 }
 

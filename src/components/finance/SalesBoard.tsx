@@ -105,7 +105,14 @@ function LeadModal({ id, today, isAdmin, onClose }: { id: string; today: string;
               {lead.company && <p>{lead.company}</p>}
               {lead.phone && <p className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5" />{lead.phone}</p>}
               {lead.email && <p className="flex items-center gap-1.5"><Mail className="h-3.5 w-3.5" />{lead.email}</p>}
-              <p>Value {inr(lead.valueInr)}{lead.source ? ` · ${lead.source}` : ''}</p>
+              <p>Value {inr(lead.valueInr)}{lead.valueFromDeck ? ' (from the deck, first year)' : ''}{lead.source ? ` · ${lead.source}` : ''}</p>
+              {lead.proposalName && (
+                <p className="text-xs">
+                  Proposal: {lead.proposalUrl ? <a href={lead.proposalUrl} target="_blank" rel="noreferrer" className="text-brand hover:underline">{lead.proposalName}</a> : lead.proposalName}
+                  {lead.proposalAt ? ` · ${new Date(lead.proposalAt).toLocaleDateString('en-IN', { dateStyle: 'medium' })}` : ''}
+                </p>
+              )}
+              {lead.terms && <p className="text-xs">Fees in the deck: {lead.terms}</p>}
             </div>
             <details className="rounded-lg border border-gray-200 p-3 dark:border-violet-900/40">
               <summary className="cursor-pointer text-sm font-medium text-gray-700 dark:text-violet-200/70">Edit details</summary>
@@ -154,7 +161,7 @@ function LeadModal({ id, today, isAdmin, onClose }: { id: string; today: string;
 
 // ── What Desk spotted ─────────────────────────────────────────────────────────
 
-const HINT = { INVITE: 'Invite', PROPOSAL: 'Proposal', MINUTES: 'Minutes' } as const;
+const HINT = { INVITE: 'Invite', PROPOSAL: 'Proposal', MINUTES: 'Minutes', TASK: 'Task', MAIL: 'Mail' } as const;
 
 function SuggestionRow({ s }: { s: SalesSuggestion }) {
   const decide = useDecideSuggestion();
@@ -193,7 +200,7 @@ function Suggestions({ isAdmin }: { isAdmin: boolean }) {
       <div className="mb-2 flex items-center gap-2">
         <Sparkles className="h-4 w-4 text-violet-600" />
         <p className="text-sm font-semibold text-gray-900 dark:text-white">Add to sales funnel?</p>
-        <span className="text-xs text-gray-500">Brands Desk spotted in your meeting invites, proposal tasks and minutes. Nothing is added until you say so.</span>
+        <span className="text-xs text-gray-500">Brands Desk spotted in invites, mails, tasks and minutes but is not sure about. Clear ones it adds by itself (see each deal's history).</span>
         <div className="flex-1" />
         <button className={BTN_GHOST} disabled={scan.isPending} onClick={() => scan.mutate()}>{scan.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Look now</button>
       </div>

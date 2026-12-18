@@ -56,6 +56,8 @@ export function stageAfterProposal(current: string): Stage {
 /** Brand name from a sent proposal: "Proposal – Boat | Backbone" / "Backbone x Boat: Amazon proposal" → "Boat". */
 export function brandFromSubject(subject: string | null | undefined): string | null {
   let s = String(subject ?? '').replace(/^\s*((re|fw|fwd)\s*:\s*)+/i, '').trim();
+  const y = s.match(/^([^|:–]+?)\s+(?:x|×|&)\s+backbone\b/i); // "Sennheiser Professional x Backbone: … proposal"
+  if (y) return y[1].replace(/\bproposal\b.*$/i, '').trim() || null;
   const x = s.match(/backbone\s*(?:consultancy)?\s*(?:x|×|&|and|for|-|–|\|)\s*([^|:–\-]+)/i);
   if (x) return x[1].replace(/proposal.*$/i, '').trim() || null;
   s = s.replace(/\b(commercial|business|service|services|amazon|e-?commerce|marketplace|revised|updated|final|whatsapp)?\s*proposals?\b/gi, ' ')
