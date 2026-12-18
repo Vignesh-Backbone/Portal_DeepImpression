@@ -76,6 +76,16 @@ export const useDeleteLead = () => useFinanceMutation((id: string) => financeFet
 export const useAddActivity = () => useFinanceMutation(({ id, ...b }: { id: string } & Record<string, unknown>) => financeFetch<unknown>(`/api/finance/leads/${id}/activity`, send('POST', b)), 'Saved');
 export const useConvertLead = () => useFinanceMutation((id: string) => financeFetch<{ name: string }>(`/api/finance/leads/${id}/convert`, send('POST')), 'Added to the Client Directory');
 
+// ── "Add to sales funnel?" suggestions ─────────────────────────────────────
+
+export interface SalesSuggestion {
+  id: string; brand: string; email: string | null; stage: string; leadId: string | null; updatedAt: string;
+  signals: { ref: string; kind: 'INVITE' | 'PROPOSAL' | 'MINUTES'; text: string; at: string; link: string | null }[];
+}
+export const useSalesSuggestions = (enabled: boolean) => useQuery({ queryKey: ['finance', 'suggestions'], enabled, retry: false, queryFn: () => financeFetch<SalesSuggestion[]>('/api/finance/leads/suggestions') });
+export const useDecideSuggestion = () => useFinanceMutation(({ id, ...b }: { id: string; action: 'add' | 'dismiss'; brand?: string; stage?: string }) => financeFetch<unknown>(`/api/finance/leads/suggestions/${id}`, send('POST', b)));
+export const useScanSuggestions = () => useFinanceMutation((_: void) => financeFetch<{ signals: number; suggested: unknown[]; moved: unknown[] }>('/api/finance/leads/suggestions', send('POST')));
+
 // ── Overview, ledger, salaries ──────────────────────────────────────────────
 
 export const useDashboard = () => useQuery({ queryKey: ['finance', 'dashboard'], queryFn: () => financeFetch<Dashboard>('/api/finance/dashboard'), retry: false });

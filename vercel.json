@@ -130,6 +130,14 @@
     {
       "path": "/api/cron/retail-reminders",
       "schedule": "30 4 * * *"
+    },
+    {
+      "path": "/api/cron/sales-signals?run=1",
+      "schedule": "30 6 * * *"
+    },
+    {
+      "path": "/api/cron/sales-signals?run=2",
+      "schedule": "30 13 * * *"
     }
   ]
 }

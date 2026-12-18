@@ -9,137 +9,137 @@ generator client {
 }
 
 model User {
-  id             String         @id @default(cuid()) @map("_id")
-  email          String         @unique
-  name           String
-  hashedPassword              String?
-  passwordHash                String?   // bcrypt hashed password (new field, replaces hashedPassword going forward)
-  mustChangePasswordOnLogin   Boolean   @default(false)
-  passwordChangedAt           DateTime?
-  passwordSetBy               String?   // 'ADMIN' | 'SELF'
-  tempPassword                String?   // stores plain temp password ONLY until first login, then nulled out
-  role           Role           @default(EMPLOYEE)
-  department     String?
-  designation    String?
-  phone          String?
-  avatarUrl      String?
-  managerId      String?
-  alsoReportsToIds String[]     @default([]) // dual reporting: managers besides managerId who also see this person's tasks
-  isActive       Boolean        @default(true)
-  nonEmployee    Boolean?       // has a login but is not staff (adviser): left out of attendance, leave and payroll
-  deletedAt      DateTime?
-  employmentType String?        // FULL_TIME | PART_TIME | CONTRACT
-  marketplaces   String[]       @default([]) // work profile: marketplaces this person handles ('Amazon India', 'Noon'...), set by them on /profile
-  workSkills     String[]       @default([]) // work profile: what they are good at ('Ads (PPC)', 'Listings'...), set by them on /profile
-  finUploads     String[]       @default([]) // weekly finance files this person uploads: 'TALLY' (Day Book), 'BANK' (statements)
-  moduleAccess   String[]       @default([]) // extra modules an admin has opened up for this person: 'sales', 'finance'
-  employmentStage String?       // INTERN | PROBATION | CONFIRMED (decides who earns paid leave; blank = worked out from the designation)
-  probationEndsOn DateTime?     // end of the 3-month probation (leave starts from this month)
-  joiningDate    DateTime?      // date of joining — separate from createdAt (account creation)
-  panNumber      String?        // PAN card number
-  aadhaarNumber  String?        // Aadhaar card number
-  fatherName     String?
-  motherName     String?
-  parentsPhone   String?        // Parents / emergency contact number
-  bondCertificateSubmitted Boolean @default(false)
-  manager        User?          @relation("Reports", fields: [managerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  reports        User[]         @relation("Reports")
-  attendance     Attendance[]
-  leaves         Leave[]
-  wfhRequests    WfhRequest[]  @relation("WfhRequests")
-  leaveChanges   LeaveChange[] @relation("LeaveChanges")
-  tasks          Task[]         @relation("Assignee")
-  createdTasks   Task[]         @relation("Reporter")
-  closedTasks    Task[]         @relation("ClosedTasks")
-  testedTasks    Task[]         @relation("TestedTasks")
-  doneTasks      Task[]         @relation("DoneTasks")
-  readyForQaTasks Task[]        @relation("ReadyForQATasks")
-  bugVerifications Task[]       @relation("BugVerifier")
-  taskHistories  TaskHistory[]  @relation("TaskHistoryActor")
-  comments       Comment[]      @relation("CommentAuthor")
-  commentMentions CommentMention[] @relation("CommentMentioned")
-  documents      Document[]
-  notifications  Notification[]
-  announcements  Announcement[] @relation("AnnouncementAuthor")
-  pollsCreated   Poll[]         @relation("PollCreator")
-  pollVotes      PollVote[]     @relation("PollVoter")
-  wikiPages      WikiPage[]     @relation("WikiAuthor")
-  auditLogs      AuditLog[]     @relation("AuditActor")
-  salary         EmployeeSalary?
-  payslips       Payslip[]
-  leaveBalance   LeaveBalance[]
+  id                           String                     @id @default(cuid()) @map("_id")
+  email                        String                     @unique
+  name                         String
+  hashedPassword               String?
+  passwordHash                 String? // bcrypt hashed password (new field, replaces hashedPassword going forward)
+  mustChangePasswordOnLogin    Boolean                    @default(false)
+  passwordChangedAt            DateTime?
+  passwordSetBy                String? // 'ADMIN' | 'SELF'
+  tempPassword                 String? // stores plain temp password ONLY until first login, then nulled out
+  role                         Role                       @default(EMPLOYEE)
+  department                   String?
+  designation                  String?
+  phone                        String?
+  avatarUrl                    String?
+  managerId                    String?
+  alsoReportsToIds             String[]                   @default([]) // dual reporting: managers besides managerId who also see this person's tasks
+  isActive                     Boolean                    @default(true)
+  nonEmployee                  Boolean? // has a login but is not staff (adviser): left out of attendance, leave and payroll
+  deletedAt                    DateTime?
+  employmentType               String? // FULL_TIME | PART_TIME | CONTRACT
+  marketplaces                 String[]                   @default([]) // work profile: marketplaces this person handles ('Amazon India', 'Noon'...), set by them on /profile
+  workSkills                   String[]                   @default([]) // work profile: what they are good at ('Ads (PPC)', 'Listings'...), set by them on /profile
+  finUploads                   String[]                   @default([]) // weekly finance files this person uploads: 'TALLY' (Day Book), 'BANK' (statements)
+  moduleAccess                 String[]                   @default([]) // extra modules an admin has opened up for this person: 'sales', 'finance'
+  employmentStage              String? // INTERN | PROBATION | CONFIRMED (decides who earns paid leave; blank = worked out from the designation)
+  probationEndsOn              DateTime? // end of the 3-month probation (leave starts from this month)
+  joiningDate                  DateTime? // date of joining — separate from createdAt (account creation)
+  panNumber                    String? // PAN card number
+  aadhaarNumber                String? // Aadhaar card number
+  fatherName                   String?
+  motherName                   String?
+  parentsPhone                 String? // Parents / emergency contact number
+  bondCertificateSubmitted     Boolean                    @default(false)
+  manager                      User?                      @relation("Reports", fields: [managerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reports                      User[]                     @relation("Reports")
+  attendance                   Attendance[]
+  leaves                       Leave[]
+  wfhRequests                  WfhRequest[]               @relation("WfhRequests")
+  leaveChanges                 LeaveChange[]              @relation("LeaveChanges")
+  tasks                        Task[]                     @relation("Assignee")
+  createdTasks                 Task[]                     @relation("Reporter")
+  closedTasks                  Task[]                     @relation("ClosedTasks")
+  testedTasks                  Task[]                     @relation("TestedTasks")
+  doneTasks                    Task[]                     @relation("DoneTasks")
+  readyForQaTasks              Task[]                     @relation("ReadyForQATasks")
+  bugVerifications             Task[]                     @relation("BugVerifier")
+  taskHistories                TaskHistory[]              @relation("TaskHistoryActor")
+  comments                     Comment[]                  @relation("CommentAuthor")
+  commentMentions              CommentMention[]           @relation("CommentMentioned")
+  documents                    Document[]
+  notifications                Notification[]
+  announcements                Announcement[]             @relation("AnnouncementAuthor")
+  pollsCreated                 Poll[]                     @relation("PollCreator")
+  pollVotes                    PollVote[]                 @relation("PollVoter")
+  wikiPages                    WikiPage[]                 @relation("WikiAuthor")
+  auditLogs                    AuditLog[]                 @relation("AuditActor")
+  salary                       EmployeeSalary?
+  payslips                     Payslip[]
+  leaveBalance                 LeaveBalance[]
   regularizationRequests       AttendanceRegularization[] @relation("RegularizationRequests")
   regularizationsReviewed      AttendanceRegularization[] @relation("RegularizationReviewer")
   regularizationsAdminReviewed AttendanceRegularization[] @relation("RegularizationAdmin")
-  addedQuotes    Quote[]
-  generatedReports ProjectReport[] @relation("ReportGenerator")
-  accountForClients Client[]     @relation("ClientAccountLead")
-  attendanceNotices AttendanceNotice[] @relation("AttendanceNotices")
-  taskParticipations TaskParticipant[] @relation("TaskParticipations")
+  addedQuotes                  Quote[]
+  generatedReports             ProjectReport[]            @relation("ReportGenerator")
+  accountForClients            Client[]                   @relation("ClientAccountLead")
+  attendanceNotices            AttendanceNotice[]         @relation("AttendanceNotices")
+  taskParticipations           TaskParticipant[]          @relation("TaskParticipations")
   // null / CLOCK_IN = normal clock-in/out. ANYWHERE = works from anywhere (e.g. founders): no clock-in needed, never shown as absent.
-  attendanceMode AttendanceMode?
-  details        EmployeeDetails?
-  careerEvents   CareerEvent[]
-  slackUserId    String?        // their Slack member id, found by matching work email
-  slackLookupAt  DateTime?      // when we last tried to find it (so we do not ask Slack on every notification)
-  slackMuted     Boolean?       // true = they turned Slack notifications off
-  notifyPrefs    Json?          // { email: { task_assigned: false, ... }, chat: { popup, sound, device } } - which bell notifications also come by email (all on by default)
-  calendarLink   Json?          // their own Google Calendar: { refreshToken (encrypted), email, connectedAt, canCreate } - for the meeting "flights" and creating Google Meet meetings
-  fathomLink     Json?          // their own Fathom: { apiKey (encrypted), email, connectedAt, lastPullAt, lastError } - Desk reads their meeting minutes
-  apiTokens      ApiToken[]
-  oauthAuthCodes OAuthAuthorizationCode[]
-  oauthRefreshTokens OAuthRefreshToken[]
-  createdAt      DateTime       @default(now())
+  attendanceMode               AttendanceMode?
+  details                      EmployeeDetails?
+  careerEvents                 CareerEvent[]
+  slackUserId                  String? // their Slack member id, found by matching work email
+  slackLookupAt                DateTime? // when we last tried to find it (so we do not ask Slack on every notification)
+  slackMuted                   Boolean? // true = they turned Slack notifications off
+  notifyPrefs                  Json? // { email: { task_assigned: false, ... }, chat: { popup, sound, device } } - which bell notifications also come by email (all on by default)
+  calendarLink                 Json? // their own Google Calendar: { refreshToken (encrypted), email, connectedAt, canCreate } - for the meeting "flights" and creating Google Meet meetings
+  fathomLink                   Json? // their own Fathom: { apiKey (encrypted), email, connectedAt, lastPullAt, lastError } - Desk reads their meeting minutes
+  apiTokens                    ApiToken[]
+  oauthAuthCodes               OAuthAuthorizationCode[]
+  oauthRefreshTokens           OAuthRefreshToken[]
+  createdAt                    DateTime                   @default(now())
 }
 
 model Attendance {
-  id        String              @id @default(cuid()) @map("_id")
-  userId    String
-  user      User                @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  date      DateTime
-  type      AttendanceType      @default(OFFICE)
-  ipAddress String?
-  location  String?
-  sessions  AttendanceSession[]
+  id              String                     @id @default(cuid()) @map("_id")
+  userId          String
+  user            User                       @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  date            DateTime
+  type            AttendanceType             @default(OFFICE)
+  ipAddress       String?
+  location        String?
+  sessions        AttendanceSession[]
   regularizations AttendanceRegularization[]
-  createdAt DateTime            @default(now())
+  createdAt       DateTime                   @default(now())
 
   @@unique([userId, date])
 }
 
 model AttendanceSession {
-  id           String     @id @default(cuid()) @map("_id")
-  attendanceId String
-  attendance   Attendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  clockIn      DateTime
-  clockOut     DateTime?
-  durationMins Int?
-  note         String?    // e.g. "Auto closed at midnight"
-  isRegularized   Boolean  @default(false)  // true if created via regularization
-  regularizationId String?                  // link back to the regularization request
-  createdAt    DateTime   @default(now())
+  id               String     @id @default(cuid()) @map("_id")
+  attendanceId     String
+  attendance       Attendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  clockIn          DateTime
+  clockOut         DateTime?
+  durationMins     Int?
+  note             String? // e.g. "Auto closed at midnight"
+  isRegularized    Boolean    @default(false) // true if created via regularization
+  regularizationId String? // link back to the regularization request
+  createdAt        DateTime   @default(now())
 
   @@index([attendanceId])
 }
 
 model Leave {
-  id               String      @id @default(cuid()) @map("_id")
+  id               String        @id @default(cuid()) @map("_id")
   userId           String
-  user             User        @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user             User          @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   type             LeaveType
   fromDate         DateTime
   toDate           DateTime
   days             Float
   reason           String
-  status           LeaveStatus @default(PENDING)
+  status           LeaveStatus   @default(PENDING)
   approvedBy       String?
   rejectedBy       String?
   remarks          String?
   documentUrl      String?
-  workingDaysCount Float?      // working days (Mon-Sat) in leave period
-  earnedLeaveUsed  Float?      // EL consumed from this leave
-  lopDays          Float?      // LOP days from this leave
-  createdAt        DateTime    @default(now())
+  workingDaysCount Float? // working days (Mon-Sat) in leave period
+  earnedLeaveUsed  Float? // EL consumed from this leave
+  lopDays          Float? // LOP days from this leave
+  createdAt        DateTime      @default(now())
   changes          LeaveChange[]
 }
 
@@ -149,12 +149,12 @@ model WfhRequest {
   id         String      @id @default(cuid()) @map("_id")
   userId     String
   user       User        @relation("WfhRequests", fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  fromDate   DateTime    // UTC midnight of the first day, like Leave
+  fromDate   DateTime // UTC midnight of the first day, like Leave
   toDate     DateTime
-  days       Float       // Mon-Sat days that are not company holidays
+  days       Float // Mon-Sat days that are not company holidays
   reason     String
   status     LeaveStatus @default(PENDING)
-  source     String?     // "FROM_LEAVE" when it came from switching days of an approved leave to WFH
+  source     String? // "FROM_LEAVE" when it came from switching days of an approved leave to WFH
   approvedBy String?
   rejectedBy String?
   remarks    String?
@@ -173,8 +173,8 @@ model LeaveChange {
   leave     Leave       @relation(fields: [leaveId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   userId    String
   user      User        @relation("LeaveChanges", fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  kind      String      // TO_WFH | CANCEL_DAYS | CHANGE_DATES
-  rangeFrom DateTime    // the leave days to switch/cancel, or (CHANGE_DATES) the NEW first day
+  kind      String // TO_WFH | CANCEL_DAYS | CHANGE_DATES
+  rangeFrom DateTime // the leave days to switch/cancel, or (CHANGE_DATES) the NEW first day
   rangeTo   DateTime
   reason    String
   status    LeaveStatus @default(PENDING)
@@ -188,94 +188,94 @@ model LeaveChange {
 }
 
 model Task {
-  id                String         @id @default(cuid()) @map("_id")
-  humanId           String         @unique // e.g. "PROJ-001"
+  id                String            @id @default(cuid()) @map("_id")
+  humanId           String            @unique // e.g. "PROJ-001"
   title             String
   description       String?
-  status            TaskStatus     @default(TO_DO)
-  priority          Priority       @default(P2)
-  momId             String?        // the action point's ID in the MOM Action Tracker sheet, when the task came from meeting minutes
-                                   // ("fathom:<recording>:<n>" for an action item of a Fathom meeting, see Meeting)
-  legacyProjectId   String?        // pre-rename bucket id (Deepimpression/Growth Website) — kept for audit only
+  status            TaskStatus        @default(TO_DO)
+  priority          Priority          @default(P2)
+  momId             String? // the action point's ID in the MOM Action Tracker sheet, when the task came from meeting minutes
+  // ("fathom:<recording>:<n>" for an action item of a Fathom meeting, see Meeting)
+  legacyProjectId   String? // pre-rename bucket id (Deepimpression/Growth Website) — kept for audit only
   // SINGLE (null = SINGLE): one assignee, as always. TOGETHER: several people each own a part and the
   // task only moves to review once every part is done. OFFER: offered to several people, the first to
   // accept becomes the single assignee. Optional on purpose - older tasks have no value (= SINGLE).
   assignMode        AssignMode?
-  offerRemindedAt   DateTime?      // set once the "nobody has accepted yet" reminder went out
+  offerRemindedAt   DateTime? // set once the "nobody has accepted yet" reminder went out
   participants      TaskParticipant[]
   assigneeId        String?
-  assignee          User?          @relation("Assignee", fields: [assigneeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assignee          User?             @relation("Assignee", fields: [assigneeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   reporterId        String
-  reporter          User           @relation("Reporter", fields: [reporterId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reporter          User              @relation("Reporter", fields: [reporterId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   dueDate           DateTime?
   parentId          String?
-  parent            Task?          @relation("SubTasks", fields: [parentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  subTasks          Task[]         @relation("SubTasks")
+  parent            Task?             @relation("SubTasks", fields: [parentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  subTasks          Task[]            @relation("SubTasks")
   comments          Comment[]
-  estimatedMinutes  Int?           // mandatory on create — stored as total minutes
-  actualMinutes     Int?           // mandatory on done/verified — stored as total minutes
-  focusMinutes      Int?           // time logged from finished focus sessions; offered as the actual effort when done
-  effortVariance    Int?           // calculated: actualMinutes - estimatedMinutes (set on done/verified)
-  closedAt          DateTime?      // timestamp when task was moved to CLOSED
-  closedById        String?        // who closed the task
-  closedBy          User?          @relation("ClosedTasks", fields: [closedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  estimatedMinutes  Int? // mandatory on create — stored as total minutes
+  actualMinutes     Int? // mandatory on done/verified — stored as total minutes
+  focusMinutes      Int? // time logged from finished focus sessions; offered as the actual effort when done
+  effortVariance    Int? // calculated: actualMinutes - estimatedMinutes (set on done/verified)
+  closedAt          DateTime? // timestamp when task was moved to CLOSED
+  closedById        String? // who closed the task
+  closedBy          User?             @relation("ClosedTasks", fields: [closedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
   history           TaskHistory[]
-  deletedAt         DateTime?      // soft delete
-  escalatedToLeadAt DateTime?      // overdue: escalated to Arun (taskEscalation.ts)
-  escalatedToCeoAt  DateTime?      // overdue and Arun did not respond within 12 hours: escalated to Vineeth
-  escalationAckAt   DateTime?      // Arun pressed "I'm on it" on the escalation
+  deletedAt         DateTime? // soft delete
+  escalatedToLeadAt DateTime? // overdue: escalated to Arun (taskEscalation.ts)
+  escalatedToCeoAt  DateTime? // overdue and Arun did not respond within 12 hours: escalated to Vineeth
+  escalationAckAt   DateTime? // Arun pressed "I'm on it" on the escalation
 
   // Work item type
-  itemType          ItemType       @default(TASK)
+  itemType ItemType @default(TASK)
 
   // Private tasks are only visible to the assignee, the reporter, and Admins —
   // enforced server-side in every task query, not just hidden in the UI.
-  isPrivate         Boolean        @default(false)
+  isPrivate Boolean @default(false)
 
   // ── Agency work-management: Client → Project hierarchy — Project is optional ──
-  clientId              String
-  client                Client      @relation(fields: [clientId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  projectId             String?
-  project               Project?    @relation(fields: [projectId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  team                  Team?
-  phase                 WorkPhase?
-  dependsOn             String[]    @default([])  // task ids this task waits on
-  credentialIds         String[]    @default([])  // password-vault entries attached to this task (references only, never the secrets)
-  isGate                Boolean     @default(false) // gate tasks block engagement-level progress
-  recurringId           String?     // set when a recurring task made this one (the mark)
-  recurringDay          String?     // the day it was made for, yyyy-MM-dd
-  needsClientApproval   Boolean     @default(false)
-  reviewerChain         String[]    @default([])  // ordered user ids for the review flow (Phase 3)
-  deliverableLinks       Json?       // [{ label, url }]
-  deliverableVersion     Int?        @default(1)
+  clientId            String
+  client              Client     @relation(fields: [clientId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  projectId           String?
+  project             Project?   @relation(fields: [projectId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  team                Team?
+  phase               WorkPhase?
+  dependsOn           String[]   @default([]) // task ids this task waits on
+  credentialIds       String[]   @default([]) // password-vault entries attached to this task (references only, never the secrets)
+  isGate              Boolean    @default(false) // gate tasks block engagement-level progress
+  recurringId         String? // set when a recurring task made this one (the mark)
+  recurringDay        String? // the day it was made for, yyyy-MM-dd
+  needsClientApproval Boolean    @default(false)
+  reviewerChain       String[]   @default([]) // ordered user ids for the review flow (Phase 3)
+  deliverableLinks    Json? // [{ label, url }]
+  deliverableVersion  Int?       @default(1)
 
   // Workflow tracking fields
-  reopenCount       Int            @default(0)   // tracks how many times a bug was reopened
-  testedById        String?                       // who moved it to IN_TESTING (claimed by)
-  testedBy          User?          @relation("TestedTasks", fields: [testedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  testedAt          DateTime?
-  doneAt            DateTime?                     // when moved to DONE or VERIFIED
-  doneById          String?
-  doneBy            User?          @relation("DoneTasks", fields: [doneById], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  readyForQaAt      DateTime?                     // when moved to READY_FOR_QA
-  readyForQaById    String?
-  readyForQaBy      User?          @relation("ReadyForQATasks", fields: [readyForQaById], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reopenCount    Int       @default(0) // tracks how many times a bug was reopened
+  testedById     String? // who moved it to IN_TESTING (claimed by)
+  testedBy       User?     @relation("TestedTasks", fields: [testedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  testedAt       DateTime?
+  doneAt         DateTime? // when moved to DONE or VERIFIED
+  doneById       String?
+  doneBy         User?     @relation("DoneTasks", fields: [doneById], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  readyForQaAt   DateTime? // when moved to READY_FOR_QA
+  readyForQaById String?
+  readyForQaBy   User?     @relation("ReadyForQATasks", fields: [readyForQaById], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   // Bug-specific fields (null for TASK type)
-  severity          BugSeverity?
-  stepsToReproduce  Json?          // array of step strings: ["Step 1: ...", "Step 2: ..."]
-  expectedBehavior  String?
-  actualBehavior    String?
-  environment       Json?          // { browser, os, appVersion, device }
-  affectedVersion   String?
-  fixedInVersion    String?        // set when bug is closed/fixed
-  isBugVerified     Boolean        @default(false)
-  verifiedById      String?
-  verifiedBy        User?          @relation("BugVerifier", fields: [verifiedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  verifiedAt        DateTime?
+  severity         BugSeverity?
+  stepsToReproduce Json? // array of step strings: ["Step 1: ...", "Step 2: ..."]
+  expectedBehavior String?
+  actualBehavior   String?
+  environment      Json? // { browser, os, appVersion, device }
+  affectedVersion  String?
+  fixedInVersion   String? // set when bug is closed/fixed
+  isBugVerified    Boolean      @default(false)
+  verifiedById     String?
+  verifiedBy       User?        @relation("BugVerifier", fields: [verifiedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  verifiedAt       DateTime?
 
-  createdAt         DateTime       @default(now())
-  updatedAt         DateTime       @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 // ── Atomic sequence counters (e.g. per-prefix humanId numbering) ─────────────
@@ -290,43 +290,43 @@ model Counter {
 // ── Agency work-management: Client → Project → Task hierarchy ────────────────
 
 model Client {
-  id            String       @id @default(cuid()) @map("_id")
-  credentials   Credential[]
-  name          String
-  logoUrl       String?
-  industry      String?
-  website       String?
-  contactName   String?
-  contactEmail  String?
-  contactPhone  String?
-  notes         String?
-  accountLeadId String?
-  accountLead   User?        @relation("ClientAccountLead", fields: [accountLeadId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  status        ClientStatus @default(ACTIVE)
-  projects      Project[]
-  tasks         Task[]
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  metaAccounts      MetaAdAccount[]
-  amazonAccounts    AmazonAdAccount[]
+  id             String            @id @default(cuid()) @map("_id")
+  credentials    Credential[]
+  name           String
+  logoUrl        String?
+  industry       String?
+  website        String?
+  contactName    String?
+  contactEmail   String?
+  contactPhone   String?
+  notes          String?
+  accountLeadId  String?
+  accountLead    User?             @relation("ClientAccountLead", fields: [accountLeadId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  status         ClientStatus      @default(ACTIVE)
+  projects       Project[]
+  tasks          Task[]
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  metaAccounts   MetaAdAccount[]
+  amazonAccounts AmazonAdAccount[]
 
   // The client's own Drive folder (made by the portal under Clients/). Optional: older clients have none until it is made.
-  driveFolderId String?
+  driveFolderId    String?
   // How the account is going. A person's judgement (GOOD | WATCH | AT_RISK), with a short reason. Blank = not set.
-  health        String?
-  healthNote    String?
+  health           String?
+  healthNote       String?
   // The last time someone actually spoke to the client (a call, meeting, email, WhatsApp). Updated when one is logged.
-  lastContactAt DateTime?
+  lastContactAt    DateTime?
   // Logos live in Drive; this holds colours, fonts and how the brand talks: { colors: [{name, hex}], fonts: {heading, body}, tone, dos, donts, links: [{label, url}] }
-  brandKit      Json?
+  brandKit         Json?
   // The name this client appears under in Finance ("Received from"). Blank = the client's name.
-  financeParty  String?
+  financeParty     String?
   // The KAM named in the brand sheet, shown while they have no portal login of their own (accountLead is then an admin).
-  kamName       String?
+  kamName          String?
   // The brand's seller/vendor accounts: [{ legalName, market, platforms: [{ name, model }], driveFolderId? }]
-  accounts      Json?
+  accounts         Json?
   // The brands sold under this client (one client can own several): [{ name, driveFolderId?, asins: [{ asin, market }] }]
-  brands        Json?
+  brands           Json?
   // The brand's own Slack channel
   slackChannelId   String?
   slackChannelName String?
@@ -339,7 +339,7 @@ model ClientUser {
   id           String    @id @default(cuid()) @map("_id")
   email        String    @unique
   name         String
-  passwordHash String?   // empty until the person sets it through the emailed link
+  passwordHash String? // empty until the person sets it through the emailed link
   clientId     String
   isActive     Boolean   @default(true)
   platforms    String[]  @default([]) // warehouse pool: the platforms this person may see and book for; empty = all
@@ -356,11 +356,11 @@ model ClientUser {
 // What people did about a brand's alerts on My Brands. Every update is a new row; the latest one counts.
 model BrandAlertUpdate {
   id        String   @id @default(cuid()) @map("_id")
-  brand     String   // Command Centre brand slug
-  key       String   // which alert (brandAlerts.ts)
-  title     String   // the alert as it read then
-  tone      String   // bad | warn
-  status    String   // WORKING | HANDLED | OPEN
+  brand     String // Command Centre brand slug
+  key       String // which alert (brandAlerts.ts)
+  title     String // the alert as it read then
+  tone      String // bad | warn
+  status    String // WORKING | HANDLED | OPEN
   note      String
   byId      String
   byName    String
@@ -376,7 +376,7 @@ model AdWallet {
   brand         String
   platform      String
   balance       Float?
-  lowAt         Float?   // the KAM's own minimum: under this the balance counts as low
+  lowAt         Float? // the KAM's own minimum: under this the balance counts as low
   noWallet      Boolean  @default(false) // billed to a card or by invoice, nothing to top up
   updatedById   String
   updatedByName String
@@ -392,17 +392,17 @@ model AdWallet {
 model ClientWork {
   id             String    @id @default(cuid()) @map("_id")
   clientId       String
-  taskId         String?   // the Desk task it came from, when there is one
-  date           String    // yyyy-MM-dd the work was done
-  title          String    // what we did
-  team           String    // ACCOUNT | OPERATIONS | CREATIVE | WAREHOUSE
-  job            String    // the kind of job, from the list in clientWork.ts
+  taskId         String? // the Desk task it came from, when there is one
+  date           String // yyyy-MM-dd the work was done
+  title          String // what we did
+  team           String // ACCOUNT | OPERATIONS | CREATIVE | WAREHOUSE
+  job            String // the kind of job, from the list in clientWork.ts
   count          Int       @default(1) // how many (listings, cases, images ...)
-  minutes        Int?      // time spent
-  kind           String    // MONEY_SAVED | EXTRA_SALES | ADS_IMPROVED | KEPT_RUNNING
-  amount         Float?    // value to the client, when it can be measured
+  minutes        Int? // time spent
+  kind           String // MONEY_SAVED | EXTRA_SALES | ADS_IMPROVED | KEPT_RUNNING
+  amount         Float? // value to the client, when it can be measured
   currency       String    @default("INR")
-  how            String?   // how the amount was worked out
+  how            String? // how the amount was worked out
   proofUrl       String?
   doneById       String
   doneByName     String
@@ -412,9 +412,9 @@ model ClientWork {
   reviewedAt     DateTime?
   reviewNote     String?
   createdById    String
-  source         String?   // MAIL | WHATSAPP | CHAT when Desk found it there; empty when typed by hand
+  source         String? // MAIL | WHATSAPP | CHAT when Desk found it there; empty when typed by hand
   sourceRef      String?
-  sourceNote     String?   // where Desk found it, with the words: for the team only
+  sourceNote     String? // where Desk found it, with the words: for the team only
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
@@ -425,7 +425,7 @@ model ClientContact {
   id        String   @id @default(cuid()) @map("_id")
   clientId  String
   name      String
-  role      String?  // "Marketing head", "Accounts"
+  role      String? // "Marketing head", "Accounts"
   email     String?
   phone     String?
   notes     String?
@@ -439,7 +439,7 @@ model ClientNote {
   id         String   @id @default(cuid()) @map("_id")
   clientId   String
   authorId   String
-  kind       String   // NOTE | CALL | MEETING | EMAIL | WHATSAPP  (anything but NOTE counts as contact with the client)
+  kind       String // NOTE | CALL | MEETING | EMAIL | WHATSAPP  (anything but NOTE counts as contact with the client)
   body       String
   occurredAt DateTime
   createdAt  DateTime @default(now())
@@ -460,21 +460,21 @@ model ClientDeliverable {
 }
 
 model Project {
-  id          String        @id @default(cuid()) @map("_id")
+  id          String          @id @default(cuid()) @map("_id")
   clientId    String
-  client      Client        @relation(fields: [clientId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  client      Client          @relation(fields: [clientId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   name        String
   description String?
-  prefix      String        @unique // e.g. "GW" — used for task ids like GW-001
-  type        ProjectType   @default(CUSTOM)
-  templateId  String?       // resolved to a Template relation in Phase 4
+  prefix      String          @unique // e.g. "GW" — used for task ids like GW-001
+  type        ProjectType     @default(CUSTOM)
+  templateId  String? // resolved to a Template relation in Phase 4
   startDate   DateTime?
   targetDate  DateTime?
-  status      ProjectStatus @default(ACTIVE)
+  status      ProjectStatus   @default(ACTIVE)
   tasks       Task[]
   reports     ProjectReport[]
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
 
   // This model was renamed from Engagement — the underlying MongoDB collection
   // is still physically named "Engagement" (that's where the real data lives).
@@ -488,18 +488,18 @@ model Project {
 // wrapping this API) can act through the same REST endpoints, as them,
 // subject to the same permission checks every browser session goes through.
 model ApiToken {
-  id           String    @id @default(cuid()) @map("_id")
-  userId       String
-  user         User      @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  name         String    // user-given label, e.g. "Claude Desktop" — or the OAuth client's name for auto-issued tokens
-  tokenHash    String    @unique // sha256 of the raw token — the raw value is shown once, never stored
-  tokenPrefix  String    // first ~12 chars of the raw token, for display/identification only
-  source       String    @default("manual") // "manual" (copy-pasted, long-lived) | "oauth" (issued via the OAuth flow, expires)
-  oauthClientId String?  // set when source = "oauth"
-  expiresAt    DateTime? // set when source = "oauth"; manual tokens never expire
-  lastUsedAt   DateTime?
-  createdAt    DateTime  @default(now())
-  revokedAt    DateTime?
+  id            String    @id @default(cuid()) @map("_id")
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  name          String // user-given label, e.g. "Claude Desktop" — or the OAuth client's name for auto-issued tokens
+  tokenHash     String    @unique // sha256 of the raw token — the raw value is shown once, never stored
+  tokenPrefix   String // first ~12 chars of the raw token, for display/identification only
+  source        String    @default("manual") // "manual" (copy-pasted, long-lived) | "oauth" (issued via the OAuth flow, expires)
+  oauthClientId String? // set when source = "oauth"
+  expiresAt     DateTime? // set when source = "oauth"; manual tokens never expire
+  lastUsedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  revokedAt     DateTime?
 }
 
 // ── OAuth 2.1 authorization server — lets remote MCP clients (Claude.ai,
@@ -509,7 +509,7 @@ model ApiToken {
 model OAuthClient {
   id               String   @id @default(cuid()) @map("_id")
   clientId         String   @unique
-  clientSecretHash String?  // null for public clients (PKCE-only) — the norm for MCP connectors
+  clientSecretHash String? // null for public clients (PKCE-only) — the norm for MCP connectors
   clientName       String
   redirectUris     String[]
   createdAt        DateTime @default(now())
@@ -533,7 +533,7 @@ model OAuthAuthorizationCode {
 model OAuthRefreshToken {
   id         String    @id @default(cuid()) @map("_id")
   tokenHash  String    @unique
-  apiTokenId String    // the ApiToken (access token) most recently issued alongside this refresh token
+  apiTokenId String // the ApiToken (access token) most recently issued alongside this refresh token
   userId     String
   user       User      @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   clientId   String
@@ -543,18 +543,18 @@ model OAuthRefreshToken {
 }
 
 model Comment {
-  id        String    @id @default(cuid()) @map("_id")
+  id        String           @id @default(cuid()) @map("_id")
   taskId    String
-  task      Task      @relation(fields: [taskId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  task      Task             @relation(fields: [taskId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   authorId  String
-  author    User      @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  body      Json      // Tiptap JSON
-  bodyText  String    // plain text for notifications/search
-  reactions Json?     // { like: [userId,...], love: [...], laugh, party, fire, eyes } - optional, older comments have none
+  author    User             @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  body      Json // Tiptap JSON
+  bodyText  String // plain text for notifications/search
+  reactions Json? // { like: [userId,...], love: [...], laugh, party, fire, eyes } - optional, older comments have none
   mentions  CommentMention[]
   deletedAt DateTime?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
 }
 
 model CommentMention {
@@ -576,14 +576,14 @@ model Document {
   url        String
   mimeType   String
   sizeBytes  Int
-  uploadedBy String   // userId of uploader
+  uploadedBy String // userId of uploader
   createdAt  DateTime @default(now())
 }
 
 model Announcement {
   id            String   @id @default(cuid()) @map("_id")
   title         String
-  body          Json     // Tiptap JSON
+  body          Json // Tiptap JSON
   authorId      String
   author        User     @relation("AnnouncementAuthor", fields: [authorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   isPinned      Boolean  @default(false)
@@ -595,7 +595,7 @@ model Announcement {
 model Poll {
   id        String     @id @default(cuid()) @map("_id")
   question  String
-  options   Json       // string[]
+  options   Json // string[]
   createdBy String
   creator   User       @relation("PollCreator", fields: [createdBy], references: [id], onDelete: NoAction, onUpdate: NoAction)
   expiresAt DateTime?
@@ -619,7 +619,7 @@ model PollVote {
 model WikiPage {
   id        String   @id @default(cuid()) @map("_id")
   title     String
-  content   Json     // Tiptap JSON
+  content   Json // Tiptap JSON
   category  String   @default("General")
   authorId  String
   author    User     @relation("WikiAuthor", fields: [authorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -657,71 +657,71 @@ model AuditLog {
 }
 
 model EmployeeSalary {
-  id                String   @id @default(cuid()) @map("_id")
-  userId            String   @unique
-  user              User     @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  basic             Float    @default(0)
-  hra               Float    @default(0)
-  conveyance        Float    @default(0)
-  medicalAllowance  Float    @default(0)
-  specialAllowance  Float    @default(0)
-  bonus             Float    @default(0)
-  incentive         Float    @default(0)
-  incomeTax         Float    @default(0)
-  providentFund     Float    @default(0)
-  esi               Float    @default(0)
-  professionalTax   Float    @default(0)
-  otherDeductions   Float    @default(0)
-  effectiveFrom     DateTime @default(now())
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  id               String   @id @default(cuid()) @map("_id")
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  basic            Float    @default(0)
+  hra              Float    @default(0)
+  conveyance       Float    @default(0)
+  medicalAllowance Float    @default(0)
+  specialAllowance Float    @default(0)
+  bonus            Float    @default(0)
+  incentive        Float    @default(0)
+  incomeTax        Float    @default(0)
+  providentFund    Float    @default(0)
+  esi              Float    @default(0)
+  professionalTax  Float    @default(0)
+  otherDeductions  Float    @default(0)
+  effectiveFrom    DateTime @default(now())
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 }
 
 model Payslip {
-  id                 String        @id @default(cuid()) @map("_id")
-  userId             String
-  user               User          @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  employeeId         String
-  month              Int
-  year               Int
-  payPeriod          String
-  payDate            DateTime
-  employeeName       String
-  designation        String
-  department         String
-  totalDays          Int
-  workingDays        Int
-  paidDays           Float
-  lopDays            Float
-  earnedLeaveUsed    Float
-  earnedLeaveBalance Float
-  basic              Float
-  hra                Float
-  conveyance         Float
-  medicalAllowance   Float
-  specialAllowance   Float
-  bonus              Float
-  incentive          Float
-  grossEarnings      Float
-  incomeTax          Float
-  providentFund      Float
-  esi                Float
-  professionalTax    Float
-  otherDeductions    Float
-  lopDeduction       Float
-  leaveEncashment    Float?        // pay for leave days cashed out at year end (included in gross)
+  id                  String        @id @default(cuid()) @map("_id")
+  userId              String
+  user                User          @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  employeeId          String
+  month               Int
+  year                Int
+  payPeriod           String
+  payDate             DateTime
+  employeeName        String
+  designation         String
+  department          String
+  totalDays           Int
+  workingDays         Int
+  paidDays            Float
+  lopDays             Float
+  earnedLeaveUsed     Float
+  earnedLeaveBalance  Float
+  basic               Float
+  hra                 Float
+  conveyance          Float
+  medicalAllowance    Float
+  specialAllowance    Float
+  bonus               Float
+  incentive           Float
+  grossEarnings       Float
+  incomeTax           Float
+  providentFund       Float
+  esi                 Float
+  professionalTax     Float
+  otherDeductions     Float
+  lopDeduction        Float
+  leaveEncashment     Float? // pay for leave days cashed out at year end (included in gross)
   leaveEncashmentDays Float?
-  adjustment         Float?        // one-off extra (+) or cut (-) for this month, e.g. extra days paid by decision
-  adjustmentReason   String?       // why, shown on the payslip
-  totalDeductions    Float
-  totalNetPay        Float
-  amountInWords      String
-  status             PayslipStatus @default(DRAFT)
-  publishedAt        DateTime?
-  pdfUrl             String?       // Google Drive link (only the employee's email can open it); empty when Drive is not connected
-  driveFileId        String?       // the Drive file, kept so it can be found or removed later
-  createdAt          DateTime      @default(now())
-  updatedAt          DateTime      @updatedAt
+  adjustment          Float? // one-off extra (+) or cut (-) for this month, e.g. extra days paid by decision
+  adjustmentReason    String? // why, shown on the payslip
+  totalDeductions     Float
+  totalNetPay         Float
+  amountInWords       String
+  status              PayslipStatus @default(DRAFT)
+  publishedAt         DateTime?
+  pdfUrl              String? // Google Drive link (only the employee's email can open it); empty when Drive is not connected
+  driveFileId         String? // the Drive file, kept so it can be found or removed later
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
 
   @@unique([userId, month, year])
 }
@@ -730,70 +730,70 @@ model Payslip {
 // March 2027. The balance itself is never stored: it is worked out from 1.5 days a month and the approved leave
 // (src/lib/leavePolicy.ts). Only the year-end choices are kept here.
 model LeaveBalance {
-  id              String   @id @default(cuid()) @map("_id")
+  id              String    @id @default(cuid()) @map("_id")
   userId          String
-  user            User     @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user            User      @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   year            Int
-  earnedLeave     Float    @default(0) // retired: the old manual monthly credit
-  usedEarnedLeave Float    @default(0) // retired
-  lopDays         Float    @default(0) // retired
-  carriedForward  Float?   // days brought in from the previous year at its settlement
-  encashedDays    Float?   // days cashed out when this year was settled
-  encashPayMonth  Int?     // payroll month (1-12) the cash-out is paid in
+  earnedLeave     Float     @default(0) // retired: the old manual monthly credit
+  usedEarnedLeave Float     @default(0) // retired
+  lopDays         Float     @default(0) // retired
+  carriedForward  Float? // days brought in from the previous year at its settlement
+  encashedDays    Float? // days cashed out when this year was settled
+  encashPayMonth  Int? // payroll month (1-12) the cash-out is paid in
   encashPayYear   Int?
   settledAt       DateTime?
   settledBy       String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   @@unique([userId, year])
 }
 
 model CompanySettings {
-  id             String   @id @default("singleton") @map("_id")
-  name           String   @default("Backbone")
-  logoUrl        String?
-  address        String?  // shown in payslip header
-  payslipFooter  String?  // e.g. "Backbone · Enabling you for next level"
-  legalName      String?  // trade name on the GST certificate
-  wmsPoolSheetId  String?  // the Google Sheet holding the shared warehouse pool (see src/lib/wms/pool.ts)
-  wmsPoolClientId String?  // the client whose logins see that pool
+  id                   String   @id @default("singleton") @map("_id")
+  name                 String   @default("Backbone")
+  logoUrl              String?
+  address              String? // shown in payslip header
+  payslipFooter        String? // e.g. "Backbone · Enabling you for next level"
+  legalName            String? // trade name on the GST certificate
+  wmsPoolSheetId       String? // the Google Sheet holding the shared warehouse pool (see src/lib/wms/pool.ts)
+  wmsPoolClientId      String? // the client whose logins see that pool
   wmsShiprocketPickups String[] @default([]) // Shiprocket pickup locations that are our warehouse; orders from the others are not pulled (empty = all)
-  pushKeys       Json?    // the key pair Desk signs phone/desktop alerts with, made by Desk itself: { publicKey, privateKey (encrypted) }
-  caseMail       Json?    // the mailbox Cases are read from: { refreshToken (encrypted), email, connectedAt, lastScanAt, lastScan, unmatched[] }
-  gstin          String?
-  officeAddress  String?  // where the team works (the Google Business address)
-  phone          String?
-  website        String?
-  updatedAt      DateTime @updatedAt
-  driveLink      Json?    // Google Drive connected through "Connect Google Drive": { refreshTokenEnc, email, folders, connectedAt }
-  agreementEmails String[] @default([]) // who may open Agreements, besides the owner (see src/lib/agreements/access.ts)
-  pnlIgnoredLedgers String[] @default([]) // Tally ledgers left out of P&L & Cashflow (bank, cash, loans…)
-  pnlTallyFrom   String?  // first month (yyyy-MM) whose actuals come from Tally; earlier months use the workbook's actuals
+  pushKeys             Json? // the key pair Desk signs phone/desktop alerts with, made by Desk itself: { publicKey, privateKey (encrypted) }
+  caseMail             Json? // the mailbox Cases are read from: { refreshToken (encrypted), email, connectedAt, lastScanAt, lastScan, unmatched[] }
+  gstin                String?
+  officeAddress        String? // where the team works (the Google Business address)
+  phone                String?
+  website              String?
+  updatedAt            DateTime @updatedAt
+  driveLink            Json? // Google Drive connected through "Connect Google Drive": { refreshTokenEnc, email, folders, connectedAt }
+  agreementEmails      String[] @default([]) // who may open Agreements, besides the owner (see src/lib/agreements/access.ts)
+  pnlIgnoredLedgers    String[] @default([]) // Tally ledgers left out of P&L & Cashflow (bank, cash, loans…)
+  pnlTallyFrom         String? // first month (yyyy-MM) whose actuals come from Tally; earlier months use the workbook's actuals
 }
 
 model AttendanceRegularization {
-  id                  String                 @id @default(cuid()) @map("_id")
-  userId              String
-  user                User                   @relation("RegularizationRequests", fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  date                DateTime
-  requestedClockIn    DateTime
-  requestedClockOut   DateTime?
-  reason              String
-  regularizationType  RegularizationType
-  status              RegularizationStatus   @default(PENDING)
-  reviewerId          String?
-  reviewer            User?                  @relation("RegularizationReviewer", fields: [reviewerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  reviewedAt          DateTime?
-  reviewerRemarks     String?
-  adminId             String?
-  admin               User?                  @relation("RegularizationAdmin", fields: [adminId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  adminReviewedAt     DateTime?
-  adminRemarks        String?
-  attendanceId        String?
-  attendance          Attendance?            @relation(fields: [attendanceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  createdAt           DateTime               @default(now())
-  updatedAt           DateTime               @updatedAt
+  id                 String               @id @default(cuid()) @map("_id")
+  userId             String
+  user               User                 @relation("RegularizationRequests", fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  date               DateTime
+  requestedClockIn   DateTime
+  requestedClockOut  DateTime?
+  reason             String
+  regularizationType RegularizationType
+  status             RegularizationStatus @default(PENDING)
+  reviewerId         String?
+  reviewer           User?                @relation("RegularizationReviewer", fields: [reviewerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reviewedAt         DateTime?
+  reviewerRemarks    String?
+  adminId            String?
+  admin              User?                @relation("RegularizationAdmin", fields: [adminId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  adminReviewedAt    DateTime?
+  adminRemarks       String?
+  attendanceId       String?
+  attendance         Attendance?          @relation(fields: [attendanceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
 
   @@unique([userId, date])
 }
@@ -843,9 +843,9 @@ model AttendanceNotice {
   id           String     @id @default(cuid()) @map("_id")
   userId       String
   user         User       @relation("AttendanceNotices", fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  date         DateTime   // IST calendar day, normalized with getISTMidnight() like Attendance.date
+  date         DateTime // IST calendar day, normalized with getISTMidnight() like Attendance.date
   type         NoticeType
-  expectedTime String     // "HH:mm", 24h IST — when they expect to leave / arrive
+  expectedTime String // "HH:mm", 24h IST — when they expect to leave / arrive
   reason       String
   // A soft flag rather than a nullable cancelledAt: on this Prisma+Mongo setup a
   // `field: null` filter doesn't match documents where the field is unset.
@@ -864,12 +864,12 @@ model TaskHistory {
   actorId     String
   actor       User              @relation("TaskHistoryActor", fields: [actorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   action      TaskHistoryAction
-  fieldName   String?           // which field changed: "status", "assignee", "priority", "title", etc.
-  oldValue    String?           // human-readable old value
-  newValue    String?           // human-readable new value
-  oldRawValue String?           // raw value (id, enum, etc.) for programmatic use
-  newRawValue String?           // raw value
-  metadata    Json?             // extra context: { commentId, attachmentName, subtaskTitle, etc. }
+  fieldName   String? // which field changed: "status", "assignee", "priority", "title", etc.
+  oldValue    String? // human-readable old value
+  newValue    String? // human-readable new value
+  oldRawValue String? // raw value (id, enum, etc.) for programmatic use
+  newRawValue String? // raw value
+  metadata    Json? // extra context: { commentId, attachmentName, subtaskTitle, etc. }
   createdAt   DateTime          @default(now())
 
   @@index([taskId, createdAt])
@@ -882,9 +882,9 @@ enum ItemType {
 }
 
 enum Team {
-  MARKETING   // no longer offered; kept for older tasks
+  MARKETING // no longer offered; kept for older tasks
   DESIGN
-  DEV         // no longer offered; kept for older tasks
+  DEV // no longer offered; kept for older tasks
   KEY_ACCOUNTS
   OPS
   WAREHOUSE
@@ -1023,9 +1023,9 @@ enum TaskHistoryAction {
 model Quote {
   id        String   @id @default(cuid()) @map("_id")
   text      String
-  author    String?  // optional — no "Unknown" fallback
+  author    String? // optional — no "Unknown" fallback
   isSystem  Boolean  @default(false) // system quotes cannot be deleted
-  isActive  Boolean  @default(true)  // inactive quotes never shown
+  isActive  Boolean  @default(true) // inactive quotes never shown
   addedById String?
   addedBy   User?    @relation(fields: [addedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
   createdAt DateTime @default(now())
@@ -1068,40 +1068,40 @@ enum NotificationType {
 }
 
 model ProjectReport {
-  id              String              @id @default(cuid()) @map("_id")
-  projectId       String
-  project         Project             @relation(fields: [projectId], references: [id])
-  month           Int                 // 1–12
-  year            Int
-  title           String              // e.g. "Backbone — June 2026 Report"
-  generatedById   String
-  generatedBy     User                @relation("ReportGenerator", fields: [generatedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  generatedAt     DateTime            @default(now())
+  id            String   @id @default(cuid()) @map("_id")
+  projectId     String
+  project       Project  @relation(fields: [projectId], references: [id])
+  month         Int // 1–12
+  year          Int
+  title         String // e.g. "Backbone — June 2026 Report"
+  generatedById String
+  generatedBy   User     @relation("ReportGenerator", fields: [generatedById], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  generatedAt   DateTime @default(now())
 
   // Snapshot of report data (JSON — so it never changes after save)
-  reportData      Json                // full report payload stored on save
+  reportData Json // full report payload stored on save
 
-  status          ReportStatus        @default(DRAFT)
+  status ReportStatus @default(DRAFT)
 
   // Sharing
-  shareToken      String?             @unique  // UUID token for public link
-  shareExpiresAt  DateTime?
-  isPublic        Boolean             @default(false)
+  shareToken     String?   @unique // UUID token for public link
+  shareExpiresAt DateTime?
+  isPublic       Boolean   @default(false)
 
   // Notes added by admin when saving
-  notes           String?
+  notes String?
 
-  createdAt       DateTime            @default(now())
-  updatedAt       DateTime            @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([projectId, month, year])
 }
 
 enum ReportStatus {
-  DRAFT       // generated but not saved as snapshot
-  SAVED       // frozen snapshot saved to DB
-  SHARED      // shared via public link
-  ARCHIVED    // no longer active
+  DRAFT // generated but not saved as snapshot
+  SAVED // frozen snapshot saved to DB
+  SHARED // shared via public link
+  ARCHIVED // no longer active
 }
 
 // Company holiday calendar (mandatory leave days like Diwali, Pongal, New Year).
@@ -1124,7 +1124,7 @@ enum AssignMode {
 
 enum ParticipantKind {
   COLLABORATOR // owns a part of a TOGETHER task
-  OFFEREE      // was offered an OFFER task and hasn't accepted (or lost the race)
+  OFFEREE // was offered an OFFER task and hasn't accepted (or lost the race)
 }
 
 // Who is on a task besides (or instead of) the single assignee. A TOGETHER task has one
@@ -1137,7 +1137,7 @@ model TaskParticipant {
   userId     String
   user       User            @relation("TaskParticipations", fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   kind       ParticipantKind
-  role       String?         // free label, e.g. "Designer"
+  role       String? // free label, e.g. "Designer"
   partDone   Boolean         @default(false)
   partDoneAt DateTime?
   createdAt  DateTime        @default(now())
@@ -1158,32 +1158,32 @@ enum MetaLevel {
 }
 
 model MetaAdAccount {
-  id              String    @id @default(cuid()) @map("_id")
-  accountId       String    @unique // numeric Meta id, without the "act_" prefix
-  name            String
-  currency        String    @default("INR")
-  timezoneName    String?
-  accountStatus   String?   // ACTIVE, DISABLED, UNSETTLED, CLOSED ...
-  businessName    String?
-  clientId        String?   // chosen by an admin - never matched automatically
-  client          Client?   @relation(fields: [clientId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  isEnabled       Boolean   @default(false) // only enabled accounts are synced
-  resultAction    String?   // which result to headline (action_type); null = automatic
-  customConversions Json?   // { "<custom conversion id>": "<name>" }
-  lastSyncedAt    DateTime?
-  lastSyncError   String?
-  syncedFrom      String?   // earliest day we hold, yyyy-MM-dd
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  id                String    @id @default(cuid()) @map("_id")
+  accountId         String    @unique // numeric Meta id, without the "act_" prefix
+  name              String
+  currency          String    @default("INR")
+  timezoneName      String?
+  accountStatus     String? // ACTIVE, DISABLED, UNSETTLED, CLOSED ...
+  businessName      String?
+  clientId          String? // chosen by an admin - never matched automatically
+  client            Client?   @relation(fields: [clientId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  isEnabled         Boolean   @default(false) // only enabled accounts are synced
+  resultAction      String? // which result to headline (action_type); null = automatic
+  customConversions Json? // { "<custom conversion id>": "<name>" }
+  lastSyncedAt      DateTime?
+  lastSyncError     String?
+  syncedFrom        String? // earliest day we hold, yyyy-MM-dd
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 }
 
 // One row per account/campaign/ad set/ad per day. Dates are the ad account's own calendar day.
 model MetaInsightDaily {
   id           String    @id @default(cuid()) @map("_id")
   accountId    String
-  date         String    // yyyy-MM-dd
+  date         String // yyyy-MM-dd
   level        MetaLevel
-  objectId     String    // the account id for ACCOUNT rows
+  objectId     String // the account id for ACCOUNT rows
   objectName   String
   campaignId   String?
   adsetId      String?
@@ -1193,8 +1193,8 @@ model MetaInsightDaily {
   reach        Int       @default(0)
   clicks       Int       @default(0)
   linkClicks   Int       @default(0)
-  actions      Json?     // { action_type: count }
-  actionValues Json?     // { action_type: value }
+  actions      Json? // { action_type: count }
+  actionValues Json? // { action_type: value }
 
   @@unique([accountId, date, level, objectId])
   @@index([accountId, level, date])
@@ -1202,14 +1202,14 @@ model MetaInsightDaily {
 
 // Account-level splits (age & gender, placement, device) per day.
 model MetaBreakdownDaily {
-  id           String   @id @default(cuid()) @map("_id")
+  id           String @id @default(cuid()) @map("_id")
   accountId    String
-  date         String   // yyyy-MM-dd
-  breakdown    String   // age_gender | placement | device
-  key          String   // e.g. "25-34|female", "facebook|feed", "mobile_app"
-  spend        Float    @default(0)
-  impressions  Int      @default(0)
-  clicks       Int      @default(0)
+  date         String // yyyy-MM-dd
+  breakdown    String // age_gender | placement | device
+  key          String // e.g. "25-34|female", "facebook|feed", "mobile_app"
+  spend        Float  @default(0)
+  impressions  Int    @default(0)
+  clicks       Int    @default(0)
   actions      Json?
   actionValues Json?
 
@@ -1233,20 +1233,19 @@ model MetaConnection {
   updatedAt       DateTime  @updatedAt
 }
 
-
 // ── Amazon Ads ──────────────────────────────────────────────────────────────────────────────────
 // A Login with Amazon (LwA) consent. Backbone's own is id "default"; a brand connecting its own account later gets a
 // row of its own with clientId set (not built yet). The refresh token is stored encrypted (AES-256-GCM, same helper as
 // Meta) and never leaves the server. Refresh tokens issued now die 365 days after consent, so consentAt is kept.
 model AmazonConnection {
   id                    String    @id @map("_id")
-  clientId              String?   // set only for a brand's own connection (later); null = Backbone's
-  region                String    // NA | EU | FE: where the consent was given, so where the token is refreshed
+  clientId              String? // set only for a brand's own connection (later); null = Backbone's
+  region                String // NA | EU | FE: where the consent was given, so where the token is refreshed
   refreshTokenEncrypted String
-  accessTokenEncrypted  String?   // cached 60-minute access token
+  accessTokenEncrypted  String? // cached 60-minute access token
   accessExpiresAt       DateTime?
   scopes                String[]  @default([])
-  consentAt             DateTime  // refresh token expires consentAt + 365 days
+  consentAt             DateTime // refresh token expires consentAt + 365 days
   lwaUserId             String?
   lwaUserName           String?
   connectedById         String?
@@ -1264,23 +1263,23 @@ model AmazonAdAccount {
   countryCode    String
   currency       String
   timezone       String
-  accountType    String    // seller | vendor | agency
-  accountInfoId  String?   // the seller/vendor/entity id behind the profile
+  accountType    String // seller | vendor | agency
+  accountInfoId  String? // the seller/vendor/entity id behind the profile
   marketplaceId  String?
-  region         String    // NA | EU | FE
-  apiHost        String    // https://advertising-api(-eu|-fe).amazon.com
-  clientId       String?   // chosen by an admin - never matched automatically
+  region         String // NA | EU | FE
+  apiHost        String // https://advertising-api(-eu|-fe).amazon.com
+  clientId       String? // chosen by an admin - never matched automatically
   client         Client?   @relation(fields: [clientId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  brand          String?   // one of the client's brand names, when the client sells several
+  brand          String? // one of the client's brand names, when the client sells several
   isEnabled      Boolean   @default(false) // only enabled accounts are synced and shown to the team
-  canWrite       Boolean?  // null = not checked yet; false = Viewer access through the Manager Account (writes get 401)
+  canWrite       Boolean? // null = not checked yet; false = Viewer access through the Manager Account (writes get 401)
   writeCheckedAt DateTime?
   lastSeenAt     DateTime? // last time /v2/profiles still listed it
   lastSyncedAt   DateTime?
   lastSyncError  String?
-  syncedFrom     String?   // earliest day we hold, yyyy-MM-dd
+  syncedFrom     String? // earliest day we hold, yyyy-MM-dd
   changesEnabled Boolean   @default(false) // Desk may change this account (admin switch; first: Hoi Polloi, Exint & Kyont)
-  targetAcos     Float?    // the account's target ACOS in % (30 = 30%); suggestions use it. Set by an admin or the client's account lead
+  targetAcos     Float? // the account's target ACOS in % (30 = 30%); suggestions use it. Set by an admin or the client's account lead
   hiddenAt       DateTime? // an admin took it off the list (an account Backbone does not work on); it stays hidden when accounts are found again
   backfilledAt   DateTime? // when the first-connect history (SP 90 / SB 60 / SD 60 days) was queued
   createdAt      DateTime  @default(now())
@@ -1292,21 +1291,21 @@ model AmazonAdAccount {
 // One Amazon Ads report Desk has asked for (Reporting v3). The daily cron queues them; the 15-minute worker submits,
 // polls (1-15 min at Amazon), downloads the GZIP_JSON file and saves its rows. Kept 30 days for troubleshooting.
 model AmazonReportJob {
-  id          String    @id @default(cuid()) @map("_id")
-  accountId   String    // AmazonAdAccount.id
-  specKey     String    // sp_campaigns, sb_searchterms ...
-  startDate   String    // yyyy-MM-dd, the account's own calendar day
-  endDate     String
-  purpose     String    @default("daily") // daily | backfill | manual
-  status      String    @default("QUEUED") // QUEUED | PENDING | SAVED | FAILED | TIMEOUT
-  reportId    String?
-  attempts    Int       @default(0)
-  checks      Int       @default(0)
-  rows        Int?      // rows kept after trimming
-  error       String?
+  id           String   @id @default(cuid()) @map("_id")
+  accountId    String // AmazonAdAccount.id
+  specKey      String // sp_campaigns, sb_searchterms ...
+  startDate    String // yyyy-MM-dd, the account's own calendar day
+  endDate      String
+  purpose      String   @default("daily") // daily | backfill | manual
+  status       String   @default("QUEUED") // QUEUED | PENDING | SAVED | FAILED | TIMEOUT
+  reportId     String?
+  attempts     Int      @default(0)
+  checks       Int      @default(0)
+  rows         Int? // rows kept after trimming
+  error        String?
   basicColumns Boolean  @default(false) // fell back to the tested columns without ids
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   @@index([status, updatedAt])
   @@index([accountId, specKey, startDate, endDate])
@@ -1319,9 +1318,9 @@ model AmazonAdsDaily {
   id           String  @id @default(cuid()) @map("_id")
   accountId    String  @map("a")
   period       String  @default("D") @map("p") // D = one day; W = the week starting on `date` (a Monday)
-  date         String  @map("d")  // yyyy-MM-dd
-  adType       String  @map("t")  // SP | SB | SD
-  level        String  @map("l")  // CAMPAIGN | AD_GROUP | TARGET | SEARCH_TERM | PLACEMENT
+  date         String  @map("d") // yyyy-MM-dd
+  adType       String  @map("t") // SP | SB | SD
+  level        String  @map("l") // CAMPAIGN | AD_GROUP | TARGET | SEARCH_TERM | PLACEMENT
   campaignId   String? @map("ci")
   campaignName String? @map("cn")
   adGroupId    String? @map("gi")
@@ -1341,7 +1340,6 @@ model AmazonAdsDaily {
 
   @@index([accountId, level, date], map: "a_l_d")
 }
-
 
 // ── Employee details (HR record the employee fills in about themselves) ─────────────────────────
 // Every field is optional. Bank account, PAN, Aadhaar and UAN are stored encrypted ("...Enc") with
@@ -1364,7 +1362,7 @@ type DetailsNominee {
 }
 
 type DetailsAsset {
-  type       String   // LAPTOP | PHONE | SIM | ID_CARD | ACCESS_CARD | OTHER
+  type       String // LAPTOP | PHONE | SIM | ID_CARD | ACCESS_CARD | OTHER
   name       String
   serial     String?
   issuedOn   DateTime?
@@ -1378,20 +1376,20 @@ model EmployeeDetails {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   // Personal
-  preferredName  String?
-  dateOfBirth    DateTime?
-  hideBirthday   Boolean   @default(false)   // keep off the team birthdays card
-  gender         String?
-  bloodGroup     String?
-  maritalStatus  String?
-  nationality    String?
-  personalEmail  String?
-  altPhone       String?
-  languages      String[]
-  tshirtSize     String?
+  preferredName    String?
+  dateOfBirth      DateTime?
+  hideBirthday     Boolean         @default(false) // keep off the team birthdays card
+  gender           String?
+  bloodGroup       String?
+  maritalStatus    String?
+  nationality      String?
+  personalEmail    String?
+  altPhone         String?
+  languages        String[]
+  tshirtSize       String?
   currentAddress   DetailsAddress?
   permanentAddress DetailsAddress?
-  sameAddress      Boolean @default(false)
+  sameAddress      Boolean         @default(false)
 
   // Emergency
   emergencyName      String?
@@ -1403,13 +1401,13 @@ model EmployeeDetails {
   medicalNotes       String?
 
   // Bank
-  bankHolderName     String?
-  bankName           String?
-  bankBranch         String?
-  ifsc               String?
-  accountType        String?
-  bankAccountEnc     String?
-  bankAccountLast4   String?
+  bankHolderName   String?
+  bankName         String?
+  bankBranch       String?
+  ifsc             String?
+  accountType      String?
+  bankAccountEnc   String?
+  bankAccountLast4 String?
 
   // Government IDs
   panEnc       String?
@@ -1434,17 +1432,16 @@ model EmployeeDetails {
   nominees DetailsNominee[]
 
   // Admin-only
-  relievingLetterSubmitted Boolean   @default(false)
-  backgroundCheckDone      Boolean   @default(false)
+  relievingLetterSubmitted Boolean        @default(false)
+  backgroundCheckDone      Boolean        @default(false)
   backgroundCheckDate      DateTime?
   noticePeriodDays         Int?
-  workLocation             String?   // OFFICE | REMOTE | HYBRID
+  workLocation             String? // OFFICE | REMOTE | HYBRID
   assets                   DetailsAsset[]
 
   updatedAt DateTime @updatedAt
   createdAt DateTime @default(now())
 }
-
 
 // ── Career timeline (admin only): promotions and other milestones after joining ───────────────────
 // Joining itself is not stored here - it is read from User.joiningDate and shown first on the timeline.
@@ -1452,7 +1449,7 @@ model CareerEvent {
   id              String   @id @default(cuid()) @map("_id")
   userId          String
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  type            String   // PROMOTION | ROLE_CHANGE | TRANSFER | CONFIRMATION | OTHER
+  type            String // PROMOTION | ROLE_CHANGE | TRANSFER | CONFIRMATION | OTHER
   effectiveDate   DateTime // a whole day, stored at noon UTC
   title           String
   fromDesignation String?
@@ -1464,26 +1461,24 @@ model CareerEvent {
   @@index([userId, effectiveDate])
 }
 
-
 // Remembers one-off Slack channel posts (e.g. "celebrations:2026-10-11") so a cron that runs twice does not post twice.
 model SlackPostLog {
   key       String   @id @map("_id")
   createdAt DateTime @default(now())
 }
 
-
 // ── Joining date change requests: an employee asks, any other admin approves ───────────────────────
 model JoiningDateRequest {
-  id            String   @id @default(cuid()) @map("_id")
+  id            String    @id @default(cuid()) @map("_id")
   userId        String
-  currentDate   DateTime?          // what it was when they asked
-  requestedDate DateTime           // a whole day, stored at noon UTC
+  currentDate   DateTime? // what it was when they asked
+  requestedDate DateTime // a whole day, stored at noon UTC
   reason        String
-  status        String   @default("PENDING")   // PENDING | APPROVED | REJECTED | CANCELLED
+  status        String    @default("PENDING") // PENDING | APPROVED | REJECTED | CANCELLED
   decidedById   String?
   decidedAt     DateTime?
   decisionNote  String?
-  createdAt     DateTime @default(now())
+  createdAt     DateTime  @default(now())
 
   @@index([userId, status])
   @@index([status, createdAt])
@@ -1496,11 +1491,11 @@ model Credential {
   id          String   @id @default(cuid()) @map("_id")
   clientId    String
   client      Client   @relation(fields: [clientId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  service     String             // e.g. "Hostinger"
-  domain      String?            // e.g. "hostinger.com" - shown to everyone
-  label       String?            // e.g. "Hosting panel"
+  service     String // e.g. "Hostinger"
+  domain      String? // e.g. "hostinger.com" - shown to everyone
+  label       String? // e.g. "Hosting panel"
   loginUrl    String?
-  twoFactor   String?            // plain note on where the 2FA / recovery codes go ("Vignesh's phone ending 42") - never a code itself
+  twoFactor   String? // plain note on where the 2FA / recovery codes go ("Vignesh's phone ending 42") - never a code itself
   usernameEnc String
   passwordEnc String
   notesEnc    String?
@@ -1531,7 +1526,7 @@ model CredentialAccess {
   decidedById  String?
   decidedAt    DateTime?
   decisionNote String?
-  expiresAt    DateTime?              // set on approval: the viewing window closes then
+  expiresAt    DateTime? // set on approval: the viewing window closes then
   usedAt       DateTime?
   createdAt    DateTime               @default(now())
 
@@ -1540,10 +1535,9 @@ model CredentialAccess {
   @@index([credentialId])
 }
 
-
 // Counts wrong sign-in attempts per email and per address so password guessing gets locked out.
 model LoginAttempt {
-  key         String    @id @map("_id")   // "email:someone@x.com" or "ip:1.2.3.4"
+  key         String    @id @map("_id") // "email:someone@x.com" or "ip:1.2.3.4"
   failures    Int       @default(0)
   windowStart DateTime  @default(now())
   lockedUntil DateTime?
@@ -1556,9 +1550,9 @@ model LoginAttempt {
 // day whose id is "<templateId>:<yyyy-MM-dd>" (an _id is always unique, so no extra index is needed), so the same
 // day can never produce two tasks even if the daily job and a page load run at the same moment.
 enum RecurFrequency {
-  DAILY    // every working day, Monday to Saturday
-  WEEKLY   // chosen weekdays
-  MONTHLY  // one day of the month
+  DAILY // every working day, Monday to Saturday
+  WEEKLY // chosen weekdays
+  MONTHLY // one day of the month
 }
 
 model RecurringTask {
@@ -1573,9 +1567,9 @@ model RecurringTask {
   estimatedMinutes Int
   frequency        RecurFrequency
   weekdays         Int[]          @default([]) // 0 Sunday .. 6 Saturday, for WEEKLY
-  dayOfMonth       Int?           // 1-31, for MONTHLY
-  startDate        String         // yyyy-MM-dd
-  endDate          String?        // yyyy-MM-dd, blank = no end
+  dayOfMonth       Int? // 1-31, for MONTHLY
+  startDate        String // yyyy-MM-dd
+  endDate          String? // yyyy-MM-dd, blank = no end
   skipIfOpen       Boolean        @default(true) // do not make a new one while the last one is still open
   active           Boolean        @default(true)
   createdById      String
@@ -1588,9 +1582,9 @@ model RecurringRun {
   id          String        @id @map("_id") // "<templateId>:<yyyy-MM-dd>"
   recurringId String
   recurring   RecurringTask @relation(fields: [recurringId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  day         String        // yyyy-MM-dd
-  taskId      String?       // the task it made
-  skipped     String?       // why no task was made, if none was
+  day         String // yyyy-MM-dd
+  taskId      String? // the task it made
+  skipped     String? // why no task was made, if none was
   createdAt   DateTime      @default(now())
 }
 
@@ -1620,36 +1614,36 @@ enum LeadStage {
 }
 
 model Lead {
-  id                 String         @id @default(cuid()) @map("_id")
-  name               String
-  company            String?
-  phone              String?
-  email              String?
-  source             String?        // where it came from: Instagram, referral, website...
-  stage              LeadStage      @default(NEW)
-  valueInr           Float?         // expected deal value, rupees
-  nextFollowUp       String?        // yyyy-MM-dd
-  followUpRemindedFor String?       // the nextFollowUp date a reminder was last sent for
-  notes              String?
-  lostReason         String?
-  ownerId            String?        // the admin looking after it
-  clientId           String?        // set when the lead became a client
-  agreementId        String?        // the portal agreement that closed it as Won
-  createdById        String
-  stageChangedAt     DateTime       @default(now())
-  wonAt              DateTime?
-  createdAt          DateTime       @default(now())
-  updatedAt          DateTime       @updatedAt
-  activities         LeadActivity[]
+  id                  String         @id @default(cuid()) @map("_id")
+  name                String
+  company             String?
+  phone               String?
+  email               String?
+  source              String? // where it came from: Instagram, referral, website...
+  stage               LeadStage      @default(NEW)
+  valueInr            Float? // expected deal value, rupees
+  nextFollowUp        String? // yyyy-MM-dd
+  followUpRemindedFor String? // the nextFollowUp date a reminder was last sent for
+  notes               String?
+  lostReason          String?
+  ownerId             String? // the admin looking after it
+  clientId            String? // set when the lead became a client
+  agreementId         String? // the portal agreement that closed it as Won
+  createdById         String
+  stageChangedAt      DateTime       @default(now())
+  wonAt               DateTime?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  activities          LeadActivity[]
 }
 
 model LeadActivity {
   id          String   @id @default(cuid()) @map("_id")
   leadId      String
   lead        Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  kind        String   // NOTE | CALL | MEETING | EMAIL | STAGE
+  kind        String // NOTE | CALL | MEETING | EMAIL | STAGE
   text        String
-  ref         String?  // the email's Message-ID for captured proposals, so the same mail is never logged twice
+  ref         String? // the email's Message-ID for captured proposals, so the same mail is never logged twice
   createdById String
   createdAt   DateTime @default(now())
 
@@ -1657,16 +1651,37 @@ model LeadActivity {
   @@index([ref])
 }
 
+/// A sales hint Desk found (a meeting invite, a proposal task, meeting minutes) that needs a person's yes before it
+/// adds or moves a deal in the Sales Funnel. One per brand while it waits.
+model SalesSuggestion {
+  id           String    @id @default(cuid()) @map("_id")
+  brandKey     String // brandKey() of the brand: one waiting suggestion per brand
+  brand        String
+  email        String?
+  stage        LeadStage // the stage the hints point to
+  leadId       String? // the lead it would move, when the brand is already in the funnel
+  signals      Json // [{ ref, kind, text, at, link }]: why Desk thinks so
+  status       String    @default("OPEN") // OPEN | ADDED | DISMISSED
+  decidedById  String?
+  decidedAt    DateTime?
+  resultLeadId String? // the lead that was added or moved
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([status])
+  @@index([brandKey])
+}
+
 model Expense {
   id             String   @id @default(cuid()) @map("_id")
-  date           String   // yyyy-MM-dd
-  amount         Float    // rupees, including GST
+  date           String // yyyy-MM-dd
+  amount         Float // rupees, including GST
   category       String
   vendor         String?
   note           String?
   paymentMethod  String?
-  gst            Float?   // the GST part of the amount, if known
-  subscriptionId String?  // set when it was made by marking a subscription paid
+  gst            Float? // the GST part of the amount, if known
+  subscriptionId String? // set when it was made by marking a subscription paid
   createdById    String
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -1685,7 +1700,7 @@ enum SubscriptionStatus {
   ACTIVE
   PAUSED
   CANCELLED
-  ENDED      // an EMI or fixed-term payment that has been paid in full
+  ENDED // an EMI or fixed-term payment that has been paid in full
 }
 
 model Subscription {
@@ -1693,20 +1708,20 @@ model Subscription {
   name             String
   vendor           String?
   category         String
-  amount           Float              // rupees per billing cycle
+  amount           Float // rupees per billing cycle
   cycle            BillingCycle
-  nextRenewal      String             // yyyy-MM-dd
+  nextRenewal      String // yyyy-MM-dd
   status           SubscriptionStatus @default(ACTIVE)
   autoRenew        Boolean            @default(true)
   remindDaysBefore Int                @default(7)
-  remindedFor      String?            // the nextRenewal date a reminder was last sent for
+  remindedFor      String? // the nextRenewal date a reminder was last sent for
   startedOn        String?
   notes            String?
-  kind             String?            // SUBSCRIPTION | AUTOPAY | EMI | RENT | INSURANCE | OTHER (blank = SUBSCRIPTION)
-  emiTotal         Int?               // for an EMI: how many instalments in all
-  emiPaid          Int?               // ...and how many are paid
-  paymentMethod    String?            // "HDFC card", "auto-debit"...
-  fileId           String?            // this record as a file on Google Drive (the source of truth)
+  kind             String? // SUBSCRIPTION | AUTOPAY | EMI | RENT | INSURANCE | OTHER (blank = SUBSCRIPTION)
+  emiTotal         Int? // for an EMI: how many instalments in all
+  emiPaid          Int? // ...and how many are paid
+  paymentMethod    String? // "HDFC card", "auto-debit"...
+  fileId           String? // this record as a file on Google Drive (the source of truth)
   createdById      String
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
@@ -1716,18 +1731,18 @@ model Subscription {
 // Drive (fileId); the database can be rebuilt from those files.
 model LedgerEntry {
   id          String   @id @default(cuid()) @map("_id")
-  date        String   // yyyy-MM-dd
-  direction   String   // IN (money received) | OUT (money paid)
-  amount      Float    // rupees
-  gst         Float?   // the GST part, if known
+  date        String // yyyy-MM-dd
+  direction   String // IN (money received) | OUT (money paid)
+  amount      Float // rupees
+  gst         Float? // the GST part, if known
   category    String
-  party       String?  // who was paid / who paid
+  party       String? // who was paid / who paid
   note        String?
-  method      String?  // UPI, card, bank transfer...
-  source      String   // MANUAL | RECURRING | PAYROLL | INVOICE
-  refId       String?  // the recurring payment, invoice or payroll month it came from
-  fileId      String?  // the record as a file on Google Drive
-  attachments Json?    // [{ name, fileId, mime, size }]: receipts kept on Drive, only their ids are here
+  method      String? // UPI, card, bank transfer...
+  source      String // MANUAL | RECURRING | PAYROLL | INVOICE
+  refId       String? // the recurring payment, invoice or payroll month it came from
+  fileId      String? // the record as a file on Google Drive
+  attachments Json? // [{ name, fileId, mime, size }]: receipts kept on Drive, only their ids are here
   createdById String
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -1776,11 +1791,11 @@ model TaskMedia {
   name       String
   mimeType   String
   size       Int
-  uploaded   Int      @default(0)        // bytes received so far
+  uploaded   Int      @default(0) // bytes received so far
   status     String   @default("UPLOADING") // UPLOADING | READY
-  storeKind  String?                    // "drive" (or "dev" on a developer's computer)
-  fileId     String?                    // the stored file, once the last piece is in
-  session    String?                    // private address to continue the upload; never sent to the browser
+  storeKind  String? // "drive" (or "dev" on a developer's computer)
+  fileId     String? // the stored file, once the last piece is in
+  session    String? // private address to continue the upload; never sent to the browser
   createdAt  DateTime @default(now())
 
   @@index([taskId])
@@ -1790,7 +1805,7 @@ model TaskTemplate {
   id          String    @id @default(cuid()) @map("_id")
   name        String
   description String?
-  items       Json      // [{ title, description?, team?, priority, estimatedMinutes, dueInDays?, assigneeId? }]
+  items       Json // [{ title, description?, team?, priority, estimatedMinutes, dueInDays?, assigneeId? }]
   createdById String
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
@@ -1805,10 +1820,10 @@ model ClientApprovalLink {
   tokenHash   String    @unique
   taskId      String
   createdById String
-  sentTo      String?   // who it is for, free text ("Priya at Energyman")
+  sentTo      String? // who it is for, free text ("Priya at Energyman")
   expiresAt   DateTime
   decidedAt   DateTime?
-  decision    String?   // APPROVED | CHANGES
+  decision    String? // APPROVED | CHANGES
   feedback    String?
   revokedAt   DateTime?
   createdAt   DateTime  @default(now())
@@ -1825,7 +1840,7 @@ model ApprovalRequest {
   clientId      String
   createdById   String
   title         String
-  details       String                // what is being approved, in the KAM's words
+  details       String // what is being approved, in the KAM's words
   files         Json      @default("[]") // [{ driveId, name, mime, size }] in the client's Drive "Approvals" folder
   tokenHash     String    @unique
   sentToName    String?
@@ -1837,25 +1852,25 @@ model ApprovalRequest {
   viewCount     Int       @default(0)
 
   // The answer
-  decision      String?   // APPROVED | REJECTED | CHANGES
+  decision      String? // APPROVED | REJECTED | CHANGES
   decidedAt     DateTime?
   comment       String?
   approverName  String?
   approverEmail String?
   emailVerified Boolean   @default(false) // true when the email was proven with a code
-  approverPhone String?   // WhatsApp number as typed (not checked)
+  approverPhone String? // WhatsApp number as typed (not checked)
   approverIp    String?
   approverAgent String?
 
   // Email code in progress (hash only)
-  otpHash       String?
-  otpEmail      String?
-  otpExpiresAt  DateTime?
-  otpTries      Int       @default(0)
-  otpSends      Int       @default(0)
+  otpHash      String?
+  otpEmail     String?
+  otpExpiresAt DateTime?
+  otpTries     Int       @default(0)
+  otpSends     Int       @default(0)
 
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([clientId, createdAt])
 }
@@ -1865,21 +1880,20 @@ model ApprovalRequest {
 model JoinerChecklist {
   id        String   @id @default(cuid()) @map("_id")
   userId    String   @unique
-  items     Json     // [{ id, section, label, done, doneAt?, doneBy? }]
+  items     Json // [{ id, section, label, done, doneAt?, doneBy? }]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
-
 
 // Client consultancy agreements, built from the India / UAE masters (src/lib/agreements). Only the people on the
 // Agreements access list can see these. The Word and PDF files are drawn from `data` each time; a signed copy can be attached.
 model Agreement {
   id             String    @id @default(cuid()) @map("_id")
   clientName     String
-  country        String    // 'IN' | 'UAE'
+  country        String // 'IN' | 'UAE'
   status         String    @default("DRAFT") // DRAFT | SENT | SIGNED | ENDED
-  version        Int       @default(1)       // goes up when a sent agreement is revised (file name gets " - v2")
-  data           Json      // AgreementData (src/lib/agreements/types.ts)
+  version        Int       @default(1) // goes up when a sent agreement is revised (file name gets " - v2")
+  data           Json // AgreementData (src/lib/agreements/types.ts)
   notes          String?
   signedFile     Bytes?
   signedFileName String?
@@ -1898,12 +1912,12 @@ model Agreement {
 // Drawn fresh from `data` each time, on the wording in src/lib/hrLetters/text.ts.
 model HrLetter {
   id            String    @id @default(cuid()) @map("_id")
-  kind          String    // OFFER | LOA | NDA | RELIEVING
+  kind          String // OFFER | LOA | NDA | RELIEVING
   personName    String
   personEmail   String?
-  userId        String?   // the employee it belongs to; they can see it once it is ISSUED or SENT
+  userId        String? // the employee it belongs to; they can see it once it is ISSUED or SENT
   status        String    @default("DRAFT") // DRAFT | ISSUED | SENT
-  data          Json      // LetterData (src/lib/hrLetters/types.ts)
+  data          Json // LetterData (src/lib/hrLetters/types.ts)
   sentAt        DateTime?
   sentTo        String?
   sentByName    String?
@@ -1921,16 +1935,16 @@ model HrLetter {
 // actuals come from weekly Tally Day Book uploads, bank balances from bank statement uploads (src/lib/finance/pnl).
 model PnlLine {
   id        String   @id @default(cuid()) @map("_id")
-  fy        Int      // the April it starts in: 2026 = FY 2026-27
-  kind      String   // INCOME | EXPENSE
-  section   String   // "E-Commerce Management", "Office & Infrastructure"…
+  fy        Int // the April it starts in: 2026 = FY 2026-27
+  kind      String // INCOME | EXPENSE
+  section   String // "E-Commerce Management", "Office & Infrastructure"…
   name      String
   kam       String?
   gstRate   Float    @default(0) // 0.18
   tdsRate   Float    @default(0) // 0.10
   aliases   String[] @default([]) // Tally ledger names that count towards this line
-  plan      Json     // { "2026-04": 50000, … } rupees before GST
-  actual    Json?    // actuals from the workbook, used for months before Tally takes over (CompanySettings.pnlTallyFrom)
+  plan      Json // { "2026-04": 50000, … } rupees before GST
+  actual    Json? // actuals from the workbook, used for months before Tally takes over (CompanySettings.pnlTallyFrom)
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1940,7 +1954,7 @@ model PnlLine {
 
 // One row of an uploaded Tally Day Book. A new upload replaces every voucher in the dates it covers.
 model TallyVoucher {
-  id       String @id @default(cuid()) @map("_id")
+  id       String  @id @default(cuid()) @map("_id")
   date     String // yyyy-MM-dd
   vchType  String
   kind     String // SALES | CREDIT_NOTE | RECEIPT | PAYMENT | PURCHASE | DEBIT_NOTE | JOURNAL | CONTRA | OTHER
@@ -1958,8 +1972,8 @@ model TallyVoucher {
 model BankTxn {
   id         String  @id @default(cuid()) @map("_id")
   account    String
-  date       String  // yyyy-MM-dd
-  seq        Int     // order within the statement
+  date       String // yyyy-MM-dd
+  seq        Int // order within the statement
   narration  String
   ref        String?
   withdrawal Float
@@ -1975,12 +1989,12 @@ model BankTxn {
 // a Tally Day Book covers its date; after that Tally is the record and this row is only matched against it (src/lib/finance/pnl/docs.ts).
 model FinDoc {
   id        String   @id @default(cuid()) @map("_id")
-  kind      String   // SALES (our invoice to a client) | PURCHASE (a bill from a vendor)
-  date      String   // the invoice date, yyyy-MM-dd
+  kind      String // SALES (our invoice to a client) | PURCHASE (a bill from a vendor)
+  date      String // the invoice date, yyyy-MM-dd
   party     String
-  amount    Float    // rupees, including GST
+  amount    Float // rupees, including GST
   docNo     String?
-  ref       String?  // the mail's Message-ID
+  ref       String? // the mail's Message-ID
   subject   String?
   sender    String?
   ignored   Boolean  @default(false) // left out by an admin (read wrongly, a quotation, not ours)
@@ -1992,7 +2006,7 @@ model FinDoc {
 
 model FinUpload {
   id             String   @id @default(cuid()) @map("_id")
-  kind           String   // PLAN | TALLY | BANK
+  kind           String // PLAN | TALLY | BANK
   account        String?
   fileName       String
   rows           Int
@@ -2014,12 +2028,12 @@ model FinUpload {
 model WmsSku {
   id        String   @id @default(cuid()) @map("_id")
   clientId  String
-  sku       String   // the client's own code
+  sku       String // the client's own code
   name      String
   barcode   String?
   hsn       String?
   unit      String   @default("pcs")
-  lowStock  Int?     // warn when good stock falls to this or below
+  lowStock  Int? // warn when good stock falls to this or below
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2034,13 +2048,13 @@ model WmsInward {
   clientId      String
   status        String    @default("EXPECTED") // EXPECTED | RECEIVED | REJECTED
   invoiceNo     String?
-  invoiceDate   String?   // yyyy-MM-dd
+  invoiceDate   String? // yyyy-MM-dd
   invoiceValue  Float?
-  supplier      String?   // who it comes from (the client, their factory, a return)
-  transport     String?   // vehicle / LR / AWB
+  supplier      String? // who it comes from (the client, their factory, a return)
+  transport     String? // vehicle / LR / AWB
   expectedOn    String?
   notes         String?
-  lines         Json      // [{ skuId, sku, name, invoiced, received, damaged }]
+  lines         Json // [{ skuId, sku, name, invoiced, received, damaged }]
   grnAt         DateTime?
   grnByName     String?
   grnNotes      String?
@@ -2057,13 +2071,13 @@ model WmsOutward {
   id            String   @id @default(cuid()) @map("_id")
   number        String   @unique // OUT-2612-0001
   clientId      String
-  kind          String   // DISPATCH | RETURN_TO_CLIENT | TRANSFER
-  channel       String?  // D2C website, Amazon FBA, Flipkart, B2B ...
-  reference     String?  // order / invoice / appointment id
-  transport     String?  // courier and AWB, or vehicle
-  date          String   // yyyy-MM-dd
+  kind          String // DISPATCH | RETURN_TO_CLIENT | TRANSFER
+  channel       String? // D2C website, Amazon FBA, Flipkart, B2B ...
+  reference     String? // order / invoice / appointment id
+  transport     String? // courier and AWB, or vehicle
+  date          String // yyyy-MM-dd
   notes         String?
-  lines         Json     // [{ skuId, sku, name, qty, from: 'GOOD' | 'DAMAGED' }]
+  lines         Json // [{ skuId, sku, name, qty, from: 'GOOD' | 'DAMAGED' }]
   createdById   String
   createdByName String
   createdAt     DateTime @default(now())
@@ -2076,11 +2090,11 @@ model WmsMove {
   id        String   @id @default(cuid()) @map("_id")
   clientId  String
   skuId     String
-  date      String   // yyyy-MM-dd
-  type      String   // OPENING | GRN | DISPATCH | RETURN_TO_CLIENT | TRANSFER | DAMAGE | ADJUST
+  date      String // yyyy-MM-dd
+  type      String // OPENING | GRN | DISPATCH | RETURN_TO_CLIENT | TRANSFER | DAMAGE | ADJUST
   good      Int      @default(0)
   damaged   Int      @default(0)
-  refType   String?  // INWARD | OUTWARD
+  refType   String? // INWARD | OUTWARD
   refId     String?
   refNumber String?
   note      String?
@@ -2097,12 +2111,12 @@ model WmsMove {
 model TaskReassignRequest {
   id          String    @id @default(cuid()) @map("_id")
   taskId      String
-  fromId      String    // who asked (the assignee at the time)
-  suggestedId String?   // who they think should take it, if they know
+  fromId      String // who asked (the assignee at the time)
+  suggestedId String? // who they think should take it, if they know
   reason      String
   status      String    @default("PENDING") // PENDING | APPROVED | REJECTED
   decidedById String?
-  newId       String?   // who the task went to on approval
+  newId       String? // who the task went to on approval
   note        String?
   createdAt   DateTime  @default(now())
   decidedAt   DateTime?
@@ -2117,17 +2131,17 @@ model TaskReassignRequest {
 model BrandCase {
   id          String    @id @default(cuid()) @map("_id")
   clientId    String
-  brand       String?   // which of the client's brands, when it has several
-  platform    String    // Amazon India, Amazon UAE, Noon, Flipkart...
-  caseId      String    // the case number the marketplace gave
+  brand       String? // which of the client's brands, when it has several
+  platform    String // Amazon India, Amazon UAE, Noon, Flipkart...
+  caseId      String // the case number the marketplace gave
   subject     String
   details     String?
   status      String    @default("OPEN") // OPEN | WAITING_MARKETPLACE | WAITING_BRAND | RESOLVED | CLOSED
   priority    String    @default("NORMAL") // NORMAL | HIGH
   showClient  Boolean   @default(true) // the brand's own logins see it
   raisedById  String
-  taskId      String?   // the task made for the KAM
-  source      String?   // MAIL when it was read from a mail copied to info@
+  taskId      String? // the task made for the KAM
+  source      String? // MAIL when it was read from a mail copied to info@
   assigneeIds String[]  @default([]) // people working the case besides the KAM (Amazon / platform cases often need several)
   updates     Json      @default("[]") // [{ at, byId, byName, text, status? }]
   createdAt   DateTime  @default(now())
@@ -2142,14 +2156,14 @@ model BrandCase {
 /// Counted in inventory health until it is marked received or cancelled. KAMs and Operations enter it (10 Dec 2026).
 model StockInbound {
   id          String    @id @default(cuid()) @map("_id")
-  brand       String    // Command Centre brand slug, e.g. "jins", "bsy-noni"
-  platform    String    // as in the brand files, e.g. "Amazon", "Flipkart"
+  brand       String // Command Centre brand slug, e.g. "jins", "bsy-noni"
+  platform    String // as in the brand files, e.g. "Amazon", "Flipkart"
   sku         String
   product     String?
   qty         Int
-  kind        String    // IN_TRANSIT | APPOINTMENT | OPEN_PO
-  ref         String?   // shipment ID, appointment ID or PO number
-  expected    String?   // yyyy-MM-dd it should reach the platform
+  kind        String // IN_TRANSIT | APPOINTMENT | OPEN_PO
+  ref         String? // shipment ID, appointment ID or PO number
+  expected    String? // yyyy-MM-dd it should reach the platform
   status      String    @default("OPEN") // OPEN | RECEIVED | CANCELLED
   createdById String
   createdAt   DateTime  @default(now())
@@ -2161,9 +2175,9 @@ model StockInbound {
 /// What the KAM decided for one Amazon product of a brand (My Brands → Product actions). Not set = keep selling.
 model BrandProduct {
   id        String   @id @map("_id") // "<brand>|<asin>", so a product has one row
-  brand     String   // Command Centre brand slug
+  brand     String // Command Centre brand slug
   asin      String
-  state     String   // KEEP | SELLOUT
+  state     String // KEEP | SELLOUT
   byId      String
   updatedAt DateTime @updatedAt
 
@@ -2182,11 +2196,11 @@ model BrandActionSetting {
 model ProductActionTask {
   id          String    @id @default(cuid()) @map("_id")
   brand       String
-  group       String    // stock | ads | case | slow | listing
+  group       String // stock | ads | case | slow | listing
   taskId      String
-  description String    // as Desk last wrote it: a description someone edited is not overwritten
-  asins       String[]  // the products on the list, to tell which are new
-  runDate     String    // the figures it was last updated from, yyyy-MM-dd
+  description String // as Desk last wrote it: a description someone edited is not overwritten
+  asins       String[] // the products on the list, to tell which are new
+  runDate     String // the figures it was last updated from, yyyy-MM-dd
   finishedAt  DateTime? // set when Desk marked the task Done because the list was empty
   createdAt   DateTime  @default(now())
 
@@ -2197,8 +2211,8 @@ model ProductActionTask {
 /// (sale days, festivals) with the DRR spike expected and for how many days.
 model BrandForecast {
   id          String   @id @default(cuid()) @map("_id")
-  brand       String   // Command Centre brand slug
-  month       String   // yyyy-MM being forecast
+  brand       String // Command Centre brand slug
+  month       String // yyyy-MM being forecast
   growthPct   Float    @default(0)
   events      Json     @default("[]") // [{ name, from, days, spikePct, platform? }]
   note        String?
@@ -2230,25 +2244,25 @@ model AdBudget {
 // logged on the lead in the Sales Funnel) or INTERNAL. Action items: [{ text, owner, momId }], and each one's task is the
 // Task with that momId, so its status is always the task's own.
 model Meeting {
-  id          String    @id @default(cuid()) @map("_id")
-  source      String    // FATHOM | WISPR
-  sourceId    String    @unique // Fathom recording id, or "wispr:<minutes file>"
-  title       String
-  startAt     DateTime?
-  minutes     Int?
-  recordedBy  String?
-  recordedById String?  // the staff member whose Fathom recorded it: they may always read it
-  attendees   String?   // the people outside Backbone, as names (no emails kept)
-  summary     String?
-  items       Json      // [{ text, owner, momId }]
-  link        String?
-  kind        String    @default("INTERNAL")
-  clientId    String?
-  leadId      String?
-  showClient  Boolean   @default(true)
-  manual      Boolean   @default(false) // a person set its client or lead: the minutes never re-match it
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id           String    @id @default(cuid()) @map("_id")
+  source       String // FATHOM | WISPR
+  sourceId     String    @unique // Fathom recording id, or "wispr:<minutes file>"
+  title        String
+  startAt      DateTime?
+  minutes      Int?
+  recordedBy   String?
+  recordedById String? // the staff member whose Fathom recorded it: they may always read it
+  attendees    String? // the people outside Backbone, as names (no emails kept)
+  summary      String?
+  items        Json // [{ text, owner, momId }]
+  link         String?
+  kind         String    @default("INTERNAL")
+  clientId     String?
+  leadId       String?
+  showClient   Boolean   @default(true)
+  manual       Boolean   @default(false) // a person set its client or lead: the minutes never re-match it
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   @@index([clientId, startAt])
   @@index([leadId])
@@ -2277,12 +2291,12 @@ enum ChatRoomKind {
 model ChatRoom {
   id              String       @id @default(cuid()) @map("_id")
   kind            ChatRoomKind
-  name            String?      // groups only
+  name            String? // groups only
   memberIds       String[]
-  directKey       String?      // DIRECT only: the two member ids, sorted, joined by ":"
-  clientId        String?      // brand group: the client (brand) this group is for; one group per client
+  directKey       String? // DIRECT only: the two member ids, sorted, joined by ":"
+  clientId        String? // brand group: the client (brand) this group is for; one group per client
   mutedBy         String[]     @default([]) // members who turned off pop-up alerts for this chat
-  photoUrl        String?      // group photo (groups only); a brand group without one shows the brand's logo
+  photoUrl        String? // group photo (groups only); a brand group without one shows the brand's logo
   createdById     String
   lastMessageAt   DateTime?
   lastMessageText String?
@@ -2299,8 +2313,8 @@ model ChatMessage {
   roomId    String
   authorId  String
   text      String
-  taskRefs  Json?     // [{ id, humanId }] for task IDs written in the text (TASK-095)
-  taskId    String?   // a task made from this message
+  taskRefs  Json? // [{ id, humanId }] for task IDs written in the text (TASK-095)
+  taskId    String? // a task made from this message
   editedAt  DateTime?
   deletedAt DateTime?
   createdAt DateTime  @default(now())
@@ -2326,7 +2340,7 @@ model AmazonChangeLog {
   id          String    @id @default(cuid()) @map("_id")
   accountId   String
   clientId    String
-  type        String    // bid | budget | state | negative | keyword
+  type        String // bid | budget | state | negative | keyword
   status      String    @default("PREVIEW") // PREVIEW | APPLIED | PARTIAL | FAILED | EXPIRED | UNDONE | UNDO_PARTIAL
   reason      String?
   items       Json
@@ -2337,7 +2351,7 @@ model AmazonChangeLog {
   undoneById  String?
   undoneAt    DateTime?
   error       String?
-  expiresAt   DateTime  // a preview must be applied within 30 minutes
+  expiresAt   DateTime // a preview must be applied within 30 minutes
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -2380,15 +2394,15 @@ model RetailBrand {
   gstin          String?
   address        String?
   email          String?
-  clientId       String?  // the Desk client: its logins see this brand's retail orders on the client dashboard
-  rkMargin       Float    // the partner's margin on the selling price (0.35): the default for every partner
-  partnerMargins Json?    // { [RetailPartner.id]: 0.30 } a different margin for one partner (Flipkart Minutes may differ from RK World)
-  commissionPct  Float    // Backbone's commission (0.05)
+  clientId       String? // the Desk client: its logins see this brand's retail orders on the client dashboard
+  rkMargin       Float // the partner's margin on the selling price (0.35): the default for every partner
+  partnerMargins Json? // { [RetailPartner.id]: 0.30 } a different margin for one partner (Flipkart Minutes may differ from RK World)
+  commissionPct  Float // Backbone's commission (0.05)
   commissionBase String   @default("EX") // EX = on the value before GST | INCL = including GST
   ixdPerUnit     Float    @default(5)
   ixdUpfront     Boolean  @default(true) // IXD is taken off Backbone's price to the brand (Vineeth, 12 Dec 2026)
   defaultGst     Float    @default(0.18)
-  payoutDays     Int      @default(7)    // the brand is paid this many days after the partner's money arrives
+  payoutDays     Int      @default(7) // the brand is paid this many days after the partner's money arrives
   active         Boolean  @default(true)
   updatedByName  String?
   createdAt      DateTime @default(now())
@@ -2405,7 +2419,7 @@ model RetailProduct {
   sku           String
   mrp           Float?
   sellingPrice  Float
-  gstRate       Float?   // blank = the brand's default
+  gstRate       Float? // blank = the brand's default
   active        Boolean  @default(true)
   updatedByName String?
   createdAt     DateTime @default(now())
@@ -2428,38 +2442,38 @@ model RetailPartner {
 
 /// One partner PO for one brand, from the PO to the brand's payout. The lists are JSON (see src/lib/retail/math.ts types).
 model RetailOrder {
-  id             String    @id @default(cuid()) @map("_id")
-  number         String    @unique // RO-2612-0001
-  partnerId      String
-  partnerName    String
-  partnerPoNo    String
-  partnerPoDate  String    // yyyy-MM-dd
-  pricesExGst    Boolean   @default(false) // the partner's PO shows prices before GST
-  brandId        String
-  brandName      String
-  stage          String    // see STAGES in src/lib/retail/math.ts
-  delivery       String    @default("BRAND") // BRAND delivers | BACKBONE ships from its warehouse
-  lines          Json      // [RetailLine]
-  priceIssues    Int       @default(0)
-  brandPo        Json?     // { no, date, sentAt, sentBy }
-  confirmation   Json?     // { at, by, byClient, deliverBy, note }
-  invoice        Json?     // Backbone's invoice to the partner (from Tally): { no, date, amount }
-  ewayBill       Json?     // { no, date }
-  brandInvoice   Json?     // the brand's invoice to Backbone: { no, date, amount }
-  appointments   Json      @default("[]") // [Appointment]
-  grn            Json?     // { date, no }
-  paymentDueOn   String?   // GRN date + the partner's payment days
-  receipts       Json      @default("[]") // [Receipt]
-  payouts        Json      @default("[]") // [Payout]
-  discrepancies  Json      @default("[]") // [Discrepancy]
-  files          Json      @default("[]") // [{ kind, fileId, name, mime, size, at, by }]
-  notes          String?
-  cancelledAt    DateTime?
-  cancelReason   String?
-  createdById    String
-  createdByName  String
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  id            String    @id @default(cuid()) @map("_id")
+  number        String    @unique // RO-2612-0001
+  partnerId     String
+  partnerName   String
+  partnerPoNo   String
+  partnerPoDate String // yyyy-MM-dd
+  pricesExGst   Boolean   @default(false) // the partner's PO shows prices before GST
+  brandId       String
+  brandName     String
+  stage         String // see STAGES in src/lib/retail/math.ts
+  delivery      String    @default("BRAND") // BRAND delivers | BACKBONE ships from its warehouse
+  lines         Json // [RetailLine]
+  priceIssues   Int       @default(0)
+  brandPo       Json? // { no, date, sentAt, sentBy }
+  confirmation  Json? // { at, by, byClient, deliverBy, note }
+  invoice       Json? // Backbone's invoice to the partner (from Tally): { no, date, amount }
+  ewayBill      Json? // { no, date }
+  brandInvoice  Json? // the brand's invoice to Backbone: { no, date, amount }
+  appointments  Json      @default("[]") // [Appointment]
+  grn           Json? // { date, no }
+  paymentDueOn  String? // GRN date + the partner's payment days
+  receipts      Json      @default("[]") // [Receipt]
+  payouts       Json      @default("[]") // [Payout]
+  discrepancies Json      @default("[]") // [Discrepancy]
+  files         Json      @default("[]") // [{ kind, fileId, name, mime, size, at, by }]
+  notes         String?
+  cancelledAt   DateTime?
+  cancelReason  String?
+  createdById   String
+  createdByName String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   @@index([brandId, createdAt])
   @@index([stage])

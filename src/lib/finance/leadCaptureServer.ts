@@ -5,7 +5,7 @@ import { brandFromSubject, findLead, stageAfterProposal } from './leadCapture';
 const OWNER_EMAIL = 'vineethayyappan@backboneindia.com';
 
 /** Who captured leads belong to: Vineeth, or the first admin if his account is missing. */
-async function ownerId(): Promise<string | null> {
+export async function ownerId(): Promise<string | null> {
   const v = await prisma.user.findFirst({ where: { email: OWNER_EMAIL }, select: { id: true } });
   if (v) return v.id;
   return (await prisma.user.findFirst({ where: { role: 'ADMIN', isActive: true }, orderBy: { createdAt: 'asc' }, select: { id: true } }))?.id ?? null;

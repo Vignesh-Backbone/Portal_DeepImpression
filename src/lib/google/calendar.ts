@@ -93,9 +93,9 @@ export interface Meeting {
 }
 
 interface GEvent {
-  id: string; status?: string; visibility?: string; summary?: string; hangoutLink?: string; location?: string; htmlLink?: string;
+  id: string; recurringEventId?: string; status?: string; visibility?: string; summary?: string; hangoutLink?: string; location?: string; htmlLink?: string;
   start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string };
-  organizer?: { displayName?: string; email?: string }; attendees?: { self?: boolean; responseStatus?: string }[];
+  organizer?: { displayName?: string; email?: string }; attendees?: { self?: boolean; responseStatus?: string; email?: string; displayName?: string }[];
   conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] };
 }
 
@@ -122,6 +122,22 @@ export async function listMeetings(userId: string, from: Date, to: Date, max = 2
       organizer: e.organizer?.displayName ?? e.organizer?.email ?? null,
       attendees: e.attendees?.length ?? 0,
       private: e.visibility === 'private' || e.visibility === 'confidential',
+    }));
+}
+
+/** Meetings with their guests' emails, for spotting sales meetings (own calendar, declined and cancelled ones left out). */
+export async function listEventsWithGuests(userId: string, from: Date, to: Date, max = 100): Promise<{ id: string; title: string; start: string; guests: { email: string; name: string | null }[]; link: string | null; recurring: boolean }[]> {
+  const token = await accessToken(userId);
+  const q = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: String(max) });
+  const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${q}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) { if (res.status === 401) tokens.delete(userId); throw new CalendarError(`Google Calendar said ${res.status}.`, 'google'); }
+  const json = await res.json() as { items?: GEvent[] };
+  return (json.items ?? [])
+    .filter((e) => e.status !== 'cancelled' && e.start?.dateTime && e.visibility !== 'private' && e.visibility !== 'confidential')
+    .filter((e) => !(e.attendees ?? []).some((a) => a.self && a.responseStatus === 'declined'))
+    .map((e) => ({
+      id: e.id, title: e.summary?.trim() || 'Meeting', start: e.start!.dateTime!, link: e.htmlLink ?? null, recurring: !!e.recurringEventId,
+      guests: (e.attendees ?? []).filter((a) => a.email).map((a) => ({ email: a.email!.toLowerCase(), name: a.displayName ?? null })),
     }));
 }
 

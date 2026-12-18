@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Loader2, Plus, Search, Phone, Mail, Trash2, CalendarClock, UserPlus } from 'lucide-react';
+import { Loader2, Plus, Search, Phone, Mail, Trash2, CalendarClock, UserPlus, Sparkles, X, Check, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { STAGES, followUpStatus, stageLabel } from '@/lib/finance/funnel';
 import { istDayKey } from '@/lib/recurringSchedule';
 import {
-  useAddActivity, useConvertLead, useCreateLead, useDeleteLead, useLead, useLeads, useUpdateLead, type Lead,
+  useAddActivity, useConvertLead, useCreateLead, useDecideSuggestion, useDeleteLead, useLead, useLeads, useSalesSuggestions, useScanSuggestions, useUpdateLead, type Lead, type SalesSuggestion,
 } from '@/hooks/useFinance';
 import { BTN, BTN_GHOST, Field, INPUT, Modal, StatCard, inr } from '@/components/finance/ui';
 import { useFinanceAccess } from '@/components/finance/AccessGate';
@@ -152,6 +152,56 @@ function LeadModal({ id, today, isAdmin, onClose }: { id: string; today: string;
   );
 }
 
+// ── What Desk spotted ─────────────────────────────────────────────────────────
+
+const HINT = { INVITE: 'Invite', PROPOSAL: 'Proposal', MINUTES: 'Minutes' } as const;
+
+function SuggestionRow({ s }: { s: SalesSuggestion }) {
+  const decide = useDecideSuggestion();
+  const [brand, setBrand] = useState(s.brand);
+  const [stage, setStage] = useState(s.stage);
+  return (
+    <li className="rounded-lg border border-violet-200 bg-white p-3 dark:border-violet-900/40 dark:bg-surface-dark-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <input value={brand} onChange={(e) => setBrand(e.target.value)} aria-label="Brand name" className={`${INPUT} w-48`} />
+        <select value={stage} onChange={(e) => setStage(e.target.value)} aria-label="Stage" className={`${INPUT} w-36`}>
+          {STAGES.filter((x) => x.value !== 'LOST').map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
+        </select>
+        {s.leadId && <span className="text-xs text-gray-500">already in the funnel: moves it</span>}
+        <div className="flex-1" />
+        <button className={BTN} disabled={decide.isPending || !brand.trim()} onClick={() => decide.mutate({ id: s.id, action: 'add', brand: brand.trim(), stage })}><Check className="h-4 w-4" /> {s.leadId ? 'Move' : 'Add'}</button>
+        <button className={BTN_GHOST} disabled={decide.isPending} onClick={() => decide.mutate({ id: s.id, action: 'dismiss' })}><X className="h-4 w-4" /> Not a deal</button>
+      </div>
+      <ul className="mt-2 space-y-0.5">
+        {s.signals.map((g) => (
+          <li key={g.ref} className="text-xs text-gray-600 dark:text-violet-200/70">
+            <span className="mr-1.5 rounded bg-violet-50 px-1 py-0.5 text-[10px] font-semibold uppercase text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">{HINT[g.kind] ?? g.kind}</span>
+            {g.link ? <a href={g.link} target={g.link.startsWith('http') ? '_blank' : undefined} rel="noreferrer" className="hover:underline">{g.text}</a> : g.text}
+          </li>
+        ))}
+      </ul>
+    </li>
+  );
+}
+
+function Suggestions({ isAdmin }: { isAdmin: boolean }) {
+  const { data } = useSalesSuggestions(isAdmin);
+  const scan = useScanSuggestions();
+  if (!isAdmin) return null;
+  return (
+    <div className="rounded-xl border border-violet-200 bg-violet-50/50 p-4 dark:border-violet-900/40 dark:bg-violet-950/10">
+      <div className="mb-2 flex items-center gap-2">
+        <Sparkles className="h-4 w-4 text-violet-600" />
+        <p className="text-sm font-semibold text-gray-900 dark:text-white">Add to sales funnel?</p>
+        <span className="text-xs text-gray-500">Brands Desk spotted in your meeting invites, proposal tasks and minutes. Nothing is added until you say so.</span>
+        <div className="flex-1" />
+        <button className={BTN_GHOST} disabled={scan.isPending} onClick={() => scan.mutate()}>{scan.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Look now</button>
+      </div>
+      {data?.length ? <ul className="space-y-2">{data.map((s) => <SuggestionRow key={s.id} s={s} />)}</ul> : <p className="text-xs text-gray-500">Nothing waiting.</p>}
+    </div>
+  );
+}
+
 // ── Board ─────────────────────────────────────────────────────────────────────
 
 export function SalesBoard() {
@@ -183,6 +233,8 @@ export function SalesBoard() {
         <StatCard label="Win rate" value={s.winRate == null ? '—' : `${s.winRate}%`} note={`${s.won.count} won · ${s.lost} lost`} />
         <StatCard label="Follow-ups due" value={String(due)} note="Today or overdue" tone={due ? 'text-amber-600' : undefined} />
       </div>
+
+      <Suggestions isAdmin={!!access?.isAdmin} />
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative w-64 max-w-full">
