@@ -1,15 +1,17 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Loader2, Plus, Search, Phone, Mail, Trash2, CalendarClock, UserPlus, Sparkles, X, Check, RefreshCw } from 'lucide-react';
+import { Loader2, Plus, Search, Phone, Mail, Trash2, CalendarClock, UserPlus, Sparkles, X, Check, RefreshCw, FileCheck2 } from 'lucide-react';
+import { unzipSync, strFromU8 } from 'fflate';
 import { cn } from '@/lib/utils';
 import { STAGES, followUpStatus, stageLabel } from '@/lib/finance/funnel';
 import { istDayKey } from '@/lib/recurringSchedule';
 import {
-  useAddActivity, useConvertLead, useCreateLead, useDecideSuggestion, useDeleteLead, useLead, useLeads, useSalesSuggestions, useScanSuggestions, useUpdateLead, type Lead, type SalesSuggestion,
+  useAddActivity, useAddFinalProposal, useConvertLead, useCreateLead, useDecideSuggestion, useDeleteLead, useLead, useLeads, useSalesSuggestions, useScanSuggestions, useUpdateLead, type Lead, type SalesSuggestion,
 } from '@/hooks/useFinance';
 import { BTN, BTN_GHOST, Field, INPUT, Modal, StatCard, inr } from '@/components/finance/ui';
 import { useFinanceAccess } from '@/components/finance/AccessGate';
+import { finalDeal, guessFinalFees, inrText } from '@/lib/finance/proposalDeck';
 
 const SOURCES = ['Instagram', 'Facebook', 'Website', 'Referral', 'WhatsApp', 'Cold call', 'Event', 'Other'];
 
@@ -60,6 +62,79 @@ function AddLeadModal({ onClose }: { onClose: () => void }) {
   );
 }
 
+// ── The final proposal, as sent ───────────────────────────────────────────────
+
+/** The text of a PowerPoint file, slide by slide, read in the browser (nothing is uploaded). */
+async function pptxText(file: File): Promise<string> {
+  const files = unzipSync(new Uint8Array(await file.arrayBuffer()), { filter: (f) => /^ppt\/slides\/slide\d+\.xml$/.test(f.name) });
+  return Object.keys(files)
+    .sort((a, b) => Number(a.match(/\d+/)![0]) - Number(b.match(/\d+/)![0]))
+    .map((k) => [...strFromU8(files[k]).matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((m) => m[1].replace(/&amp;/g, '&').replace(/&apos;/g, "'")).join('\n'))
+    .join('\n');
+}
+
+function FinalProposalModal({ lead, onClose }: { lead?: Lead; onClose: () => void }) {
+  const add = useAddFinalProposal();
+  const [brand, setBrand] = useState(lead ? (lead.company || lead.name) : '');
+  const [email, setEmail] = useState(lead?.email ?? '');
+  const [fileName, setFileName] = useState('');
+  const [url, setUrl] = useState('');
+  const [monthly, setMonthly] = useState('');
+  const [oneTime, setOneTime] = useState('');
+  const [variable, setVariable] = useState('');
+  const [extra, setExtra] = useState('');
+  const [stage, setStage] = useState('PROPOSAL');
+  const [hint, setHint] = useState('');
+
+  const pick = async (f: File | undefined) => {
+    if (!f) return;
+    setFileName(f.name);
+    if (!/\.pptx$/i.test(f.name)) { setHint('Desk reads the fees from PowerPoint files; for a PDF, type them below.'); return; }
+    try {
+      const g = guessFinalFees(await pptxText(f));
+      if (g.monthlyInr != null) setMonthly(String(g.monthlyInr));
+      if (g.oneTimeInr != null) setOneTime(String(g.oneTimeInr));
+      if (g.variable) setVariable(g.variable);
+      if (g.others) setExtra(g.others);
+      setHint(g.monthlyInr != null ? 'Fees read from the file: check them before saving.' : 'No monthly fee found in the file: type the fees below.');
+    } catch { setHint('Could not read the file: type the fees below.'); }
+  };
+
+  const n = (v: string) => Number(v.replace(/[^0-9.]/g, '')) || 0;
+  const preview = finalDeal({ monthlyInr: n(monthly), oneTimeInr: n(oneTime), variable, extra });
+  const ready = brand.trim() && fileName.trim() && (n(monthly) > 0 || n(oneTime) > 0);
+
+  return (
+    <Modal title="Add the final proposal to the sales funnel" onClose={onClose}>
+      <div className="space-y-3">
+        <Field label="Brand"><input value={brand} onChange={(e) => setBrand(e.target.value)} disabled={!!lead} className={INPUT} placeholder="Sennheiser Professional" /></Field>
+        <Field label="The proposal as sent (PowerPoint or PDF)"><input type="file" accept=".pptx,.pdf" onChange={(e) => pick(e.target.files?.[0])} className={INPUT} /></Field>
+        <Field label="File name"><input value={fileName} onChange={(e) => setFileName(e.target.value)} className={INPUT} placeholder="Brand_x_Backbone_Proposal.pdf" /></Field>
+        <Field label="Link to it (Drive or mail), optional"><input value={url} onChange={(e) => setUrl(e.target.value)} className={INPUT} placeholder="https://drive.google.com/…" /></Field>
+        {hint && <p className="text-xs text-gray-500">{hint}</p>}
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Monthly fee (₹)"><input value={monthly} onChange={(e) => setMonthly(e.target.value)} inputMode="numeric" className={INPUT} /></Field>
+          <Field label="One-time fees (₹)"><input value={oneTime} onChange={(e) => setOneTime(e.target.value)} inputMode="numeric" className={INPUT} /></Field>
+        </div>
+        <Field label="Variable fee"><input value={variable} onChange={(e) => setVariable(e.target.value)} className={INPUT} placeholder="3% of net sales" /></Field>
+        <Field label="Other fees or options, kept as a note"><input value={extra} onChange={(e) => setExtra(e.target.value)} className={INPUT} placeholder="Content ₹1,50,000/month, optional" /></Field>
+        <div className="grid grid-cols-2 gap-3">
+          {!lead && <Field label="Contact email, optional"><input value={email} onChange={(e) => setEmail(e.target.value)} className={INPUT} /></Field>}
+          <Field label="Stage"><select value={stage} onChange={(e) => setStage(e.target.value)} className={INPUT}><option value="PROPOSAL">Proposal</option><option value="NEGOTIATION">Negotiation</option><option value="WON">Won</option></select></Field>
+        </div>
+        <p className="text-sm text-gray-700 dark:text-violet-200/80">Deal value {inrText(preview.value)} (first year of fixed fees){preview.terms ? ` · ${preview.terms}` : ''}</p>
+        <button
+          className={BTN} disabled={!ready || add.isPending}
+          onClick={() => add.mutate({
+            leadId: lead?.id, brand: brand.trim(), email: lead ? undefined : email.trim(), fileName: fileName.trim(), url: url.trim(),
+            monthlyInr: n(monthly), oneTimeInr: n(oneTime) || null, variable: variable || null, extra: extra || null, stage,
+          }, { onSuccess: onClose })}
+        >{add.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck2 className="h-4 w-4" />} Add to sales funnel</button>
+      </div>
+    </Modal>
+  );
+}
+
 // ── One lead ──────────────────────────────────────────────────────────────────
 
 function LeadModal({ id, today, isAdmin, onClose }: { id: string; today: string; isAdmin: boolean; onClose: () => void }) {
@@ -73,6 +148,7 @@ function LeadModal({ id, today, isAdmin, onClose }: { id: string; today: string;
   const [follow, setFollow] = useState('');
   const [lostReason, setLostReason] = useState('');
   const [askLost, setAskLost] = useState(false);
+  const [final, setFinal] = useState(false);
 
   useEffect(() => { if (lead) setFollow(lead.nextFollowUp ?? ''); }, [lead?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -105,20 +181,21 @@ function LeadModal({ id, today, isAdmin, onClose }: { id: string; today: string;
               {lead.company && <p>{lead.company}</p>}
               {lead.phone && <p className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5" />{lead.phone}</p>}
               {lead.email && <p className="flex items-center gap-1.5"><Mail className="h-3.5 w-3.5" />{lead.email}</p>}
-              <p>Value {inr(lead.valueInr)}{lead.valueFromDeck ? ' (from the deck, first year)' : ''}{lead.source ? ` · ${lead.source}` : ''}</p>
+              <p>Value {inr(lead.valueInr)}{lead.proposalFinal ? ' (final proposal, first year)' : lead.valueFromDeck ? ' (from the deck, first year)' : ''}{lead.source ? ` · ${lead.source}` : ''}</p>
               {lead.proposalName && (
                 <p className="text-xs">
-                  Proposal: {lead.proposalUrl ? <a href={lead.proposalUrl} target="_blank" rel="noreferrer" className="text-brand hover:underline">{lead.proposalName}</a> : lead.proposalName}
+                  {lead.proposalFinal ? 'Final proposal' : 'Proposal'}: {lead.proposalUrl ? <a href={lead.proposalUrl} target="_blank" rel="noreferrer" className="text-brand hover:underline">{lead.proposalName}</a> : lead.proposalName}
                   {lead.proposalAt ? ` · ${new Date(lead.proposalAt).toLocaleDateString('en-IN', { dateStyle: 'medium' })}` : ''}
                 </p>
               )}
-              {lead.terms && <p className="text-xs">Fees in the deck: {lead.terms}</p>}
+              {lead.terms && <p className="text-xs">Fees: {lead.terms}</p>}
             </div>
             <details className="rounded-lg border border-gray-200 p-3 dark:border-violet-900/40">
               <summary className="cursor-pointer text-sm font-medium text-gray-700 dark:text-violet-200/70">Edit details</summary>
               <div className="mt-4"><LeadForm initial={lead} busy={update.isPending} submitLabel="Save" onSubmit={(v) => update.mutate({ id, ...v })} /></div>
             </details>
             <div className="flex flex-wrap gap-2">
+              <button className={BTN_GHOST} onClick={() => setFinal(true)}><FileCheck2 className="h-4 w-4" /> {lead.proposalFinal ? 'Replace final proposal' : 'Add final proposal'}</button>
               {lead.stage === 'WON' && !lead.clientId && isAdmin && (
                 <button className={BTN_GHOST} disabled={convert.isPending} onClick={() => convert.mutate(id)}><UserPlus className="h-4 w-4" /> Add to Client Directory</button>
               )}
@@ -155,6 +232,7 @@ function LeadModal({ id, today, isAdmin, onClose }: { id: string; today: string;
           </div>
         </div>
       )}
+      {final && lead && <FinalProposalModal lead={lead} onClose={() => setFinal(false)} />}
     </Modal>
   );
 }
@@ -217,6 +295,7 @@ export function SalesBoard() {
   const update = useUpdateLead();
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
+  const [addingFinal, setAddingFinal] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const today = istDayKey();
 
@@ -249,6 +328,7 @@ export function SalesBoard() {
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search leads…" className={`${INPUT} pl-9`} />
         </div>
         <div className="flex-1" />
+        <button className={BTN_GHOST} onClick={() => setAddingFinal(true)}><FileCheck2 className="h-4 w-4" /> Add final proposal</button>
         <button className={BTN} onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add lead</button>
       </div>
 
@@ -289,6 +369,7 @@ export function SalesBoard() {
       </div>
 
       {adding && <AddLeadModal onClose={() => setAdding(false)} />}
+      {addingFinal && <FinalProposalModal onClose={() => setAddingFinal(false)} />}
       {open && <LeadModal id={open} today={today} isAdmin={!!access?.isAdmin} onClose={() => setOpen(null)} />}
     </div>
   );

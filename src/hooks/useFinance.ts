@@ -18,7 +18,7 @@ export interface Lead {
   id: string; name: string; company: string | null; phone: string | null; email: string | null; source: string | null;
   stage: string; valueInr: number | null; nextFollowUp: string | null; notes: string | null; lostReason: string | null;
   ownerId: string | null; clientId: string | null; createdAt: string; updatedAt: string; stageChangedAt: string;
-  proposalName?: string | null; proposalUrl?: string | null; proposalAt?: string | null; terms?: string | null; valueFromDeck?: boolean;
+  proposalName?: string | null; proposalUrl?: string | null; proposalAt?: string | null; terms?: string | null; valueFromDeck?: boolean; proposalFinal?: boolean;
 }
 export interface LeadActivity { id: string; kind: string; text: string; createdAt: string }
 export interface LeadsData { leads: Lead[]; summary: FunnelSummary }
@@ -85,6 +85,7 @@ export interface SalesSuggestion {
 }
 export const useSalesSuggestions = (enabled: boolean) => useQuery({ queryKey: ['finance', 'suggestions'], enabled, retry: false, queryFn: () => financeFetch<SalesSuggestion[]>('/api/finance/leads/suggestions') });
 export const useDecideSuggestion = () => useFinanceMutation(({ id, ...b }: { id: string; action: 'add' | 'dismiss'; brand?: string; stage?: string }) => financeFetch<unknown>(`/api/finance/leads/suggestions/${id}`, send('POST', b)));
+export const useAddFinalProposal = () => useFinanceMutation((b: Record<string, unknown>) => financeFetch<{ result: string; leadId: string; brand: string; stage: string; valueInr: number; terms: string }>('/api/finance/leads/final-proposal', send('POST', b)), 'Final proposal added to the sales funnel');
 export const useScanSuggestions = () => useFinanceMutation((_: void) => financeFetch<{ signals: number; suggested: unknown[]; moved: unknown[]; added: unknown[] }>('/api/finance/leads/suggestions', send('POST')));
 
 // ── Overview, ledger, salaries ──────────────────────────────────────────────

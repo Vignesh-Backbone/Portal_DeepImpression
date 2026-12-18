@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dealValue, latestDeck, readCommercials } from './proposalDeck';
+import { dealValue, latestDeck, readCommercials, finalDeal, guessFinalFees } from './proposalDeck';
 
 const files = [
   { id: 'a', name: 'DRAFT – Sennheiser India x Backbone – Marketplace Proposal (Dec 2026)', modifiedTime: '2026-12-17T04:57:13Z', url: 'https://docs.google.com/a' },
@@ -30,5 +30,26 @@ describe('proposal decks', () => {
     const two = readCommercials('Pricing\nPlan A retainer ₹50,000 per month\nPlan B retainer ₹80,000 per month\n');
     expect(dealValue(two, 0).value).toBeNull();
     expect(dealValue(readCommercials('Fees\nMonthly retainer ₹60,000/month\n'), 1).why).toMatch(/2 versions/);
+  });
+});
+
+describe('the final proposal, as sent', () => {
+  it('values the first year of fixed fees and keeps the rest as terms', () => {
+    expect(finalDeal({ monthlyInr: 100000, variable: '3% of total net sales', extra: 'Content ₹1,50,000/month, optional' }))
+      .toEqual({ value: 1200000, terms: '₹1,00,000/month · + 3% of total net sales · (Content ₹1,50,000/month, optional)' });
+    expect(finalDeal({ monthlyInr: 0, oneTimeInr: 50000 }).value).toBe(50000);
+  });
+
+  it('reads the fees of the Precot quick commerce deck (full scope = all three platforms)', () => {
+    const slide = [
+      'Commercials: a fixed retainer per platform plus a 3% variable fee', 'MONTHLY RETAINER', '₹35,000', 'per platform, per month',
+      'VARIABLE FEE', '3%', 'of net sales on the managed platforms', 'Platforms managed', 'Monthly retainer', 'Variable',
+      'Any one platform', '₹35,000', '3% of net sales', 'Any two platforms', '₹70,000', '3% of net sales',
+      'Blinkit + Zepto + Instamart', '₹1,05,000', '3% of net sales',
+    ].join('\n');
+    const g = guessFinalFees(slide);
+    expect(g.monthlyInr).toBe(105000);
+    expect(g.variable).toBe('3% of net sales');
+    expect(g.others).toContain('₹35,000/month');
   });
 });

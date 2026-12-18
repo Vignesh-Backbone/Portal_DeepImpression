@@ -168,6 +168,28 @@ export function registerMcpTools(server: McpServer, ctx: DeskContext) {
   );
 
   server.tool(
+    'add_final_proposal_to_funnel',
+    'Add the final proposal (the version actually sent to the brand) to Desk\'s sales funnel (Admin only). Finds the brand\'s deal, or adds '
+    + 'the brand, links the proposal file, moves it to Proposal (or the stage given) and sets the deal value to the first year of fixed fees '
+    + '(monthly x 12 + one-time). The variable fee and optional add-ons are kept as terms. Use only the fees written in the proposal; never '
+    + 'invent one. Ask the person before calling it, and never for a draft with blanks.',
+    {
+      brand:       z.string().min(1).max(120).describe('Brand name as in the proposal, e.g. "Sennheiser Professional"'),
+      fileName:    z.string().min(1).max(200).describe('File name of the proposal as sent'),
+      url:         z.string().max(1000).optional().describe('Link to the file (Drive, artifact or mail), if there is one'),
+      monthlyInr:  z.number().min(0).describe('Main monthly retainer in rupees for the scope quoted (0 if none)'),
+      oneTimeInr:  z.number().min(0).optional().describe('One-time or set-up fees in rupees, added together'),
+      variable:    z.string().max(120).optional().describe('Variable fee, e.g. "3% of net sales"'),
+      extra:       z.string().max(300).optional().describe('Optional add-ons or other fees, kept as a note, e.g. "Content ₹1,50,000/month, optional"'),
+      email:       z.string().max(200).optional().describe('Brand contact email'),
+      contactName: z.string().max(120).optional(),
+      sentAt:      z.string().optional().describe('When it was sent (ISO date); today if left out'),
+      stage:       z.enum(['PROPOSAL', 'NEGOTIATION', 'WON']).optional(),
+    },
+    async (args) => { try { return ok(await desk.post('/api/finance/leads/final-proposal', args)); } catch (e) { return toolErr(e); } },
+  );
+
+  server.tool(
     'update_client',
     'Change a client\'s details (Admin only): name, industry, website, contact, notes, account lead or status. Only send the fields to change.',
     {

@@ -11,7 +11,7 @@ export async function ownerId(): Promise<string | null> {
   return (await prisma.user.findFirst({ where: { role: 'ADMIN', isActive: true }, orderBy: { createdAt: 'asc' }, select: { id: true } }))?.id ?? null;
 }
 
-const LEAD_FIELDS = { id: true, name: true, company: true, email: true, stage: true, updatedAt: true, proposalAt: true } as const;
+const LEAD_FIELDS = { id: true, name: true, company: true, email: true, stage: true, updatedAt: true, proposalAt: true, proposalFinal: true } as const;
 
 export interface ProposalInput {
   channel: 'EMAIL' | 'WHATSAPP';
@@ -54,7 +54,7 @@ export async function captureProposal(p: ProposalInput) {
         ...(moved ? { stage: next, stageChangedAt: new Date(), wonAt: null, lostReason: null } : {}),
         ...(p.valueInr ? { valueInr: p.valueInr } : {}),
         ...(!hit.email && p.toEmail ? { email: p.toEmail } : {}),
-        ...deckFields(p, hit.proposalAt),
+        ...(hit.proposalFinal ? {} : deckFields(p, hit.proposalAt)),
       },
     });
     await prisma.leadActivity.create({ data: { leadId: hit.id, kind: 'EMAIL', text, ref: p.messageId ?? null, createdById: owner } });

@@ -54,8 +54,11 @@ export function readCommercials(text: string): Commercials {
   const part = start >= 0 ? all.slice(start) : all;
   const lines = part.split('\n').map((l) => l.trim()).filter(Boolean);
   const out: Commercials = { monthly: [], oneTime: [], perUnit: [], percents: [], blanks: [], firstYear: null, terms: '' };
+  let monthlyTable = false; // inside a fee table under a "Monthly retainer" heading: its rupee cells are monthly fees
   lines.forEach((line, i) => {
     const near = [lines[i - 2] ?? '', lines[i - 1] ?? '', line].join(' ');
+    if (/^monthly (retainer|fee)s?$/i.test(line)) monthlyTable = true;
+    else if (/^(one-?time|set-?up|per (sku|unit)|terms)\b/i.test(line)) monthlyTable = false;
     if (/_{3,}|\[confirm\]|to fill|\bTBC\b|\bTBD\b|\[(?:fee|commission|margin|term)/i.test(line)) {
       const what = (lines[i - 2] && !/[₹%_]/.test(lines[i - 2]) ? lines[i - 2] : lines[i - 1] ?? '').replace(/\s+/g, ' ').slice(0, 60);
       out.blanks.push(`${what ? `${what}: ` : ''}${line.replace(/\s+/g, ' ').slice(0, 60)}`);
@@ -66,6 +69,7 @@ export function readCommercials(text: string): Commercials {
       if (/\/\s*(sku|unit|asin|piece)|per\s+(sku|unit|asin|piece)/i.test(near)) out.perUnit.push(`${inrText(v)} per unit`);
       else if (/\/\s*month|per\s+month|monthly|\/mo\b|retainer/i.test(near)) out.monthly.push(v);
       else if (/one-?time|set-?up|onboarding|launch fee/i.test(near)) out.oneTime.push(v);
+      else if (monthlyTable) out.monthly.push(v);
     }
     for (const m of line.matchAll(/(\d+(?:\.\d+)?)\s*%\s*(of\s+[a-z ]{3,30})?/gi)) {
       if (/\[confirm\]/i.test(line)) continue;
@@ -89,4 +93,33 @@ export function dealValue(c: Commercials, otherVersions: number): DeckValue {
   if (c.firstYear == null) return { value: null, terms: c.terms, why: c.terms ? `the deck has only ${c.terms}, no fixed fee to value` : 'no fees found in the deck' };
   if (otherVersions > 0) return { value: null, terms: c.terms, why: `${otherVersions + 1} versions of the deck in the last 30 days: is the latest the one sent?` };
   return { value: c.firstYear, terms: c.terms, why: null };
+}
+
+// ── The final proposal, as sent ──────────────────────────────────────────────
+
+export interface FinalFees { monthlyInr: number; oneTimeInr?: number | null; variable?: string | null; extra?: string | null }
+
+/**
+ * The deal value and fee line for the proposal actually sent. The value is the first year of fixed fees
+ * (monthly × 12 + one-time); the variable fee and any optional add-ons stay in the terms, as they are not known upfront.
+ */
+export function finalDeal(f: FinalFees): { value: number; terms: string } {
+  const monthly = Math.max(0, Math.round(f.monthlyInr || 0));
+  const oneTime = Math.max(0, Math.round(f.oneTimeInr || 0));
+  const terms = [
+    monthly ? `${inrText(monthly)}/month` : '', oneTime ? `${inrText(oneTime)} one-time` : '',
+    f.variable?.trim() ? `+ ${f.variable.trim().replace(/^\+\s*/, '')}` : '', f.extra?.trim() ? `(${f.extra.trim()})` : '',
+  ].filter(Boolean).join(' · ');
+  return { value: monthly * 12 + oneTime, terms };
+}
+
+/** A first guess at the fees of a sent proposal, to fill the form: the biggest monthly fee is the full scope quoted. */
+export function guessFinalFees(text: string): { monthlyInr: number | null; oneTimeInr: number | null; variable: string; others: string } {
+  const c = readCommercials(text);
+  const monthly = c.monthly.length ? Math.max(...c.monthly) : null;
+  const rest = [...new Set(c.monthly.filter((v) => v !== monthly))].map((v) => `${inrText(v)}/month`);
+  return {
+    monthlyInr: monthly, oneTimeInr: c.oneTime.length ? c.oneTime.reduce((a, b) => a + b, 0) : null,
+    variable: c.percents.find((x) => / of /.test(x)) ?? c.percents[0] ?? '', others: [...rest, ...c.perUnit].join(' · '),
+  };
 }

@@ -210,9 +210,10 @@ async function linkDecks(owner: string, out: SignalScanResult) {
   let files: (DeckFile & { mimeType: string })[];
   try { files = await findProposalFiles(); } catch (e) { out.driveError = (e as Error).message; return; }
   if (!files.length) return;
-  const open = await prisma.lead.findMany({ where: { stage: { notIn: ['WON', 'LOST'] } }, select: { id: true, name: true, company: true, valueInr: true, valueFromDeck: true, proposalFileId: true, proposalAt: true } });
+  const open = await prisma.lead.findMany({ where: { stage: { notIn: ['WON', 'LOST'] } }, select: { id: true, name: true, company: true, valueInr: true, valueFromDeck: true, proposalFileId: true, proposalAt: true, proposalFinal: true } });
   const questions: string[] = [];
   for (const l of open) {
+    if (l.proposalFinal) continue; // the proposal actually sent is on the deal: Drive drafts do not replace it
     const hit = latestDeck(files, l.company || l.name) ?? (l.company ? latestDeck(files, l.name) : null);
     if (!hit) continue;
     const f = hit.deck as DeckFile & { mimeType: string };

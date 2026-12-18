@@ -1641,6 +1641,7 @@ model Lead {
   proposalAt         DateTime?      // when that deck was last changed
   terms              String?        // the fees the deck states: "₹75,000/month · 3% of ad spend"
   valueFromDeck      Boolean        @default(false) // valueInr was read from the deck (Desk may update it from a newer deck)
+  proposalFinal      Boolean        @default(false) // the proposal actually sent was added by hand: Desk no longer swaps in Drive drafts
   createdById        String
   stageChangedAt     DateTime       @default(now())
   wonAt              DateTime?
