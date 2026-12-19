@@ -93,4 +93,10 @@ describe('who gets which dashboard alert', () => {
     const out = leadDecisions([l({ company: 'Quiet', lastTouch: '2026-12-09' }), l({ company: 'Due', nextFollowUp: '2026-12-15' }), l({ company: 'Replied', reply: { at: '', text: 'Hi' } }), l({ company: 'Fresh' }), l({ company: 'Won', stage: 'WON', nextFollowUp: '2026-12-01' })], '2026-12-15');
     expect(out.map((d) => d.title)).toEqual(['Replied replied and is waiting for you', 'Follow up with Due', 'No answer yet from Quiet']);
   });
+  it('raises a proposal still to be sent after the meeting, red after three days', () => {
+    const l = (o: object) => ({ id: 'x', name: 'N', company: 'Co', stage: 'MEETING', nextFollowUp: null, reply: null, lastTouch: '2026-12-15', ...o });
+    const out = leadDecisions([l({ company: 'Due', stage: 'PROPOSAL', nextFollowUp: '2026-12-15' }), l({ company: 'Met', proposalDue: '2026-12-14', proposalTask: 'TASK-412' }), l({ company: 'Old', proposalDue: '2026-12-10' }), l({ company: 'Soon' })], '2026-12-15');
+    expect(out.map((d) => [d.label, d.title, d.tone])).toEqual([['Proposal to send', 'Send the proposal to Met', 'warn'], ['Proposal to send', 'Send the proposal to Old', 'bad'], ['Follow-up due', 'Follow up with Due', 'warn']]);
+    expect(out[0].detail).toContain('TASK-412');
+  });
 });

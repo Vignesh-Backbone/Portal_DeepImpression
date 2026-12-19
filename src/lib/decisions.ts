@@ -113,18 +113,23 @@ export interface LeadLine {
   reply?: { at: string; text: string } | null;
   /** The last thing done on the lead (yyyy-MM-dd). */
   lastTouch: string;
+  /** The meeting is over and no proposal has gone out: the day it has been waiting since (yyyy-MM-dd). */
+  proposalDue?: string | null;
+  /** The task Desk made for that proposal, e.g. "TASK-412". */
+  proposalTask?: string | null;
 }
 export const QUIET_DAYS = 5;
 
-/** The proposals waiting on Vineeth: a brand replied, a follow-up is due, or a proposal has gone quiet. */
+/** The proposals waiting on Vineeth: a brand replied, a proposal is still to be sent, a follow-up is due, or a proposal has gone quiet. */
 export function leadDecisions(leads: LeadLine[], today: string): Decision[] {
   const out: (Decision & { rank: number })[] = [];
   for (const l of leads) {
     if (l.stage === 'WON' || l.stage === 'LOST') continue;
     const who = l.company || l.name;
     if (l.reply) out.push({ rank: 0, tone: 'bad', label: 'Proposal reply', title: `${who} replied and is waiting for you`, detail: l.reply.text, action: 'Answer the mail.', href: '/sales' });
-    else if (l.nextFollowUp && l.nextFollowUp <= today) out.push({ rank: 1, tone: l.nextFollowUp < addDays(today, -2) ? 'bad' : 'warn', label: 'Follow-up due', title: `Follow up with ${who}`, detail: l.nextFollowUp === today ? 'The follow-up is due today.' : `The follow-up was due on ${nice(l.nextFollowUp)}.`, action: 'Call or write, then set the next follow-up date.', href: '/sales' });
-    else if ((l.stage === 'PROPOSAL' || l.stage === 'NEGOTIATION') && !l.nextFollowUp && l.lastTouch <= addDays(today, -QUIET_DAYS)) out.push({ rank: 2, tone: 'warn', label: 'Proposal sent', title: `No answer yet from ${who}`, detail: `Nothing has happened since ${nice(l.lastTouch)}.`, action: 'Ask for their decision, or set a follow-up date.', href: '/sales' });
+    else if (l.proposalDue) out.push({ rank: 1, tone: l.proposalDue <= addDays(today, -3) ? 'bad' : 'warn', label: 'Proposal to send', title: `Send the proposal to ${who}`, detail: `${l.proposalDue === today ? 'You met today' : `You met on ${nice(l.proposalDue)}`} and no proposal has gone out yet.${l.proposalTask ? ` It is on your task list as ${l.proposalTask}.` : ''}`, action: 'Send it with info@ in copy, or mark the deal Lost if it is off.', href: '/sales' });
+    else if (l.nextFollowUp && l.nextFollowUp <= today) out.push({ rank: 2, tone: l.nextFollowUp < addDays(today, -2) ? 'bad' : 'warn', label: 'Follow-up due', title: `Follow up with ${who}`, detail: l.nextFollowUp === today ? 'The follow-up is due today.' : `The follow-up was due on ${nice(l.nextFollowUp)}.`, action: 'Call or write, then set the next follow-up date.', href: '/sales' });
+    else if ((l.stage === 'PROPOSAL' || l.stage === 'NEGOTIATION') && !l.nextFollowUp && l.lastTouch <= addDays(today, -QUIET_DAYS)) out.push({ rank: 3, tone: 'warn', label: 'Proposal sent', title: `No answer yet from ${who}`, detail: `Nothing has happened since ${nice(l.lastTouch)}.`, action: 'Ask for their decision, or set a follow-up date.', href: '/sales' });
   }
   return out.sort((a, b) => a.rank - b.rank).map(({ rank: _rank, ...d }) => d);
 }

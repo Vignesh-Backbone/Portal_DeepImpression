@@ -42,6 +42,8 @@ export interface Known {
   clients: { names: string[]; emails: string[] }[];
   /** company domains that are partners or marketplaces, never a lead (deepimpression.in, flipkart.com…) */
   partnerDomains?: string[];
+  /** names of the team: "Meeting with Anju" or "Send proposal to Anju for review" is not a deal with Anju */
+  people?: string[];
 }
 
 /** Partners, marketplaces and tools: their people join meetings, but they are not brands to sell to. */
@@ -69,6 +71,18 @@ export function usableBrand(name: string | null | undefined): string | null {
   if (k.length < 3 || NOT_A_BRAND.has(k)) return null;
   return s.slice(0, 80);
 }
+
+/** Is this "brand" one of these people? Their full name, first name, or first two names. */
+export function isPerson(brand: string | null | undefined, people: string[] = []): boolean {
+  const k = brandKey(brand);
+  if (!k) return false;
+  return people.some((p) => {
+    const parts = p.trim().split(/\s+/), first = brandKey(parts[0]);
+    return k === brandKey(p) || (first.length >= 3 && k === first) || (parts.length > 2 && k === brandKey(parts.slice(0, 2).join(' ')));
+  });
+}
+/** The brand, unless it is really a person on the team. */
+const real = (brand: string | null | undefined, known: Known): string | null => (brand && !isPerson(brand, known.people) ? brand : null);
 
 const CAP = "[A-Z0-9][\\w&'.-]*";
 const NAME = `(${CAP}(?:\\s+${CAP}){0,3})`;
@@ -171,14 +185,14 @@ export function inviteSignal(e: CalendarEvent, known: Known, team = 'backboneind
   const outside = e.guests.map((g) => ({ ...g, email: g.email.toLowerCase().trim() }))
     .filter((g) => g.email && !g.email.endsWith(`@${team}`) && !g.email.endsWith('resource.calendar.google.com'));
   const companies = outside.filter((g) => { const d = domainOf(g.email); return d && !FREE.has(d) && !isPartner(d, partners); });
-  const fromTitle = brandInText(e.title);
+  const fromTitle = real(brandInText(e.title), known);
   const onlyFree = outside.length > 0 && outside.every((g) => FREE.has(domainOf(g.email)));
   if (!companies.length && !(onlyFree && fromTitle)) return null; // only the team, or only partners and marketplaces
   if (isClient(fromTitle, outside.map((g) => g.email), known, e.title)) return null;
   const guest = companies[0] ?? outside[0];
   const dk = domainKey(guest.email);
   // the title's spelling of the company when it names it ("Backbone X krispino", "KDM | …"), else the title's brand, else the domain
-  const named = titleWordsFor(e.title, dk);
+  const named = real(titleWordsFor(e.title, dk), known);
   const brand = named ?? fromTitle ?? (dk ? dk.charAt(0).toUpperCase() + dk.slice(1) : null);
   if (!brand || !usableBrand(brand)) return null;
   const lead = leadFor(known.leads, brand, guest.email);
@@ -207,7 +221,7 @@ export function taskSignal(t: TaskLike, known: Known, brands: string[] = []): Si
   else if (done && NEGOTIATION.test(t.title)) stage = 'NEGOTIATION';
   else if (/\b(meeting|call|intro(?:duction)?|discussion|demo)\s+with\b/i.test(t.title)) stage = done ? 'MEETING' : 'CONTACTED';
   if (!stage) return null;
-  const brand = brandInText(t.title) ?? brandNamedIn(`${t.title} ${t.description ?? ''}`, brands);
+  const brand = real(brandInText(t.title), known) ?? real(brandNamedIn(`${t.title} ${t.description ?? ''}`, brands), known);
   if (!brand || isClient(brand, [], known, t.title)) return null;
   const lead = leadFor(known.leads, brand);
   return {
@@ -226,7 +240,7 @@ export function minutesSignal(m: MinutesLike, known: Known, brands: string[] = [
   const all = [m.title, m.summary ?? '', ...m.items.map((i) => i.text)].join('\n');
   if (!SALES_WORDS.test(all)) return null;
   const purpose = (m.summary ?? '').split('\n').slice(0, 4).join(' ');
-  const brand = brandInText(m.title) ?? brandInText(purpose) ?? brandNamedIn(all, brands) ?? m.items.map((i) => brandInText(i.text)).find(Boolean) ?? null;
+  const brand = real(brandInText(m.title), known) ?? real(brandInText(purpose), known) ?? real(brandNamedIn(all, brands.filter((b) => !isPerson(b, known.people))), known) ?? m.items.map((i) => real(brandInText(i.text), known)).find(Boolean) ?? null;
   if (!brand || isClient(brand, [], known, m.title)) return null;
   const lead = leadFor(known.leads, brand);
   const said = /proposal/i.test(all) ? ' (a proposal is the next step)' : '';
@@ -272,8 +286,8 @@ export function mailSignal(m: MailLike, known: Known, team = 'backboneindia.com'
   const emails = [who];
   if (isClient(null, emails, known, subject)) return null;
   const dk = domainKey(who);
-  const named = titleWordsFor(subject, dk);
-  const brand = named ?? brandInText(subject) ?? (dk ? dk.charAt(0).toUpperCase() + dk.slice(1) : null);
+  const named = real(titleWordsFor(subject, dk), known);
+  const brand = named ?? real(brandInText(subject), known) ?? (dk ? dk.charAt(0).toUpperCase() + dk.slice(1) : null);
   if (!brand || !usableBrand(brand) || isClient(brand, emails, known)) return null;
   const lead = leadFor(known.leads, brand, who);
   const byMail = !!lead && !!lead.email && (lead.email.toLowerCase() === who || (!!dk && domainKey(lead.email) === dk));

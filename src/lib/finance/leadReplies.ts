@@ -7,6 +7,7 @@ import { prisma } from '@/lib/prisma';
 import { istDayKey } from '@/lib/recurringSchedule';
 import { domainKey } from '@/lib/finance/leadCapture';
 import type { LeadLine } from '@/lib/decisions';
+import { isTaskNote, proposalDueSince } from '@/lib/finance/proposalDue';
 
 const OPEN = { stage: { notIn: ['WON', 'LOST'] as never[] } };
 const REPLY_DAYS = 21;
@@ -49,16 +50,18 @@ export async function keepLeadAnswer(mail: MailLike, senderId: string, leads: Le
 /** The open leads with their unanswered reply and the day something last happened on them. */
 export async function openLeadLines(now = new Date()): Promise<LeadLine[]> {
   const leads = await prisma.lead.findMany({
-    where: OPEN, select: { id: true, name: true, company: true, stage: true, nextFollowUp: true, createdAt: true, activities: { select: { kind: true, ref: true, text: true, createdAt: true } } },
+    where: OPEN, select: { id: true, name: true, company: true, stage: true, nextFollowUp: true, createdAt: true, stageChangedAt: true, activities: { select: { kind: true, ref: true, text: true, createdAt: true } } },
   });
   return leads.map((l) => {
     const acts = [...l.activities].sort((a, b) => +b.createdAt - +a.createdAt);
     const isReply = (a: { ref: string | null }) => !!a.ref?.startsWith('reply:');
-    const last = acts.find((a) => a.kind !== 'STAGE');
+    const last = acts.find((a) => a.kind !== 'STAGE' && !isTaskNote(a));
+    const note = acts.find(isTaskNote);
     const waiting = last && isReply(last) && +now - +last.createdAt < REPLY_DAYS * 86_400_000 ? last : null;
     return {
       id: l.id, name: l.name, company: l.company, stage: l.stage, nextFollowUp: l.nextFollowUp, lastTouch: istDayKey(acts[0]?.createdAt ?? l.createdAt),
       reply: waiting ? { at: waiting.createdAt.toISOString(), text: waiting.text.slice(0, 400) } : null,
+      proposalDue: proposalDueSince(l, acts, istDayKey(now)), proposalTask: note?.text.match(/\b[A-Z]+-\d+\b/)?.[0] ?? null,
     };
   });
 }

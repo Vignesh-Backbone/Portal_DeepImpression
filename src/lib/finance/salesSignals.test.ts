@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { brandInText, brandsFrom, groupByBrand, inviteSignal, mailSignal, minutesSignal, stageAfter, taskSignal, type Known } from './salesSignals';
+import { brandInText, brandsFrom, groupByBrand, inviteSignal, isPerson, mailSignal, minutesSignal, stageAfter, taskSignal, type Known } from './salesSignals';
 
 const known: Known = {
   leads: [
@@ -135,5 +135,28 @@ describe('mails, tasks and how sure Desk is', () => {
     expect(groupByBrand([minutesSignal(m, k)!])[0].strong).toBe(false);
     const t = taskSignal({ id: 't', humanId: 'TASK-306', title: 'Meeting with Melting Aromas (UK launch)', status: 'TO_DO', updatedAt: '2026-12-17' }, k)!;
     expect(groupByBrand([minutesSignal(m, k)!, t])[0]).toMatchObject({ strong: true, stage: 'MEETING' });
+  });
+});
+
+describe('the team is never a brand', () => {
+  const k: Known = { ...known, people: ['Anju Nair', 'Arun Das', 'Mohd Waseem Ansari'] };
+  const task = (title: string, status = 'DONE') => taskSignal({ id: 't9', humanId: 'TASK-9', title, status, updatedAt: '2026-12-18' }, k, ['Anju', 'Sennheiser']);
+  it('knows a team member by full name, first name or first two names', () => {
+    expect(isPerson('Anju', k.people)).toBe(true);
+    expect(isPerson('Anju Nair', k.people)).toBe(true);
+    expect(isPerson('Mohd Waseem', k.people)).toBe(true);
+    expect(isPerson('Anjali Foods', k.people)).toBe(false);
+    expect(isPerson('Arun Ice Creams', k.people)).toBe(false);
+  });
+  it('a meeting, call or proposal "with Anju" is not a deal', () => {
+    expect(task('Meeting with Anju')).toBeNull();
+    expect(task('Send proposal to Anju for review')).toBeNull();
+    expect(task('Call with Anju Nair', 'TO_DO')).toBeNull();
+    expect(minutesSignal({ id: 'm9', title: 'Discussion with Anju', summary: 'Pricing and proposal for next quarter', items: [], startAt: null, attendees: null }, k, ['Anju'])).toBeNull();
+    expect(task('Share Sennheiser proposal with Anju')?.brand).toBe('Sennheiser');
+  });
+  it('an invite titled after a team member falls back to the guest company', () => {
+    const s = inviteSignal({ id: 'e9', title: 'Meeting with Anju', start: '2026-12-19T12:00:00+05:30', guests: [{ email: 'anju@backboneindia.com' }, { email: 'ravi@krispino.in' }] }, k);
+    expect(s?.brand).toBe('Krispino');
   });
 });

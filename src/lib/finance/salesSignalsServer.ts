@@ -17,9 +17,10 @@ import { CASE_MAILBOX } from '@/lib/caseMail';
 import { mailOutOfScope } from '@/lib/teamScope';
 import { dealValue, inrText, latestDeck, readCommercials, type DeckFile } from './proposalDeck';
 import { ownerId } from './leadCaptureServer';
+import { makeProposalTasks, proposalTaskLeads, type ProposalTask } from './proposalTasksServer';
 import { stageLabel, type Stage } from './funnel';
 import {
-  brandsFrom, groupByBrand, inviteSignal, mailSignal, minutesSignal, stageAfter, stageRank, taskSignal, type CalendarEvent, type Known, type MailLike, type Signal, type Suggestion,
+  brandsFrom, groupByBrand, inviteSignal, isPerson, mailSignal, minutesSignal, stageAfter, stageRank, taskSignal, type CalendarEvent, type Known, type MailLike, type Signal, type Suggestion,
 } from './salesSignals';
 
 const LIVE = { AND: [{ OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] }] };
@@ -35,7 +36,9 @@ const ACT_KIND: Record<string, string> = { INVITE: 'MEETING', PROPOSAL: 'EMAIL',
 export interface SignalScanResult {
   signals: number; moved: { brand: string; to: string }[]; added: { brand: string; stage: string }[];
   suggested: { brand: string; stage: string; isNew: boolean }[]; decks: { brand: string; deck: string; value: number | null; ask: string | null }[];
-  calendarErrors?: string[]; mailError?: string; driveError?: string;
+  /** deals waiting for their proposal that got a task (or were tied to one already on the list) */
+  proposalTasks: ProposalTask[];
+  calendarErrors?: string[]; mailError?: string; driveError?: string; taskError?: string;
 }
 
 /** Mails copied to info@ in the last `days` days, headers only (one thread read per thread). */
@@ -60,11 +63,11 @@ async function recentMails(days: number, budgetMs: number): Promise<MailLike[]> 
 export async function scanSalesSignals(opts: { daysBack?: number; daysAhead?: number } = {}): Promise<SignalScanResult> {
   const back = opts.daysBack ?? 14, ahead = opts.daysAhead ?? 14;
   const from = new Date(Date.now() - back * DAY), to = new Date(Date.now() + ahead * DAY);
-  const out: SignalScanResult = { signals: 0, moved: [], added: [], suggested: [], decks: [] };
+  const out: SignalScanResult = { signals: 0, moved: [], added: [], suggested: [], decks: [], proposalTasks: [] };
   const owner = await ownerId();
   if (!owner) return out;
 
-  const [leads, clientRows, contacts, tasks, meetings, suggestions, admins] = await Promise.all([
+  const [leads, clientRows, contacts, tasks, meetings, suggestions, admins, team] = await Promise.all([
     prisma.lead.findMany({ select: { id: true, name: true, company: true, email: true, stage: true, updatedAt: true } }),
     prisma.client.findMany({ where: { status: 'ACTIVE' }, select: { id: true, name: true, brands: true, contactEmail: true } }),
     prisma.clientContact.findMany({ select: { clientId: true, email: true } }),
@@ -78,10 +81,11 @@ export async function scanSalesSignals(opts: { daysBack?: number; daysAhead?: nu
     }),
     prisma.salesSuggestion.findMany({ select: { id: true, brandKey: true, stage: true, status: true, signals: true, decidedAt: true, leadId: true } }),
     prisma.user.findMany({ where: { role: 'ADMIN', isActive: true }, select: { id: true, calendarLink: true } }),
+    prisma.user.findMany({ select: { name: true } }),
   ]);
 
   const known: Known = {
-    leads,
+    leads, people: team.map((u) => u.name).filter(Boolean),
     clients: clientRows.filter((c) => !INTERNAL_CLIENT_IDS.has(c.id)).map((c) => ({
       names: [c.name, ...(Array.isArray(c.brands) ? (c.brands as { name?: string }[]).map((b) => b?.name ?? '') : [])].filter(Boolean),
       emails: [c.contactEmail ?? '', ...contacts.filter((k) => k.clientId === c.id).map((k) => k.email ?? '')].filter(Boolean),
@@ -102,12 +106,19 @@ export async function scanSalesSignals(opts: { daysBack?: number; daysAhead?: nu
   const used = new Set((await prisma.leadActivity.findMany({ where: { ref: { startsWith: 'sig:' } }, select: { ref: true } })).map((a) => a.ref!.slice(4)));
   for (const s of suggestions) for (const g of (s.signals as unknown as StoredSignal[]) ?? []) used.add(g.ref);
 
-  const brands = [...brandsFrom([...tasks.map((t) => t.title), ...meetings.map((m) => m.title), ...events.map((e) => e.title)]), ...leads.map((l) => l.company || l.name)];
+  const brands = [...brandsFrom([...tasks.map((t) => t.title), ...meetings.map((m) => m.title), ...events.map((e) => e.title)]), ...leads.map((l) => l.company || l.name)].filter((b) => !isPerson(b, known.people));
   const signals: Signal[] = [];
   const seenEvent = new Set<string>();
   for (const e of events) { if (seenEvent.has(e.id)) continue; seenEvent.add(e.id); const s = inviteSignal(e, known); if (s) signals.push(s); }
   for (const m of mails) { const s = mailSignal(m, known); if (s) signals.push(s); }
-  for (const t of tasks) { const s = taskSignal({ ...t, updatedAt: t.updatedAt.toISOString() }, known, brands); if (s) signals.push(s); }
+  // a "Send proposal to <brand>" task Desk made for a deal: once done, that deal moves to Proposal without asking
+  const taskLead = await proposalTaskLeads();
+  for (const t of tasks) {
+    const s = taskSignal({ ...t, updatedAt: t.updatedAt.toISOString() }, known, brands);
+    if (!s) continue;
+    const own = s.kind === 'PROPOSAL' ? leads.find((l) => l.id === taskLead.get(t.id)) : undefined;
+    signals.push(own ? { ...s, leadId: own.id, sure: own.stage !== 'WON' && own.stage !== 'LOST' } : s);
+  }
   for (const m of meetings) {
     const s = minutesSignal({ ...m, startAt: m.startAt?.toISOString() ?? null, items: (m.items as unknown as { text: string }[]) ?? [] }, known, brands);
     if (s) signals.push(s);
@@ -122,7 +133,7 @@ export async function scanSalesSignals(opts: { daysBack?: number; daysAhead?: nu
     await prisma.leadActivity.create({ data: { leadId: lead.id, kind: ACT_KIND[s.kind], text: s.text, ref: actRef(s.ref), createdById: owner } });
     if (next) {
       await prisma.lead.update({ where: { id: lead.id }, data: { stage: next, stageChangedAt: new Date() } });
-      await prisma.leadActivity.create({ data: { leadId: lead.id, kind: 'STAGE', text: `Moved to ${stageLabel(next)} (${s.kind === 'INVITE' ? 'meeting invite' : 'hint'} seen by Desk)`, createdById: owner } });
+      await prisma.leadActivity.create({ data: { leadId: lead.id, kind: 'STAGE', text: `Moved to ${stageLabel(next)} (${s.kind === 'INVITE' ? 'meeting invite' : s.kind === 'PROPOSAL' ? 'proposal task marked done' : 'hint'} seen by Desk)`, createdById: owner } });
       lead.stage = next;
       out.moved.push({ brand: lead.company || lead.name, to: next });
     }
@@ -158,6 +169,7 @@ export async function scanSalesSignals(opts: { daysBack?: number; daysAhead?: nu
   }
 
   await linkDecks(owner, out);
+  try { out.proposalTasks = await makeProposalTasks(owner); } catch (e) { out.taskError = (e as Error).message; }
 
   const asked = out.suggested.filter((s) => s.isNew);
   if (asked.length) {
