@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useUIStore } from '@/store/useUIStore';
 
-interface Brand { slug: string; label: string; flipkart: boolean; saved: string | null }
+interface Brand { slug: string; label: string; source: string; /** made by the Desk when no page is saved */ automatic: boolean; saved: string | null }
 
 const card = 'rounded-xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-white/5';
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -58,8 +58,8 @@ export default function DashboardPagesPage() {
               {(data ?? []).map((b) => (
                 <tr key={b.slug} className="border-t border-gray-100 dark:border-white/10">
                   <td className="py-2 font-medium text-gray-900 dark:text-white">{b.label}</td>
-                  <td className="py-2 text-gray-600 dark:text-violet-200">{b.flipkart ? 'Flipkart reports on Drive' : 'Daily files (engine)'}</td>
-                  <td className="py-2">{b.saved ? <span className="text-emerald-700 dark:text-emerald-300">Saved {when(b.saved)}</span> : <span className="text-red-600">Not saved: the dashboard does not open</span>}</td>
+                  <td className="py-2 text-gray-600 dark:text-violet-200">{b.source}</td>
+                  <td className="py-2">{b.saved ? <span className="text-emerald-700 dark:text-emerald-300">Saved {when(b.saved)}</span> : b.automatic ? <span className="text-gray-600 dark:text-violet-200">Made by the Desk (nothing to save)</span> : <span className="text-red-600">Not saved: the dashboard does not open</span>}</td>
                 </tr>
               ))}
             </tbody>

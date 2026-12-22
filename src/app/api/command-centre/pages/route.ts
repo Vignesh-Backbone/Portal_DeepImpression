@@ -19,7 +19,7 @@ export async function GET() {
   if (user.role !== 'ADMIN') return NextResponse.json({ error: 'Only an admin can see this.' }, { status: 403 });
   if (!commandCentreAccount()) return NextResponse.json({ error: 'The Command Centre is not connected to Google Drive yet.' }, { status: 503 });
   const saved = await marketPagesOnDrive();
-  return NextResponse.json({ brands: Object.entries(MARKET).map(([slug, m]) => ({ slug, label: m.label, flipkart: !!m.flipkart, saved: saved[slug] ?? null })) });
+  return NextResponse.json({ brands: Object.entries(MARKET).map(([slug, m]) => ({ slug, label: m.label, source: m.flipkart ? 'Flipkart reports on Drive' : m.blinkit ? 'Blinkit reports on Drive' : 'Daily files (engine)', automatic: !!m.layout, saved: saved[slug] ?? null })) });
 }
 
 export async function POST(req: NextRequest) {

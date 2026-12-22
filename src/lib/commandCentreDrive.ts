@@ -17,9 +17,10 @@ import { readStockFile, type StockFile } from '@/lib/productActions';
 import { BOAT_DATA_FILE, BOAT_PAGE_FILE, boatDeltas, type BoatPayload } from '@/lib/commandCentreBoat';
 import { istDayKey } from '@/lib/recurringSchedule';
 import * as XLSX from 'xlsx';
-import { MARKET, buildPage, deltaFile, lastDay, pageFileName, splitPage, type Tabs } from '@/lib/marketDashboard';
+import { MARKET, blankPageFor, buildPage, deltaFile, lastDay, pageFileName, splitPage, type Tabs } from '@/lib/marketDashboard';
 import { flipkartTabs, rawFile, widenToCells, type Parsed } from '@/lib/flipkartRaw';
 import { bbFile, bigbasketTabs, type BbParsed } from '@/lib/bigbasketRaw';
+import { blinkitTabs, withQuickCommerce, type BlinkitParsed } from '@/lib/blinkitRaw';
 
 const API = 'https://www.googleapis.com/drive/v3';
 const NAME = /^(.+)_delta_(\d{4}-\d{2}-\d{2})(_kam)?\.json$/;
@@ -164,7 +165,8 @@ async function loadRows(today: string, weeks: number, fresh: boolean): Promise<R
     } catch { unreadable.push(f.name); return null; }
   });
   const boat = await boatRows(weeks * 7).catch(() => { unreadable.push(BOAT_DATA_FILE); return [] as DeltaRow[]; });
-  cache = { at: Date.now(), today, weeks, rows: [...rows.filter((r): r is DeltaRow => !!r), ...boat], files: wanted.length + (boat.length ? 1 : 0), unreadable };
+  const blinkit = await blinkitDeltas().catch(() => { unreadable.push('Blinkit reports'); return [] as DeltaRow[]; });
+  cache = { at: Date.now(), today, weeks, rows: [...rows.filter((r): r is DeltaRow => !!r), ...boat, ...blinkit], files: wanted.length + (boat.length ? 1 : 0) + blinkit.length, unreadable };
   return cache;
 }
 
@@ -347,6 +349,51 @@ async function bigbasketData(prefix: string): Promise<{ daily: Tabs; newest: str
   return { daily: bigbasketTabs(parsed), newest: found.at(-1)?.modifiedTime ?? null };
 }
 
+/** A brand's Blinkit reports from the last 13 months (month-to-date files), read and turned into dashboard tabs. */
+async function blinkitData(prefix: string): Promise<{ daily: Tabs; replace: Tabs; newest: string | null }> {
+  const since = new Date(Date.now() - 400 * 864e5).toISOString();
+  const q = `name contains '${prefix.replace(/'/g, '')}' and trashed = false and modifiedTime > '${since}'`;
+  type F = { id: string; name: string; modifiedTime: string; mimeType: string };
+  const all: F[] = [];
+  let pageToken = '';
+  for (let i = 0; i < 5; i++) {
+    const r = (await (await get(`${API}/files?q=${encodeURIComponent(q)}&pageSize=1000&fields=nextPageToken,files(id,name,modifiedTime,mimeType)&supportsAllDrives=true&includeItemsFromAllDrives=true${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`)).json()) as { files?: F[]; nextPageToken?: string };
+    all.push(...(r.files ?? []));
+    if (!r.nextPageToken) break;
+    pageToken = r.nextPageToken;
+  }
+  const found = all.map((f) => ({ ...f, file: rawFile(prefix, f.name) })).filter((f) => f.file && f.file.kind !== 'ads' && (f.mimeType === SHEET || !f.mimeType.startsWith('application/vnd.google-apps')))
+    .sort((x, y) => x.modifiedTime.localeCompare(y.modifiedTime));
+  const stock = found.filter((f) => f.file!.kind === 'inventory').sort((x, y) => x.file!.to.localeCompare(y.file!.to) || x.modifiedTime.localeCompare(y.modifiedTime)).pop();
+  // Of the files that start on the same day (month to date), only the two that run furthest are read: the second
+  // stands in when the newest was saved with headings alone. At most 120 files, the latest.
+  const byStart = new Map<string, typeof found>();
+  for (const f of found) if (f.file!.kind === 'sales') byStart.set(f.file!.from, [...(byStart.get(f.file!.from) ?? []), f]);
+  const wanted = [...byStart.values()].flatMap((l) => l.sort((x, y) => x.file!.to.localeCompare(y.file!.to) || x.modifiedTime.localeCompare(y.modifiedTime)).slice(-2))
+    .sort((x, y) => x.file!.to.localeCompare(y.file!.to)).slice(-120).sort((x, y) => x.modifiedTime.localeCompare(y.modifiedTime));
+  const read = async (f: (typeof found)[number]) => {
+    // a CSV is read as text, so its days stay as written whatever the server's time zone
+    const wb = XLSX.read(await bytes(f.id, f.mimeType), /\.csv$/i.test(f.name) ? { type: 'buffer', raw: true } : { type: 'buffer', cellDates: false });
+    return XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]], { defval: null, raw: true });
+  };
+  const parsed: BlinkitParsed = { sales: [], inventory: null };
+  // a sales file that cannot be read is an error, not a gap: a page with days quietly missing would mislead
+  parsed.sales = await inBatches(wanted, 8, async (f) => ({ file: f.file!, rows: await read(f) }));
+  if (stock) parsed.inventory = { file: stock.file!, rows: await read(stock) };
+  return { ...blinkitTabs(parsed), newest: found.at(-1)?.modifiedTime ?? null };
+}
+
+/** The brands whose figures come only from their Blinkit reports, as daily rows for the Command Centre and My Brands. */
+async function blinkitDeltas(): Promise<DeltaRow[]> {
+  const out: DeltaRow[] = [];
+  for (const [brand, m] of Object.entries(MARKET)) {
+    if (!m.blinkit) continue;
+    const d = await blinkitData(m.blinkit);
+    if (d.newest && d.daily.KAM_Upload) out.push({ brand, kind: 'kam', runDate: istDayKey(new Date(d.newest)), tabs: { KAM_Upload: d.daily.KAM_Upload }, stamp: d.newest });
+  }
+  return out;
+}
+
 /** One brand's daily files (`<slug>_delta_<date>…json`) saved after `since`, oldest first, and when the newest was saved. */
 async function deltaTabs(slug: string, since: string): Promise<{ files: Tabs[]; newest: string | undefined }> {
   const q = `name contains '${slug}_delta_' and mimeType = 'application/json' and trashed = false and modifiedTime > '${since}'`;
@@ -375,9 +422,24 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
   if (!m) return null;
   const hit = marketPages.get(slug);
   if (!fresh && hit && Date.now() - hit.at < MARKET_CACHE_MS) return hit;
-  const onDrive = await newestNamed(pageFileName(slug));
+  const own = await newestNamed(pageFileName(slug));
+  const onDrive = own ?? (m.layout ? await newestNamed(pageFileName(m.layout)) : null);
   if (!onDrive) return null;
-  const raw = await download(onDrive.id);
+  let raw = await download(onDrive.id);
+  if (!own && m.layout) {
+    const blank = blankPageFor(raw, MARKET[m.layout].label, { brand: m.label, kam: m.kam ?? '', portals: m.platforms, source: 'Daily reports on Google Drive', logo: m.logo });
+    if (!blank) return null;
+    raw = blank;
+  }
+  if (m.blinkit) {
+    const bk = await blinkitData(m.blinkit);
+    if (!own && !bk.newest) return null;   // nothing uploaded yet: "being prepared", not an empty page
+    const html = buildPage(raw, Object.keys(bk.daily).length ? [bk.daily] : [], bk.newest ? istStamp(bk.newest) : undefined, bk.replace, m.platforms);
+    if (!html) return null;
+    const built = { at: Date.now(), html: withQuickCommerce(html, bk.replace), saved: bk.newest ?? onDrive.modifiedTime };
+    marketPages.set(slug, built);
+    return built;
+  }
   if (m.flipkart) {
     // a brand with Flipkart reports may also have Amazon daily files (Kwick Metrics via n8n): both are laid over the page
     const [fk, amz, bb] = await Promise.all([flipkartData(m.flipkart), deltaTabs(slug, new Date(Date.now() - 35 * 864e5).toISOString()), m.bigbasket ? bigbasketData(m.bigbasket) : null]);

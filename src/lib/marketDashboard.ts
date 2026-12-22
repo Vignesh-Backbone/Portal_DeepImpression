@@ -13,7 +13,8 @@
  * "Dashboard pages"); nothing is read from Netlify any more. `flipkart`: the brand has no dashboard engine, so its daily
  * figures are read from its Flipkart reports on Drive, files starting with this name (see flipkartRaw.ts).
  */
-export const MARKET: Record<string, { label: string; /** every platform the brand sells on or is starting on, in order */ platforms: string[]; flipkart?: string; /** the start of its BigBasket report names (see bigbasketRaw.ts) */ bigbasket?: string }> = {
+export const MARKET: Record<string, { label: string; /** every platform the brand sells on or is starting on, in order */ platforms: string[]; flipkart?: string; /** the start of its BigBasket report names (see bigbasketRaw.ts) */ bigbasket?: string; /** the start of its Blinkit report names (see blinkitRaw.ts) */ blinkit?: string;
+  /** no page of its own on Drive yet: made from this brand's page, emptied, when it is opened (see blankPageFor) */ layout?: string; kam?: string; logo?: string }> = {
   arabgraph: { label: 'Arabgraph', platforms: ['Amazon.ae', 'Noon'] },
   brita: { label: 'Brita', platforms: ['Amazon.in', 'Flipkart'] },
   'bsy-noni': { label: 'BSY Noni', platforms: ['Amazon.com'] },
@@ -25,13 +26,14 @@ export const MARKET: Record<string, { label: string; /** every platform the bran
   'salpido-cocoblu': { label: 'Salpido Cocoblu', platforms: ['Amazon.in', 'Amazon (Cocoblu)'] },
   'salpido-uae': { label: 'Salpido UAE', platforms: ['Noon', 'Amazon.ae'] },
   sahyapure: { label: 'Sahyapure', platforms: ['Amazon.in', 'Flipkart', 'Blinkit'], flipkart: 'Sahyapure_Flipkart_' },
+  'shrikrishna-sweets': { label: 'Shrikrishna Sweets', platforms: ['Blinkit', 'Flipkart Minutes'], blinkit: 'Srikrishna_Sweets_Blinkit_', layout: 'sahyapure', kam: 'Vineeth', logo: '/client-logos/shrikrishna-sweets.webp' },
 };
 
 /** The logo shown for each platform (files in public/platform-logos), and a word under it where the logo alone is not enough. */
 const PLATFORM_LOGO: Record<string, { logo: string; caption?: string }> = {
   'Amazon.in': { logo: 'amazon-in.webp' }, 'Amazon.ae': { logo: 'amazon-ae.webp' }, 'Amazon.com': { logo: 'amazon-com.webp' },
   'Amazon Vendor (1P)': { logo: 'amazon-in.webp', caption: 'Vendor (1P)' }, 'Amazon (Cocoblu)': { logo: 'amazon-in.webp', caption: 'Cocoblu' },
-  Noon: { logo: 'noon.webp' }, Flipkart: { logo: 'flipkart.webp' }, Blinkit: { logo: 'blinkit.webp' },
+  Noon: { logo: 'noon.webp' }, Flipkart: { logo: 'flipkart.webp' }, 'Flipkart Minutes': { logo: 'flipkart.webp', caption: 'Minutes' }, Blinkit: { logo: 'blinkit.webp' },
   'Swiggy Instamart': { logo: 'swiggy-instamart.webp' }, BigBasket: { logo: 'bigbasket.webp' }, Meesho: { logo: 'meesho.webp' },
 };
 export const platformLogo = (name: string) => PLATFORM_LOGO[name] ? { ...PLATFORM_LOGO[name], logo: `/platform-logos/${PLATFORM_LOGO[name].logo}` } : null;
