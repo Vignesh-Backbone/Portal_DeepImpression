@@ -100,3 +100,50 @@ export const plainText = (md: string | null | undefined) => String(md ?? '')
   .replace(/\*\*([^*]+)\*\*/g, '$1')
   .replace(/\n{3,}/g, '\n\n')
   .trim();
+
+export interface NextStep { text: string; owner: string | null }
+
+const GROUP = /\b(team|both|all|everyone|together)\b/i;
+/** "Vineeth (Backbone)", "Mohd Waseem", "Krispino Team": one to four capitalised words, never the start of a sentence. */
+const OWNER = /^((?:[A-Z][\w.'’-]*|&|and)(?:\s+(?:[A-Z][\w.'’-]*|&|and)){0,3}(?:\s*\([^)]*\))?)\s*:\s+(\S.*)$/;
+
+/**
+ * The "Next Steps" list of a Fathom summary, for when Fathom sends no action points of its own. Two layouts:
+ * "- Name: do this", and "- Name:" with that person's steps indented below. The list ends at the next heading.
+ */
+export function nextSteps(summary: string | null | undefined): NextStep[] {
+  const lines = plainText(summary).replace(/`/g, '').split('\n');
+  const at = lines.findIndex((l) => /^\s*(next steps|action items)\s*:?\s*$/i.test(l));
+  if (at < 0) return [];
+  const out: NextStep[] = [];
+  let head: { owner: string; indent: number } | null = null;
+  for (const line of lines.slice(at + 1)) {
+    if (!line.trim()) continue;
+    const b = line.match(/^(\s*)(?:[-*•]|\d+[.)])\s+(.*\S)\s*$/);
+    if (!b) break;
+    const indent = b[1].length, body = b[2];
+    if (head && indent <= head.indent) head = null;
+    if (!head && /:$/.test(body)) { head = { owner: body.slice(0, -1).trim(), indent }; continue; }
+    const named = !head || GROUP.test(head.owner) ? body.match(OWNER) : null;
+    out.push({ text: (named ? named[2] : body).slice(0, 2000), owner: (named ? named[1] : head?.owner ?? null)?.slice(0, 120) ?? null });
+  }
+  return out.slice(0, 100);
+}
+
+const nameWords = (s: string) => norm(s).split(' ').filter((w) => w && !['mohd', 'md', 'mr', 'ms', 'mrs'].includes(w));
+
+/**
+ * The one team member a next step names, or null when that is not certain: a group, someone marked as from elsewhere
+ * ("Ravi (Krispino)"), a name two people share, or a first name an outside guest has too.
+ */
+export function stepOwner<T extends { name: string | null }>(owner: string | null, staff: T[], guests: string | null): T | null {
+  const from = owner?.match(/\(([^)]*)\)/)?.[1];
+  if (!owner || (from && !/^(backbone\b.*|bb)$/i.test(from.trim()))) return null;
+  const [first, ...rest] = nameWords(owner.replace(/\([^)]*\)/g, ''));
+  if (!first || first.length < 3 || String(guests ?? '').split(',').some((g) => nameWords(g)[0] === first)) return null;
+  const hits = staff.filter((s) => {
+    const [f, ...others] = nameWords(s.name ?? '');
+    return f === first && rest.every((w) => others.some((o) => o === w || (o.length === 1 && w.startsWith(o))));
+  });
+  return hits.length === 1 ? hits[0] : null;
+}

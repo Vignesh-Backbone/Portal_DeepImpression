@@ -21,10 +21,13 @@ export const SCOPED: Scoped[] = [{
 
 const firstOf = (s?: string | null) => String(s ?? '').toLowerCase().trim().split(/\s+/)[0] ?? '';
 
+/** "DI X BB", "Rayler x DI x BB": a meeting with Deep Impression, so the Vignesh in it is theirs, whatever the work. */
+const withDeepImpression = (title?: string) => /(^|[^a-z])di([^a-z]|$)|deep\s*impression/i.test(title ?? '');
+
 /** True when this person, named for this work, is the wrong one: their namesake outside Backbone does it. */
-export function wrongNamesake(name: string | null | undefined, work: string): boolean {
+export function wrongNamesake(name: string | null | undefined, work: string, meetingTitle?: string): boolean {
   const s = SCOPED.find((x) => x.first === firstOf(name));
-  return !!s && !s.does.test(work);
+  return !!s && (withDeepImpression(meetingTitle) || !s.does.test(work));
 }
 
 /** Lines for the readers' prompts, under the team list. */

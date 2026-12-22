@@ -7,7 +7,7 @@ import { prisma } from '@/lib/prisma';
 import { siteUrl } from '@/lib/env';
 import { INTERNAL_CLIENT_IDS } from '@/lib/internalClients';
 import { wrongNamesake } from '@/lib/teamScope';
-import { kindOf, leadActivityText, matchClient, matchLead, plainText, sameMeeting, type MeetingItem } from '@/lib/meetings';
+import { kindOf, leadActivityText, matchClient, matchLead, nextSteps, plainText, sameMeeting, stepOwner, type MeetingItem } from '@/lib/meetings';
 
 /** The "Backbone Internal" client: tasks from meetings that are not about one brand go there, as private tasks. */
 const INTERNAL_CLIENT = 'cmxeojta60001v90ytg3bicol';
@@ -50,8 +50,15 @@ export async function ingestMeetings(meetings: MeetingInput[], me: string) {
 
   const out = [];
   for (const m of meetings) {
-    const items: MeetingItem[] = m.items.map((i, n) => ({ text: i.text, owner: i.owner || null, momId: i.momId || (m.source === 'FATHOM' ? `fathom:${m.sourceId}:${n + 1}`.slice(0, 80) : null) }));
+    let items: MeetingItem[] = m.items.map((i, n) => ({ text: i.text, owner: i.owner || null, momId: i.momId || (m.source === 'FATHOM' ? `fathom:${m.sourceId}:${n + 1}`.slice(0, 80) : null) }));
     const existing = await prisma.meeting.findUnique({ where: { sourceId: m.sourceId } });
+    // Fathom often sends no action points: then the summary's "Next Steps" are used. Once a meeting has points from its
+    // summary they stay, whatever Fathom sends later, so its tasks keep their points and are never made twice.
+    const kept = (Array.isArray(existing?.items) ? existing.items : []) as unknown as MeetingItem[];
+    const stepId = (n: number) => `fathom:${m.sourceId}:s${n}`.slice(0, 80);
+    if (m.source === 'FATHOM' && kept.length && (!items.length || kept[0].momId === stepId(1))) items = kept;
+    else if (m.source === 'FATHOM' && !items.length) items = nextSteps(m.summary).map((s, n) => ({ ...s, momId: stepId(n + 1) }));
+    const fromSummary = items[0]?.momId === stepId(1);
     const start = dateOf(m.startAt);
     if (!existing && m.source === 'FATHOM' && start) {
       const near = await prisma.meeting.findMany({ where: { source: 'FATHOM', startAt: { gte: new Date(+start - 15 * 60_000), lte: new Date(+start + 15 * 60_000) } }, select: { title: true, attendees: true } });
@@ -96,10 +103,12 @@ export async function ingestMeetings(meetings: MeetingInput[], me: string) {
       const have = new Set((await prisma.task.findMany({ where: { momId: { in: ids } }, select: { momId: true } })).map((t) => t.momId));
       const day = (meeting.startAt ?? new Date()).toISOString().slice(0, 10);
       for (let n = 0; n < items.length; n++) {
-        const i = items[n], named = ownerId(m.items[n].owner, m.items[n].ownerEmail);
+        const i = items[n];
+        const named = fromSummary ? stepOwner(i.owner, staff, m.attendees ?? null)?.id ?? null : ownerId(m.items[n]?.owner ?? i.owner ?? undefined, m.items[n]?.ownerEmail);
         // A namesake outside Backbone (Vignesh of Deep Impression): the point goes to whoever recorded the meeting.
         const who = named ? staff.find((s) => s.id === named) : null;
-        const assigneeId = who && wrongNamesake(who.name, i.text) ? (m.recordedById ?? null) : named;
+        // From a summary it makes no task: only people of Backbone who are named get one.
+        const assigneeId = who && wrongNamesake(who.name, i.text, meeting.title) ? (fromSummary ? null : m.recordedById ?? null) : named;
         if (!i.momId || have.has(i.momId) || !assigneeId) continue;
         const cid = meeting.clientId ?? INTERNAL_CLIENT;
         tasksToMake.push({
