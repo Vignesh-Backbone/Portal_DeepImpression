@@ -7,6 +7,7 @@
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { ArrowUpRight, Eye } from 'lucide-react';
+import { NOT_ON_DASHBOARDS_IDS } from '@/lib/internalClients';
 
 type View = { id: string; name: string; kam: string | null; logins: number; logoUrl: string | null; dashboards: { key: string; label: string; region: string | null }[] };
 
@@ -15,7 +16,7 @@ export default function ClientDashboardsPage() {
     queryKey: ['client-views'],
     queryFn: async () => { const r = await fetch('/api/client-views'); if (!r.ok) throw new Error('Could not load'); return (await r.json()).data as { all: boolean; clients: View[] }; },
   });
-  const clients = data?.clients ?? [];
+  const clients = (data?.clients ?? []).filter((c) => !NOT_ON_DASHBOARDS_IDS.has(c.id));
   return (
     <div className="mx-auto max-w-5xl pb-10">
       <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">Client dashboards</h1>
