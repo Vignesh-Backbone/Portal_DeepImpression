@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildInboxDigest, inboxSource, inboxWindow, isInboxTask, type InboxTask } from './inboxDigest';
+import { buildInboxNotice, inboxSource, inboxWindow, isInboxTask, type InboxTask } from './inboxDigest';
 
 const iso = (d: Date) => d.toISOString();
 const task = (id: string, extra: Partial<InboxTask> = {}): InboxTask => ({
@@ -55,32 +55,27 @@ describe('which tasks count', () => {
   });
 });
 
-describe('the digest message', () => {
+describe('the digest notification', () => {
   it('lists every task with id, client and source', () => {
-    const m = buildInboxDigest([task('TASK-093'), task('TASK-094', { description: 'From Fathom: x', client: { name: 'Energyman' } })], 'am', 'https://desk.example.com');
-    const body = JSON.stringify(m.blocks);
-    expect(m.text).toContain('2 new tasks');
-    expect(body).toContain('TASK-093');
-    expect(body).toContain('TASK-094');
-    expect(body).toContain('Energyman');
-    expect(body).toContain('Fathom');
-    expect(body).toContain('https://desk.example.com/tasks');
-    expect(body).toContain('Morning digest');
+    const m = buildInboxNotice([task('TASK-093'), task('TASK-094', { description: 'From Fathom: x', client: { name: 'Energyman' } })], 'am');
+    expect(m.title).toBe('Morning Task Inbox: 2 new tasks from your meetings and WhatsApp');
+    expect(m.body).toContain('TASK-093');
+    expect(m.body).toContain('TASK-094');
+    expect(m.body).toContain('Energyman');
+    expect(m.body).toContain('Fathom');
   });
-  it('says "evening" for the 17:30 digest and uses the singular for one task', () => {
-    const m = buildInboxDigest([task('TASK-1')], 'pm');
-    expect(m.text).toContain('1 new task ');
-    expect(JSON.stringify(m.blocks)).toContain('Evening digest');
+  it('says "Evening" for the 17:30 digest and uses the singular for one task', () => {
+    const m = buildInboxNotice([task('TASK-1')], 'pm');
+    expect(m.title).toBe('Evening Task Inbox: 1 new task from your meetings and WhatsApp');
   });
-  it('shortens a very long list instead of overflowing the message', () => {
+  it('shortens a very long list', () => {
     const many = Array.from({ length: 40 }, (_, i) => task(`TASK-${i + 1}`));
-    const body = JSON.stringify(buildInboxDigest(many, 'am').blocks);
-    expect(body).toContain('+15 more');
-    expect(body).not.toContain('TASK-40');
+    const m = buildInboxNotice(many, 'am');
+    expect(m.body).toContain('+15 more');
+    expect(m.body).not.toContain('TASK-40 ');
   });
-  it('escapes Slack control characters in titles', () => {
-    const body = JSON.stringify(buildInboxDigest([task('T-1', { title: 'Reply to <@everyone> & team' })], 'am').blocks);
-    expect(body).not.toContain('<@everyone>');
-    expect(body).toContain('&lt;@everyone&gt; &amp; team');
+  it('shows the due date in India time', () => {
+    const m = buildInboxNotice([task('T-1', { dueDate: new Date('2026-12-23T00:00:00Z') })], 'am');
+    expect(m.body).toContain('due 23 Dec');
   });
 });

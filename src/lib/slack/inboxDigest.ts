@@ -1,12 +1,11 @@
 import { prisma } from '@/lib/prisma';
-import { SlackError, slackCall, slackConfigured } from './api';
-import { resolveSlackUserId } from './mirror';
-import { absoluteUrl, esc, type SlackMessage } from './messages';
+import { createNotification } from '@/lib/notifications';
 
 // The Task Inbox digest: tasks that the harvesters (Fathom meetings, WhatsApp) file as PRIVATE tasks for
-// their owner. Creating a task for yourself never notifies you (see api/tasks), so this sends one Slack DM
-// from the portal's bot at 09:30 and 17:30 India time with everything filed since the previous digest.
-// A bot message is never "from you", so Slack really pings. The pure parts are easy to test.
+// their owner. Creating a task for yourself never notifies you (see api/tasks), so at 09:30 and 17:30 India
+// time this sends each person one Desk notification listing everything filed since the previous digest.
+// That notification rings the bell, alerts their devices and is emailed; Slack gets a copy only when it
+// is connected, so the digest no longer depends on Slack. The pure parts are easy to test.
 
 const IST_MS = 5.5 * 60 * 60 * 1000;
 const DAY_MS = 86_400_000;
@@ -52,33 +51,29 @@ export interface InboxTask {
 }
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const fmtDue = (d: Date) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }).format(d);
 
-/** One person's digest: a line per task, a count, and a button to the board. */
-export function buildInboxDigest(tasks: InboxTask[], slot: InboxSlot, base?: string): SlackMessage {
-  const when = slot === 'am' ? 'Morning' : 'Evening';
+export interface InboxNotice { title: string; body: string }
+
+/** One person's digest as a Desk notification: a title with the count, then a line per task. */
+export function buildInboxNotice(tasks: InboxTask[], slot: InboxSlot): InboxNotice {
   const n = tasks.length;
-  const text = `:inbox_tray: Task Inbox — ${when.toLowerCase()} digest: ${n} new ${n === 1 ? 'task' : 'tasks'} filed for you`;
-  const shown = tasks.slice(0, MAX_LINES).map((t) => {
-    const client = t.client?.name ? `  _${esc(t.client.name.replace(/\s+/g, ' ').trim())}_` : '';
-    const due = t.dueDate ? `  ·  due ${new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }).format(t.dueDate)}` : '';
-    return `• \`${esc(t.humanId)}\`  ${esc(clip(t.title, 90))}${client}  ·  ${inboxSource(t.description)}${due}`;
+  const when = slot === 'am' ? 'Morning' : 'Evening';
+  const title = `${when} Task Inbox: ${n} new ${n === 1 ? 'task' : 'tasks'} from your meetings and WhatsApp`;
+  const lines = tasks.slice(0, MAX_LINES).map((t) => {
+    const client = t.client?.name ? ` · ${t.client.name.replace(/\s+/g, ' ').trim()}` : '';
+    const due = t.dueDate ? ` · due ${fmtDue(t.dueDate)}` : '';
+    return `• ${t.humanId} ${clip(t.title, 90)}${client} · ${inboxSource(t.description)}${due}`;
   });
-  const more = n - shown.length;
-  const blocks: unknown[] = [
-    { type: 'header', text: { type: 'plain_text', text: `Task Inbox — ${when} digest`, emoji: true } },
-    { type: 'context', elements: [{ type: 'mrkdwn', text: `${n} new private ${n === 1 ? 'task' : 'tasks'} filed from your meetings and WhatsApp. Delete any you don't want.` }] },
-    { type: 'section', text: { type: 'mrkdwn', text: `${shown.join('\n')}${more > 0 ? `\n_+${more} more_` : ''}` } },
-  ];
-  const url = absoluteUrl('/tasks', base);
-  if (url) blocks.push({ type: 'actions', elements: [{ type: 'button', text: { type: 'plain_text', text: 'Open my tasks' }, url }] });
-  return { text, blocks };
+  const more = n - lines.length;
+  const body = `${lines.join('\n')}${more > 0 ? `\n+${more} more` : ''}\nThey are private to you. Delete any you don't want.`;
+  return { title, body };
 }
 
 export interface InboxResult { sent: number; people: number; reason?: string }
 
 /** Sends the digest due at `now`. Safe to run twice: each person gets at most one message per slot per day. */
 export async function runInboxDigest(now = new Date()): Promise<InboxResult> {
-  if (!slackConfigured()) return { sent: 0, people: 0, reason: 'Slack not configured' };
   const w = inboxWindow(now);
 
   const rows = await prisma.task.findMany({
@@ -92,7 +87,7 @@ export async function runInboxDigest(now = new Date()): Promise<InboxResult> {
     select: {
       humanId: true, title: true, description: true, dueDate: true, assigneeId: true, reporterId: true,
       client: { select: { name: true } },
-      assignee: { select: { id: true, email: true, isActive: true, slackUserId: true, slackLookupAt: true, slackMuted: true } },
+      assignee: { select: { id: true, isActive: true } },
     },
   });
 
@@ -107,19 +102,14 @@ export async function runInboxDigest(now = new Date()): Promise<InboxResult> {
 
   let sent = 0;
   for (const { user, tasks } of byPerson.values()) {
-    if (!user.isActive || user.slackMuted) continue;
+    if (!user.isActive) continue;
     const key = `inbox-digest:${w.day}:${w.slot}:${user.id}`;
     try { await prisma.slackPostLog.create({ data: { key } }); } catch { continue; } // already sent for this slot
-    try {
-      const slackId = await resolveSlackUserId(user);
-      if (!slackId) throw new SlackError('no Slack account for this person', 'users_not_found');
-      const m = buildInboxDigest(tasks, w.slot);
-      await slackCall('chat.postMessage', { channel: slackId, text: m.text, blocks: m.blocks });
-      sent += 1;
-    } catch (e) {
-      console.error('[slack] could not send the inbox digest', (e as Error).message);
-      await prisma.slackPostLog.delete({ where: { key } }).catch(() => {}); // let a retry send it
-    }
+    const m = buildInboxNotice(tasks, w.slot);
+    // The bell, a phone/desktop alert, an email (unless turned off in Settings → Notifications)
+    // and a Slack copy when Slack is connected. It never throws.
+    await createNotification(user.id, 'TASK_ASSIGNED', m.title, m.body, '/tasks');
+    sent += 1;
   }
   return { sent, people: byPerson.size };
 }

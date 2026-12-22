@@ -8,6 +8,14 @@
       "schedule": "30 2 * * *"
     },
     {
+      "path": "/api/cron/inbox-digest?run=am",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/inbox-digest?run=pm",
+      "schedule": "0 12 * * *"
+    },
+    {
       "path": "/api/cron/slack-digest",
       "schedule": "45 3 * * 1-6"
     },
