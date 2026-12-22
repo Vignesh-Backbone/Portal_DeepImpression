@@ -1,0 +1,14 @@
+import { z } from 'zod';
+
+export const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Give the date.').refine((v) => !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v), 'That date does not exist.');
+export const poFields = z.object({
+  poNo: z.string().trim().min(3, 'Give the PO number.').max(60),
+  poDate: isoDay,
+  expiryDate: isoDay.nullish(),
+  brandName: z.string().trim().min(1, 'Give the brand.').max(80),
+  location: z.string().trim().max(200).nullish(),
+  value: z.number().positive('The PO value must be more than 0.').max(1e10).nullish(),
+  units: z.number().positive().max(1e8).nullish(),
+  notes: z.string().trim().max(1000).nullish(),
+  lines: z.array(z.object({ sku: z.string().trim().max(80), name: z.string().trim().max(200), qty: z.number().min(0), price: z.number().min(0).nullable() })).max(300).optional(),
+});

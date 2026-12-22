@@ -2492,3 +2492,45 @@ model RetailOrder {
   @@index([brandId, createdAt])
   @@index([stage])
 }
+
+/// Flipkart purchase orders from PO to payment (src/lib/flipkartPo/rules.ts). The stage is worked out from the dates, not kept.
+model FlipkartPo {
+  id            String    @id @default(cuid()) @map("_id")
+  poNo          String    @unique // capitals, no spaces
+  poDate        String    // yyyy-MM-dd
+  expiryDate    String?
+  brandName     String
+  location      String?   // the Flipkart warehouse it goes to
+  value         Float?    // PO value in rupees
+  units         Float?
+  lines         Json      @default("[]") // [{ sku, name, qty, price }]
+  needsCheck    Boolean   @default(false) // read from a mail: a person confirms it first
+  deliveryDate  String?
+  grn           Json?     // { date, no, value, units, by, at }
+  dueOn         String?   // GRN date + payment days
+  paymentDays   Int       @default(30)
+  receipts      Json      @default("[]") // [{ id, date, amount, utr, note, settles, by, at }]
+  escalatedAt   DateTime?
+  escalation    Json?     // { at, by, to: [], count }
+  files         Json      @default("[]") // [{ kind, fileId, name, mime, size, at, by }]
+  log           Json      @default("[]") // [{ at, by, text }], newest last
+  notes         String?
+  source        String    @default("MANUAL") // MANUAL | MAIL
+  mailId        String?
+  cancelledAt   DateTime?
+  cancelReason  String?
+  createdByName String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([poDate])
+}
+
+/// One record: whom at Flipkart Minutes an overdue payment is escalated to.
+model FlipkartPoSettings {
+  id            String   @id @map("_id") // "singleton"
+  contacts      String[]
+  autoEscalate  Boolean  @default(false) // send by itself, else a person clicks
+  updatedByName String?
+  updatedAt     DateTime @updatedAt
+}

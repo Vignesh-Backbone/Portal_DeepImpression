@@ -1,0 +1,37 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { prisma } from '@/lib/prisma';
+import { loadCaseMail } from '@/lib/google/gmail';
+import { json } from '@/lib/retail/server';
+import { AFAQ, cleanPoNo } from '@/lib/flipkartPo/rules';
+import { bad, logLine, poSettings, requirePos, tell } from '@/lib/flipkartPo/server';
+import { poFields } from '@/lib/flipkartPo/schemas';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET() {
+  const { error } = await requirePos();
+  if (error) return error;
+  const [pos, settings, clients, mail] = await Promise.all([
+    prisma.flipkartPo.findMany({ orderBy: { poDate: 'desc' }, take: 2000 }), poSettings(),
+    prisma.client.findMany({ select: { name: true }, orderBy: { name: 'asc' } }), loadCaseMail(),
+  ]);
+  return NextResponse.json({ data: { pos, settings, brands: [...new Set([...pos.map((p) => p.brandName), ...clients.map((c) => c.name)])], mail: { connected: !!mail.refreshToken, last: mail.lastPoScan ?? null } } });
+}
+
+const schema = poFields.extend({ deliveryDate: poFields.shape.expiryDate });
+
+/** A PO typed in by the team. */
+export async function POST(req: NextRequest) {
+  const { user, error } = await requirePos(true);
+  if (error) return error;
+  const p = schema.safeParse(await req.json().catch(() => null));
+  if (!p.success) return bad(p.error.issues[0]?.message ?? 'Check the form.');
+  const d = p.data, poNo = cleanPoNo(d.poNo);
+  if (await prisma.flipkartPo.findUnique({ where: { poNo }, select: { id: true } })) return bad(`PO ${poNo} is already in the tracker.`, 409);
+  const po = await prisma.flipkartPo.create({ data: {
+    ...d, poNo, lines: json(d.lines ?? []), deliveryDate: d.deliveryDate ?? null, log: json([logLine(user.name, 'PO added')]), createdByName: user.name,
+  } });
+  if (!po.deliveryDate) await tell([AFAQ], `New Flipkart PO ${poNo}`, `${po.brandName}. Fill in the delivery date.`, `/flipkart-pos?po=${po.id}`, true, user.id);
+  return NextResponse.json({ data: po }, { status: 201 });
+}

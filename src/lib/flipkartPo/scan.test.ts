@@ -1,0 +1,54 @@
+/** The mail scan with the mailbox, Claude and the database replaced: what is added, what is left, and what is tried again. */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ create: vi.fn(), rows: [] as Record<string, unknown>[], state: {} as Record<string, unknown>, mails: {} as Record<string, { subject: string; body: string; files: string[] }>, told: [] as unknown[] }));
+vi.mock('@anthropic-ai/sdk', () => ({ default: class { beta = { messages: { create: h.create } }; } }));
+vi.mock('@/lib/prisma', () => ({ prisma: { flipkartPo: {
+  findUnique: async ({ where }: { where: { poNo: string } }) => h.rows.find((r) => r.poNo === where.poNo) ?? null,
+  create: async ({ data }: { data: Record<string, unknown> }) => { const r = { id: `id${h.rows.length}`, ...data }; h.rows.push(r); return r; },
+} } }));
+vi.mock('@/lib/retail/server', () => ({ json: (v: unknown) => v }));
+vi.mock('@/lib/google/gmail', () => ({
+  loadCaseMail: async () => h.state, saveCaseMail: async (p: object) => { Object.assign(h.state, p); },
+  listMessages: async () => ({ ids: Object.keys(h.mails), next: null }),
+  getMessage: async (id: string) => ({ id, at: new Date('2026-12-21T20:00:00Z'), fromEmail: 'a@b.c', ...h.mails[id] }),
+  getAttachments: async (id: string) => h.mails[id].files.map((name) => ({ name, data: Buffer.from('%PDF-1.4') })),
+}));
+vi.mock('./server', () => ({
+  logLine: (by: string, text: string) => ({ by, text }), tell: async (...a: unknown[]) => { h.told.push(a); },
+  savePoFile: async (_p: unknown, kind: string, name: string) => ({ kind, name, fileId: name }),
+}));
+import { scanPoMail } from './mail';
+
+const po = (n: string, x = {}) => ({ issued_by: 'FLIPKART', po_number: n, po_date: null, expiry_date: null, brand: 'B', delivery_location: null, total_value: 10, total_units: null, file_name: null, lines: [], ...x });
+const answer = (...l: object[]) => ({ stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify({ purchase_orders: l }) }] });
+
+beforeEach(() => { h.create.mockReset(); h.rows.length = 0; h.told.length = 0; h.state = { refreshToken: 'x' }; h.mails = {}; vi.stubEnv('ANTHROPIC_API_KEY', 'x');  });
+
+describe('scanPoMail', () => {
+  it('adds a new PO to be checked, with its file, tells the team, and does not read the mail again', async () => {
+    h.mails = { m1: { subject: 'Flipkart purchase order', body: '', files: ['PO.pdf'] }, m2: { subject: 'Flipkart lunch', body: '', files: [] } };
+    h.create.mockResolvedValue(answer(po('FK1001'), po('BL1001', { issued_by: 'OTHER' })));
+    expect(await scanPoMail()).toMatchObject({ read: 1, added: ['FK1001'], errors: [] });
+    expect(h.rows).toHaveLength(1);
+    // no date on the PO: the mail's day in India
+    expect(h.rows[0]).toMatchObject({ poNo: 'FK1001', poDate: '2026-12-22', needsCheck: true, source: 'MAIL', files: [{ name: 'PO.pdf' }] });
+    expect(h.told).toHaveLength(1);
+    expect(h.create.mock.calls[0][0].messages[0].content[0].type).toBe('document');
+    await scanPoMail();
+    expect(h.create).toHaveBeenCalledTimes(1);
+  });
+  it('leaves a PO alone that the team already typed in', async () => {
+    h.rows.push({ poNo: 'FK1001', brandName: 'typed' });
+    h.mails = { m1: { subject: 'PO FK1001', body: '', files: [] } };
+    h.create.mockResolvedValue(answer(po('fk 1001')));
+    expect(await scanPoMail()).toMatchObject({ added: [], known: 1 });
+    expect(h.rows).toEqual([{ poNo: 'FK1001', brandName: 'typed' }]);
+  });
+  it('reads a mail again next time when it could not be read', async () => {
+    h.mails = { m1: { subject: 'PO FK1001', body: '', files: [] } };
+    h.create.mockResolvedValueOnce({ stop_reason: 'refusal', content: [] }).mockResolvedValueOnce(answer(po('FK1001')));
+    expect((await scanPoMail()).errors).toEqual(['PO FK1001']);
+    expect((await scanPoMail()).added).toEqual(['FK1001']);
+  });
+});

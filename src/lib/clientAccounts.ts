@@ -79,7 +79,7 @@ export function asinClash(brands: ClientBrand[]): { asin: string; market: string
 
 const PLATFORM_LOGOS: [RegExp, string][] = [
   [/amazon/i, 'amazon'], [/flipkart/i, 'flipkart'], [/noon/i, 'noon'], [/blink ?it/i, 'blinkit'], [/big ?basket/i, 'bigbasket'],
-  [/instamart|swiggy/i, 'instamart'], [/zepto/i, 'zepto'], [/myntra/i, 'myntra'], [/meesho/i, 'meesho'],
+  [/instamart|swiggy/i, 'instamart'], [/zepto/i, 'zepto'], [/myntra/i, 'myntra'], [/meesho/i, 'meesho'], [/first ?club/i, 'first-club'],
 ];
 
 /** The logo for a platform name ("Amazon", "Swiggy Instamart"…), or null when there is none. */

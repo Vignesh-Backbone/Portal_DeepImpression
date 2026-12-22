@@ -26,9 +26,11 @@ interface SendEmailOptions {
   subject: string;
   html:    string;
   from?:   string;
+  cc?:      string;
+  replyTo?: string;
 }
 
-export async function sendEmail({ to, subject, html, from }: SendEmailOptions): Promise<void> {
+export async function sendEmail({ to, subject, html, from, cc, replyTo }: SendEmailOptions): Promise<void> {
   // The staging site never emails anyone (it runs on test data)
   if (isStaging()) { console.info('[staging] email not sent:', subject); return; }
   const transporter = createTransport();
@@ -36,6 +38,8 @@ export async function sendEmail({ to, subject, html, from }: SendEmailOptions): 
     // SMTP_FROM may already be a full "Name <address>"; only add the name when it is a bare address
     from:    from ?? FROM_HEADER,
     to,
+    ...(cc ? { cc } : {}),
+    ...(replyTo ? { replyTo } : {}),
     subject,
     html,
   });

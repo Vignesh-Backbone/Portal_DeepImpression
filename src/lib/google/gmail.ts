@@ -24,6 +24,9 @@ export interface CaseMailState {
   /** Mails already read for task updates (newest first), so a mail never moves a task twice. */
   taskMailSeen?: string[];
   lastTaskScan?: { at: string; scanned: number; moved: number; created?: number; proposals?: number; replyTasks?: number; replied?: number };
+  /** Mails already read for Flipkart POs (newest first), and the last look. */
+  poMailSeen?: string[];
+  lastPoScan?: { at: string; read: number; added: number; errors: number };
   /** WhatsApp log (Mail Log sheet) read up to this message time (ms), and Desk chat up to this time (ISO). */
   waLastTs?: number;
   chatLastAt?: string;
@@ -99,7 +102,7 @@ export async function listMessages(q: string, pageToken?: string, max = 25) {
   return { ids: (r.messages ?? []).map((m) => m.id), next: r.nextPageToken ?? null };
 }
 
-interface Part { mimeType?: string; filename?: string; body?: { data?: string }; parts?: Part[]; headers?: { name: string; value: string }[] }
+interface Part { mimeType?: string; filename?: string; body?: { data?: string; attachmentId?: string; size?: number }; parts?: Part[]; headers?: { name: string; value: string }[] }
 const filesOf = (p: Part): string[] => [...(p.filename ? [p.filename] : []), ...(p.parts ?? []).flatMap(filesOf)];
 const b64 = (d: string) => Buffer.from(d.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
 function textOf(p: Part, mime: string): string {
@@ -115,6 +118,19 @@ export async function getMessage(id: string) {
   const from = h('from'), fromEmail = (from.match(/<([^>]+)>/)?.[1] ?? from).trim().toLowerCase();
   const fromName = from.replace(/<[^>]+>/, '').replace(/"/g, '').trim() || fromEmail;
   return { id: m.id, threadId: m.threadId, at: new Date(Number(m.internalDate)), subject: h('subject'), fromEmail, fromName, to: h('to'), cc: h('cc'), files: filesOf(m.payload), body: textOf(m.payload, 'text/plain') || stripHtml(textOf(m.payload, 'text/html')) };
+}
+
+/** A mail's attached files with their contents, up to `max` bytes each (bigger ones are left out). */
+export async function getAttachments(id: string, wanted: (name: string) => boolean, max = 8 * 1024 * 1024): Promise<{ name: string; data: Buffer }[]> {
+  const m = await api<{ payload: Part }>(`/messages/${id}?format=full`);
+  const parts = (p: Part): Part[] => [p, ...(p.parts ?? []).flatMap(parts)];
+  const out: { name: string; data: Buffer }[] = [];
+  for (const p of parts(m.payload)) {
+    if (!p.filename || !wanted(p.filename) || (p.body?.size ?? 0) > max) continue;
+    const data = p.body?.data ?? (p.body?.attachmentId ? (await api<{ data?: string }>(`/messages/${id}/attachments/${p.body.attachmentId}`)).data : undefined);
+    if (data) out.push({ name: p.filename, data: Buffer.from(data, 'base64url') });
+  }
+  return out;
 }
 
 /** A thread's messages, headers only (From, To, Cc), oldest first, with a short snippet each. */
