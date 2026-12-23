@@ -15,7 +15,7 @@ const STRIP_DAYS = 14;
 const istStart = (day: string) => new Date(`${day}T00:00:00+05:30`);
 
 // ── GET - the Task Scoreboard ─────────────────────────────────────────────────
-// Admins and the people in SEES_ALL_PEOPLE (Arun Das) see everyone, ranked, except NOT_RANKED (Vineeth).
+// Admins and the people in SEES_ALL_PEOPLE (Arun Das) see everyone, ranked, except NOT_RANKED (Vineeth, Anju).
 // Everyone else gets only their own row: their own numbers, never anyone else's.
 // Only counts come back, never task titles, so private tasks add to the numbers without being shown.
 

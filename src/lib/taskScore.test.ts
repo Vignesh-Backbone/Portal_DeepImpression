@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dailyStrip, finishedAtFrom, ownersOf, periodRange, rankScores, scorePeople, wasOnTime, weekStart, type ScoreTask } from './taskScore';
+import { NOT_RANKED, dailyStrip, finishedAtFrom, ownersOf, periodRange, rankScores, scorePeople, wasOnTime, weekStart, type ScoreTask } from './taskScore';
 
 // 06:00 UTC = 11:30 India time, safely inside the same India day
 const at = (day: string, h = 6) => `${day}T${String(h).padStart(2, '0')}:00:00Z`;
@@ -135,5 +135,11 @@ describe('periods', () => {
     expect(periodRange('custom', today, { from: '2026-12-05', to: '2026-11-20' })).toEqual({ from: '2026-11-20', to: '2026-12-05' });
     expect(periodRange('custom', today, { from: 'junk', to: null })).toEqual({ from: today, to: today });
     expect(periodRange('custom', today, { from: '2025-01-01', to: today }).from).toBe('2026-09-10');
+  });
+});
+
+describe('NOT_RANKED', () => {
+  it('leaves Vineeth and Anju off the scoreboard, and nobody else', () => {
+    expect([...NOT_RANKED].sort()).toEqual(['c493nlazeaubf233ra73l5a5o', 'cmx9vaffz0000qt851pq2qa1v']);
   });
 });

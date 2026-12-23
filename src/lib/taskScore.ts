@@ -10,10 +10,13 @@
  */
 import { dayKey } from '@/lib/taskGrid';
 
-/** Never ranked or listed on the Task Scoreboard or the Top performers wall: Vineeth (the founder). Vineeth, 14 Dec 2026:
- *  "no need to add vineeth in any leader dashboards for task completion and updation". His tasks still count for the
- *  others who share them. */
-export const NOT_RANKED: ReadonlySet<string> = new Set(['cmx9vaffz0000qt851pq2qa1v']);
+/** Never ranked or listed on the Task Scoreboard or the Top performers wall: Vineeth (the founder) and Anju (COO).
+ *  Vineeth, 14 Dec 2026: "no need to add vineeth in any leader dashboards for task completion and updation";
+ *  23 Dec 2026: "lets remove Anju also from the Task score card". Tasks they share still count for the others on them. */
+export const NOT_RANKED: ReadonlySet<string> = new Set([
+  'cmx9vaffz0000qt851pq2qa1v', // Vineeth T A
+  'c493nlazeaubf233ra73l5a5o', // Anju Nair
+]);
 
 export const FINISHED = ['DONE', 'CLOSED', 'VERIFIED'] as const;
 const FINISHED_SET = new Set<string>(FINISHED);
