@@ -10,7 +10,7 @@ import { CASE_MAILBOX, isPortalMail } from '@/lib/caseMail';
 import { getAttachments, getMessage, listMessages, loadCaseMail, saveCaseMail } from '@/lib/google/gmail';
 import { sniffFile } from '@/lib/fileSafety';
 import { json } from '@/lib/retail/server';
-import { AFAQ, PLATFORMS, WASEEM, cleanPoNo, type Platform, type PoLine } from './rules';
+import { AFAQ, PLATFORMS, WASEEM, cleanPoNo, type Platform, type PoLine, poLink } from './rules';
 import { linkClient, logLine, savePoFile, tell, type PoFile } from './server';
 
 const MODEL = process.env.PO_MAIL_MODEL || 'claude-opus-5-6';
@@ -128,6 +128,6 @@ export async function scanPoMail(days = 3, budgetMs = 12_000): Promise<PoScan> {
       files: json(saved), log: json(log), source: 'MAIL', mailId: mail.id, createdByName: by,
     } });
     out.added.push(po.poNo);
-    await tell([AFAQ, WASEEM], `New ${PLATFORMS[po.platform].short} PO ${po.poNo}`, `${row.brandName}${po.value ? `, ₹${po.value.toLocaleString('en-IN')}` : ''}. Check it and fill in the delivery date.`, `/flipkart-pos?po=${row.id}`, true);
+    await tell([AFAQ, WASEEM], `New ${PLATFORMS[po.platform].short} PO ${po.poNo}`, `${row.brandName}${po.value ? `, ₹${po.value.toLocaleString('en-IN')}` : ''}. Check it and fill in the delivery date.`, poLink(row), true);
   }
 }

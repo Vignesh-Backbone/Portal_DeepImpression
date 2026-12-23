@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { loadCaseMail } from '@/lib/google/gmail';
 import { json } from '@/lib/retail/server';
-import { AFAQ, PLATFORMS, cleanPoNo } from '@/lib/flipkartPo/rules';
+import { AFAQ, PLATFORMS, cleanPoNo, poLink } from '@/lib/flipkartPo/rules';
 import { PoError, bad, linkClient, logLine, poSettings, requirePos, tell } from '@/lib/flipkartPo/server';
 import { poFields } from '@/lib/flipkartPo/schemas';
 
@@ -34,6 +34,6 @@ export async function POST(req: NextRequest) {
   const po = await prisma.flipkartPo.create({ data: {
     ...d, platform, paymentDays: d.paymentDays ?? PLATFORMS[platform].days, poNo, clientId, lines: json(d.lines ?? []), deliveryDate: d.deliveryDate ?? null, log: json([logLine(user.name, 'PO added')]), createdByName: user.name,
   } });
-  if (!po.deliveryDate) await tell([AFAQ], `New ${PLATFORMS[platform].short} PO ${poNo}`, `${po.brandName}. Fill in the delivery date.`, `/flipkart-pos?po=${po.id}`, true, user.id);
+  if (!po.deliveryDate) await tell([AFAQ], `New ${PLATFORMS[platform].short} PO ${poNo}`, `${po.brandName}. Fill in the delivery date.`, poLink(po), true, user.id);
   return NextResponse.json({ data: po }, { status: 201 });
 }

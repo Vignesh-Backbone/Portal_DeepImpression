@@ -21,6 +21,21 @@ export const PLATFORM_KEYS = Object.keys(PLATFORMS) as Platform[];
 /** A PO saved before Blinkit was added has no platform: it is Flipkart's. */
 export const platformOf = (v: string | null | undefined): Platform => (v === 'BLINKIT' ? 'BLINKIT' : 'FLIPKART');
 export const AFAQ = 'cfx5bv0klin2qf0ug50rfbcj6', WASEEM = 'ctyoulvxxqoct8mrrpau0zcu8';
+
+/** The clients whose page carries the tracker, as their "Marketplace POs" tab. Vineeth, 23 Dec 2026: "the marketplace PO
+ *  session is required only for Srikrishna sweets now, so can we build it under srikrishna sweets instead of a separate Tab".
+ *  Another client that starts taking marketplace POs is one more id here. */
+export const PO_CLIENT_IDS: readonly string[] = ['c1bv0fxbb6shr72k1urzgchw9']; // Shrikrishna Sweets
+
+/** Where a PO opens: on its client's page when that page has the tab, else on the page of all POs. */
+export const poLink = (p: { id: string; clientId?: string | null }) =>
+  p.clientId && PO_CLIENT_IDS.includes(p.clientId) ? `/clients/${p.clientId}?tab=pos&po=${p.id}` : `/flipkart-pos?po=${p.id}`;
+/** Where a list of POs opens: on the one client's page when they are all its own. */
+export const posLink = (l: { id: string; clientId?: string | null }[]) => {
+  if (l.length === 1) return poLink(l[0]);
+  const c = l[0]?.clientId;
+  return c && PO_CLIENT_IDS.includes(c) && l.every((p) => p.clientId === c) ? `/clients/${c}?tab=pos` : '/flipkart-pos';
+};
 /** Reminders go on the due date and this many days after it; the day after that it is escalated. */
 export const REMIND_DAYS = 1;
 

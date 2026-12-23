@@ -5,8 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { MessageCircle, NotebookPen, Siren } from 'lucide-react';
 import { ESCALATION_LEAD_ID } from '@/lib/taskEscalation';
 import { seesTeamTasks } from '@/lib/seesAll';
-import { AFAQ } from '@/lib/flipkartPo/rules';
-import { X, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Gauge, Warehouse, Target, Trophy, LifeBuoy, type LucideIcon, Activity, Eye, ShoppingCart, Truck, PackageCheck } from 'lucide-react';
+import { X, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Gauge, Warehouse, Target, Trophy, LifeBuoy, type LucideIcon, Activity, Eye, ShoppingCart, Truck } from 'lucide-react';
 import {
   LayoutDashboard,
   CalendarDays,
@@ -212,8 +211,7 @@ export function Sidebar() {
           ...(isAdmin || hasWms ? [{ label: 'Warehouse', href: '/wms', icon: Warehouse }] : []),
           // Retail partner POs (RK World): the same people as the warehouse (admins and Operations)
           ...(isAdmin || hasWms ? [{ label: 'Retail', href: '/retail', icon: Truck }] : []),
-          // Flipkart and Blinkit POs up to the payment: the same people, and Afaq by name
-          ...(isAdmin || hasWms || session?.user?.id === AFAQ ? [{ label: 'Marketplace POs', href: '/flipkart-pos', icon: PackageCheck }] : []),
+          // Flipkart and Blinkit POs have no entry here: they are the "Marketplace POs" tab on the client's own page (PO_CLIENT_IDS)
           ...(isAdmin || session?.user?.id === ESCALATION_LEAD_ID ? [{ label: 'Escalations', href: '/tasks/escalations', icon: Siren }] : []),
           ...(!isAdmin && hasEmployeeReports ? [{ label: 'Reports', href: '/reports', icon: FileBarChart2 }] : []),
         ] }

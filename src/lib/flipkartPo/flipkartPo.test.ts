@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/prisma', () => ({ prisma: {} }));
 vi.mock('./server', () => ({}));
 vi.mock('@/lib/retail/server', () => ({ json: (v: unknown) => v }));
-import { byMonth, cleanPoNo, daysLate, dueDate, escalationMail, moneyOf, reminderFor, stageOf, summary, type Grn, type PoFacts, type Receipt } from './rules';
+import { byMonth, cleanPoNo, daysLate, dueDate, escalationMail, moneyOf, reminderFor, stageOf, summary, type Grn, type PoFacts, type Receipt, PO_CLIENT_IDS, poLink, posLink } from './rules';
 import { acceptPos, mayHoldPo } from './mail';
 
 const grn: Grn = { date: '2026-12-01', no: 'G1', value: 1000, units: 10, by: 'A', at: '' };
@@ -116,5 +116,22 @@ describe('Blinkit POs beside Flipkart', () => {
     expect(got.map((g) => [g.platform, g.poNo, g.paymentDays])).toEqual([['BLINKIT', '8525210099483', 30], ['BLINKIT', '2883810070802', null], ['FLIPKART', 'FK77881', null]]);
     expect(got[0]).toMatchObject({ value: 35450.4, units: 216, expiryDate: '2026-12-28' });
     expect(mayHoldPo({ subject: 'Fw: PO_BCPL - Chennai C5 Feeder Warehouse_CHENNAI', body: 'Kindly Download PO Attachment present in the mail.', files: [] })).toBe(true);
+  });
+});
+
+describe('where a PO opens', () => {
+  const sk = PO_CLIENT_IDS[0];
+  it('opens on the client page when that client has the tab', () => {
+    expect(poLink({ id: 'p1', clientId: sk })).toBe(`/clients/${sk}?tab=pos&po=p1`);
+  });
+  it('opens on the page of all POs when it has no client, or one without the tab', () => {
+    expect(poLink({ id: 'p1', clientId: null })).toBe('/flipkart-pos?po=p1');
+    expect(poLink({ id: 'p1', clientId: 'someone-else' })).toBe('/flipkart-pos?po=p1');
+  });
+  it('sends a list to the client page only when every PO is that client\'s', () => {
+    expect(posLink([{ id: 'a', clientId: sk }, { id: 'b', clientId: sk }])).toBe(`/clients/${sk}?tab=pos`);
+    expect(posLink([{ id: 'a', clientId: sk }, { id: 'b', clientId: null }])).toBe('/flipkart-pos');
+    expect(posLink([{ id: 'a', clientId: sk }])).toBe(`/clients/${sk}?tab=pos&po=a`);
+    expect(posLink([])).toBe('/flipkart-pos');
   });
 });

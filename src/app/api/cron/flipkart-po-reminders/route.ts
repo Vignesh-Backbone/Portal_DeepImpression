@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cronUnauthorized } from '@/lib/cronAuth';
 import { prisma } from '@/lib/prisma';
 import { istToday } from '@/lib/retail/server';
-import { AFAQ, PLATFORMS, WASEEM, platformOf, reminderFor, type Reminder } from '@/lib/flipkartPo/rules';
+import { AFAQ, PLATFORMS, WASEEM, platformOf, posLink, reminderFor, type Reminder } from '@/lib/flipkartPo/rules';
 import { escalate, factsOf, poSettings, tell } from '@/lib/flipkartPo/server';
 
 export const maxDuration = 60;
@@ -19,7 +19,8 @@ export async function GET(req: NextRequest) {
   const today = istToday(), by: Record<Reminder['key'], Reminder[]> = { check: [], delivery: [], grn: [], due: [], escalate: [], chase: [] };
   const pos = await prisma.flipkartPo.findMany({ orderBy: { poDate: 'asc' }, take: 5000 });
   for (const p of pos) { const r = reminderFor(factsOf(p), today); if (r) by[r.key].push(r); }
-  const link = (l: Reminder[]) => (l.length === 1 ? `/flipkart-pos?po=${l[0].id}` : '/flipkart-pos');
+  // a reminder opens on the client's own page when its POs are all that client's
+  const link = (l: Reminder[]) => posLink(l.map((r) => ({ id: r.id, clientId: pos.find((p) => p.id === r.id)?.clientId })));
   const lines = (l: Reminder[]) => l.map((r) => r.line).join('\n');
 
   const todo = [...by.check, ...by.delivery, ...by.grn];

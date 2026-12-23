@@ -25,6 +25,8 @@ import { ClientFiles } from '@/components/clients/ClientFiles';
 import { ClientMoney } from '@/components/clients/ClientMoney';
 import { ClientApprovals } from '@/components/clients/ClientApprovals';
 import { ClientAccounts } from '@/components/clients/ClientAccounts';
+import { PoTracker } from '@/components/flipkartPo/PoTracker';
+import { AFAQ, PO_CLIENT_IDS, WASEEM } from '@/lib/flipkartPo/rules';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { SkeletonCard } from '@/components/shared/SkeletonCard';
 
@@ -34,10 +36,12 @@ const HEALTH_CONFIG: Record<string, { label: string; className: string }> = {
   blocked:  { label: 'Blocked',  className: 'bg-status-absent/10 text-status-absent border-status-absent/20' },
 };
 
-type Tab = 'overview' | 'timeline' | 'brand' | 'work' | 'value' | 'cases' | 'approvals' | 'files';
+type Tab = 'overview' | 'timeline' | 'brand' | 'work' | 'value' | 'cases' | 'approvals' | 'files' | 'pos';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'overview', label: 'Overview' }, { id: 'timeline', label: 'Timeline' }, { id: 'brand', label: 'Brand kit' },
   { id: 'work', label: 'Monthly work' }, { id: 'value', label: 'Work for the brand' }, { id: 'cases', label: 'Cases' }, { id: 'approvals', label: 'Approvals' }, { id: 'files', label: 'Files' },
+  // Flipkart Minutes and Blinkit POs up to the payment: only on the clients in PO_CLIENT_IDS, for the people who run the tracker
+  { id: 'pos', label: 'Marketplace POs' },
 ];
 
 // ── Delete confirm ────────────────────────────────────────────────────────────
@@ -85,12 +89,16 @@ export default function ClientDetailPage(props: { params: Promise<{ clientId: st
   // who may open this client's view: the same rule as /client-dashboards (admins, Operations, the account lead)
   const { data: previewable } = useQuery({ queryKey: ['client-views'], queryFn: async () => { const r = await fetch('/api/client-views'); return r.ok ? ((await r.json()).data as { clients: { id: string }[] }) : null; } });
   const sp = useSearchParams();
+  // the PO tracker's people: admins, the Operations and Warehousing teams, and Afaq and Waseem by name (canUsePos on the server)
+  const { data: opsTeam } = useQuery({ queryKey: ['wms-access'], enabled: PO_CLIENT_IDS.includes(params.clientId) && !isAdmin, queryFn: async () => { const r = await fetch('/api/wms/access'); return r.ok ? !!(await r.json()).data?.allowed : false; } });
+  const seesPos = PO_CLIENT_IDS.includes(params.clientId) && (isAdmin || !!opsTeam || user?.id === AFAQ || user?.id === WASEEM);
   const { data: client, isLoading, isError } = useClient(params.clientId);
   const deleteClient = useDeleteClient();
 
   const [showEdit,   setShowEdit]   = useState(false);
   const [showDelete, setShowDelete] = useState(false);
-  const [tab, setTab] = useState<Tab>(TABS.some((t) => t.id === sp.get('tab')) ? (sp.get('tab') as Tab) : 'overview');
+  const [picked, setTab] = useState<Tab>(TABS.some((t) => t.id === sp.get('tab')) ? (sp.get('tab') as Tab) : 'overview');
+  const tab: Tab = picked === 'pos' && !seesPos ? 'overview' : picked;
 
   if (isLoading) {
     return (
@@ -116,7 +124,7 @@ export default function ClientDetailPage(props: { params: Promise<{ clientId: st
   const canPreview = canManage || !!previewable?.clients.some((c) => c.id === client.id);
 
   return (
-    <div className="max-w-4xl mx-auto pb-10">
+    <div className={cn('mx-auto pb-10', tab === 'pos' ? 'max-w-7xl' : 'max-w-4xl')}>
       {/* Back */}
       <button onClick={() => router.push('/clients')} className="flex items-center gap-1.5 text-sm text-gray-500 dark:text-violet-300/55 hover:text-gray-900 dark:hover:text-white mb-5 transition-colors duration-150">
         <ArrowLeft className="w-4 h-4" /> Client Directory
@@ -180,7 +188,7 @@ export default function ClientDetailPage(props: { params: Promise<{ clientId: st
 
       {/* Tabs */}
       <div className="flex gap-1 my-5 border-b border-gray-200 dark:border-violet-900/40 overflow-x-auto" role="tablist">
-        {TABS.map((t) => (
+        {TABS.filter((t) => t.id !== 'pos' || seesPos).map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
             className={cn('px-4 py-3 text-sm font-medium border-b-2 -mb-px whitespace-nowrap transition-colors', tab === t.id ? 'border-brand text-brand' : 'border-transparent text-gray-500 dark:text-violet-300/60 hover:text-gray-800 dark:hover:text-gray-100')}>
             {t.label}
@@ -195,6 +203,7 @@ export default function ClientDetailPage(props: { params: Promise<{ clientId: st
       {tab === 'cases' && <CasesBoard clientId={client.id} />}
       {tab === 'approvals' && <ClientApprovals clientId={client.id} clientName={client.name} canManage />}
       {tab === 'files' && <ClientFiles client={client} canManage={canManage} isAdmin={isAdmin} />}
+      {tab === 'pos' && <PoTracker client={{ id: client.id, name: client.name }} />}
 
       {tab === 'overview' && (<>
       <ClientAccounts client={client} canManage={canManage} />
