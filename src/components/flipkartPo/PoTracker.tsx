@@ -19,7 +19,7 @@ import {
 interface Po extends PoFacts {
   id: string; poNo: string; poDate: string; expiryDate: string | null; brandName: string; clientId: string | null; location: string | null; units: number | null; lines: PoLine[]; paymentDays: number;
   escalation: { at: string; by: string; to: string[]; count: number } | null; files: { kind: string; fileId: string; name: string; at: string; by: string }[];
-  log: { at: string; by: string; text: string }[]; notes: string | null; source: 'MANUAL' | 'MAIL'; cancelReason: string | null;
+  log: { at: string; by: string; text: string }[]; notes: string | null; source: 'MANUAL' | 'MAIL' | 'UPLOAD'; cancelReason: string | null;
 }
 interface PoSettings { contacts: string[]; autoEscalate: boolean; updatedByName: string | null }
 /** The client whose page the tracker sits on. */
@@ -83,6 +83,7 @@ function FlipkartPos({ client, inline }: { client?: Of; inline?: boolean }) {
   const [openId, setOpenId] = useState<string | null>(useSearchParams().get('po'));
   const [dialog, setDialog] = useState<'new' | 'contacts' | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [reading, setReading] = useState(false);
   const load = useCallback(async () => {
     try { setData(await api<Data>('/api/flipkart-pos')); setErr(null); } catch (e) { setErr(e instanceof Error ? e.message : 'Could not load.'); }
   }, []);
@@ -99,6 +100,21 @@ function FlipkartPos({ client, inline }: { client?: Of; inline?: boolean }) {
       await load();
     } catch (e) { toast.error(e instanceof Error ? e.message : 'Could not check the mail.'); }
     setScanning(false);
+  };
+
+  // "Upload PO": Desk reads the PO files and adds each PO to be checked; nothing is typed in
+  const upload = async (list: FileList | null) => {
+    if (!list?.length) return;
+    const fd = new FormData();
+    for (const f of Array.from(list)) fd.append('file', f);
+    if (client) fd.set('clientId', client.id);
+    setReading(true);
+    try {
+      const r = await api<{ added: Po[]; known: string[] }>('/api/flipkart-pos/upload', { method: 'POST', body: fd });
+      if (r.added.length) { toast.success(`${r.added.length} PO${r.added.length === 1 ? '' : 's'} added: ${r.added.map((p) => p.poNo).join(', ')}. Check ${r.added.length === 1 ? 'it' : 'each'} against the file.`); await load(); setOpenId(r.added[0].id); }
+      if (r.known.length) toast.info(`Already in the tracker: ${r.known.join(', ')}`);
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Could not read the file.'); }
+    setReading(false);
   };
 
   if (err) return <div className="p-6"><p className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">{err}</p></div>;
@@ -121,10 +137,24 @@ function FlipkartPos({ client, inline }: { client?: Of; inline?: boolean }) {
         <div className="flex flex-wrap gap-2">
           <button className={ghost} onClick={() => setDialog('contacts')}><Users className="h-4 w-4" /> Escalation contacts</button>
           <button className={ghost} onClick={() => void scan()} disabled={scanning || !data.mail.connected}>{scanning ? <Loader2 className="h-4 w-4 animate-spin" /> : <MailSearch className="h-4 w-4" />} Check mail now</button>
-          <button className={primary} onClick={() => setDialog('new')}><Plus className="h-4 w-4" /> Add PO</button>
+          <button className={ghost} onClick={() => setDialog('new')}><Plus className="h-4 w-4" /> Add by hand</button>
+          <label className={cn(primary, 'cursor-pointer', reading && 'pointer-events-none opacity-50')}>{reading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} {reading ? 'Reading the PO…' : 'Upload PO'}
+            <input type="file" multiple accept=".pdf,.xlsx,.xls,.csv" className="sr-only" disabled={reading} onChange={(e) => { void upload(e.target.files); e.target.value = ''; }} />
+          </label>
         </div>
       </div>
       {unlinked > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">{unlinked} PO{unlinked === 1 ? ' is' : 's are'} not linked to any client, so {unlinked === 1 ? 'it is' : 'they are'} not in this list. <a className="font-medium underline" href="/flipkart-pos">Open all POs</a> and pick the client on {unlinked === 1 ? 'it' : 'each'}.</p>}
+      {!pos.length && (
+        <div className={cn(card, 'p-5')}>
+          <p className={cn('text-sm font-semibold', strong)}>No PO{client ? ` for ${client.name}` : ''} yet. This is how each one moves:</p>
+          <ol className="mt-3 grid gap-3 text-sm sm:grid-cols-4">
+            {[['Upload the PO', 'Press Upload PO and pick the PDF or Excel the marketplace sent. Desk reads the number, dates, value and products.'], ['Delivery date', 'Open the PO, check it against the file and add the date it is delivered.'], ['GRN and slip', 'When the marketplace receives the goods, add the GRN date, number and value, and upload the slip.'], ['Payment', 'Desk works out the due date. Record each payment as it comes; a late one is flagged and escalated.']].map(([t, d], i) => (
+              <li key={t} className="rounded-lg border border-gray-200 p-3 dark:border-white/10"><span className="mb-1 flex h-6 w-6 items-center justify-center rounded-full bg-brand text-xs font-semibold text-white">{i + 1}</span><span className={cn('block font-medium', strong)}>{t}</span><span className={cn('block', muted)}>{d}</span></li>
+            ))}
+          </ol>
+          <p className={cn('mt-3 text-sm', muted)}>The client sees every checked PO, its GRN and its payments on the Orders page of its own login.</p>
+        </div>
+      )}
       <Board pos={pos} clients={data.clients} onOpen={setOpenId} of={client} />
       {dialog === 'new' && <Dialog title="Add a PO" onClose={closeDialog}><PoForm of={client} brands={data.brands} clients={data.clients} onSaved={(p) => { upsert(p); setDialog(null); setOpenId(p.id); }} /></Dialog>}
       {dialog === 'contacts' && <Contacts s={data.settings} onClose={closeDialog} onSaved={(settings) => { setData({ ...data, settings }); setDialog(null); }} />}
@@ -135,6 +165,8 @@ function FlipkartPos({ client, inline }: { client?: Of; inline?: boolean }) {
 
 // ── Dashboard and list ───────────────────────────────────────────────────────
 
+/** What the team does next on a PO at each stage: the button on its row. */
+const NEXT: Partial<Record<Stage, string>> = { CHECK: 'Check the PO', DELIVERY: 'Add delivery date', GRN: 'Add GRN and slip', PAYMENT: 'Record payment', DUE: 'Record payment', ESCALATE: 'Escalate', ESCALATED: 'Record payment' };
 const FILTERS: Record<string, Stage[]> = { DELIVERY: ['CHECK', 'DELIVERY'], GRN: ['GRN'], OWED: ['PAYMENT', 'DUE', 'ESCALATE', 'ESCALATED'], LATE: ['DUE', 'ESCALATE', 'ESCALATED'] };
 
 function Board({ pos, clients, onOpen, of }: { pos: Po[]; clients: Data['clients']; onOpen: (id: string) => void; of?: Of }) {
@@ -155,11 +187,11 @@ function Board({ pos, clients, onOpen, of }: { pos: Po[]; clients: Data['clients
   }).sort((a, b) => STAGES.indexOf(stageOf(a, now)) >= 7 || STAGES.indexOf(stageOf(b, now)) >= 7 ? b.poDate.localeCompare(a.poDate) : (a.dueOn ?? '9999').localeCompare(b.dueOn ?? '9999') || a.poDate.localeCompare(b.poDate));
   const tiles = [
     { k: 'OPEN', l: 'Open POs', v: String(s.open), n: rs(s.openValue) },
-    { k: 'DELIVERY', l: 'Delivery date needed', v: String(s.delivery), n: 'check, then add the date' },
-    { k: 'GRN', l: 'Waiting for GRN', v: String(s.grn), n: 'GRN date and slip' },
-    { k: 'OWED', l: 'Payment pending', v: rs(s.outstanding), n: s.dueSoon ? `${rs(s.dueSoon)} due in 7 days` : 'nothing due in 7 days' },
+    { k: 'DELIVERY', l: 'Step 1 · Delivery date needed', v: String(s.delivery), n: 'check, then add the date' },
+    { k: 'GRN', l: 'Step 2 · Waiting for GRN', v: String(s.grn), n: 'GRN date and slip' },
+    { k: 'OWED', l: 'Step 3 · Payment pending', v: rs(s.outstanding), n: s.dueSoon ? `${rs(s.dueSoon)} due in 7 days` : 'nothing due in 7 days' },
     { k: 'LATE', l: 'Overdue', v: rs(s.overdue), n: `${s.overdueCount} PO${s.overdueCount === 1 ? '' : 's'}`, bad: s.overdue > 0 },
-    { k: 'PAID', l: 'Received this month', v: rs(s.received), n: 'all POs' },
+    { k: 'PAID', l: 'Step 4 · Paid this month', v: rs(s.received), n: 'all POs' },
   ];
   const csv = () => {
     const cell = (v: unknown) => { const t = String(v ?? ''); return `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`; };
@@ -197,8 +229,8 @@ function Board({ pos, clients, onOpen, of }: { pos: Po[]; clients: Data['clients
         <button className={cn(ghost, !client && 'ml-auto')} onClick={csv} disabled={!shown.length}><Download className="h-4 w-4" /> CSV</button>
       </div>
       <div className={cn(card, 'overflow-x-auto')}>
-        <table className="w-full min-w-[1040px]">
-          <thead><tr>{['PO', 'Brand', 'PO value', 'Delivery', 'GRN', 'GRN value', 'Due on', 'Received', 'Pending', 'Status'].map((h) => <th key={h} className={cn(th, /value|Pending/.test(h) && 'text-right')}>{h}</th>)}</tr></thead>
+        <table className="w-full min-w-[1180px]">
+          <thead><tr>{['PO', 'Brand', 'PO value', 'Delivery', 'GRN', 'GRN value', 'Due on', 'Received', 'Pending', 'Status', 'Next step'].map((h) => <th key={h} className={cn(th, /value|Pending/.test(h) && 'text-right')}>{h}</th>)}</tr></thead>
           <tbody>
             {shown.map((p) => {
               const st = stageOf(p, now), m = moneyOf(p), late = m.outstanding ? daysLate(p.dueOn, now) : 0;
@@ -214,10 +246,11 @@ function Board({ pos, clients, onOpen, of }: { pos: Po[]; clients: Data['clients
                   <td className={td}>{p.receipts.map((r) => <span key={r.id} className="block whitespace-nowrap tabular-nums">{rs(r.amount)} <span className={muted}>on {day(r.date)}</span></span>)}{m.deducted > 1 && <span className="block text-xs text-amber-700 dark:text-amber-300">{rs(m.deducted)} deducted</span>}</td>
                   <td className={cn(td, 'text-right tabular-nums')}>{p.grn ? rs(m.outstanding) : ''}</td>
                   <td className={td}><Chip s={st} /></td>
+                  <td className={td}>{NEXT[st] && <button className={cn(st === 'CHECK' || st === 'ESCALATE' ? primary : ghost, 'whitespace-nowrap px-2.5 py-1 text-xs')} onClick={(e) => { e.stopPropagation(); onOpen(p.id); }}>{NEXT[st]}</button>}</td>
                 </tr>
               );
             })}
-            {!shown.length && <tr><td colSpan={10} className={cn(td, 'py-8 text-center', muted)}>{pos.length ? 'No PO matches.' : 'No PO yet. Add one, or check the mail.'}</td></tr>}
+            {!shown.length && <tr><td colSpan={11} className={cn(td, 'py-8 text-center', muted)}>{pos.length ? 'No PO matches.' : 'No PO yet. Upload one, or check the mail.'}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -322,7 +355,7 @@ function PoView({ p, brands, clients, contacts, onClose, onChange, onStale }: { 
       <div className="space-y-4">
         {st === 'CHECK' && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-fuchsia-200 bg-fuchsia-50 p-3 text-sm text-fuchsia-900 dark:border-fuchsia-500/30 dark:bg-fuchsia-500/10 dark:text-fuchsia-200">
-            Read from a mail. Compare it with the PO file, then confirm or correct it.
+            {p.source === 'UPLOAD' ? 'Read from the uploaded file.' : 'Read from a mail.'} Compare it with the PO file, then confirm or correct it.
             <span className="flex gap-2"><button className={ghost} onClick={() => setMode('edit')}>Correct</button><button className={primary} disabled={busy} onClick={() => void act({ action: 'confirm' }, 'PO confirmed')}><Check className="h-4 w-4" /> It is right</button></span>
           </div>
         )}

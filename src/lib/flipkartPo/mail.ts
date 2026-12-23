@@ -9,9 +9,10 @@ import { prisma } from '@/lib/prisma';
 import { CASE_MAILBOX, isPortalMail } from '@/lib/caseMail';
 import { getAttachments, getMessage, listMessages, loadCaseMail, saveCaseMail } from '@/lib/google/gmail';
 import { sniffFile } from '@/lib/fileSafety';
-import { json } from '@/lib/retail/server';
+import type { FlipkartPo } from '@prisma/client';
+import { istToday, json } from '@/lib/retail/server';
 import { AFAQ, PLATFORMS, WASEEM, cleanPoNo, type Platform, type PoLine, poLink } from './rules';
-import { linkClient, logLine, savePoFile, tell, type PoFile } from './server';
+import { PoError, linkClient, logLine, savePoFile, tell, type PoFile } from './server';
 
 const MODEL = process.env.PO_MAIL_MODEL || 'claude-opus-5-6';
 export const PO_QUERY = (days: number) =>
@@ -130,4 +131,36 @@ export async function scanPoMail(days = 3, budgetMs = 12_000): Promise<PoScan> {
     out.added.push(po.poNo);
     await tell([AFAQ, WASEEM], `New ${PLATFORMS[po.platform].short} PO ${po.poNo}`, `${row.brandName}${po.value ? `, ₹${po.value.toLocaleString('en-IN')}` : ''}. Check it and fill in the delivery date.`, poLink(row), true);
   }
+}
+
+// ── PO files a person uploads ────────────────────────────────────────────────
+
+/**
+ * "Upload PO" in the tracker (Vineeth, 23 Dec 2026: the ops team uploads the POs). The files are read the same way as a
+ * mail's files, and each PO found is added to be checked by a person, with its file. One already in the tracker is left
+ * as it is. `clientId` is the client whose page the upload was made on: the PO is linked to it whatever its brand reads as.
+ */
+export async function addUploadedPos(files: { name: string; data: Buffer }[], by: { id: string; name: string }, clientId?: string | null): Promise<{ added: FlipkartPo[]; known: string[] }> {
+  if (!process.env.ANTHROPIC_API_KEY) throw new PoError('Claude is not connected in Desk, so the file cannot be read. Add the PO by hand.', 503);
+  let found: FoundPo[];
+  try { found = await readPos({ subject: 'Purchase order files uploaded to the PO tracker', fromEmail: by.name, body: '' }, files); }
+  catch (e) { console.error('flipkart po upload', (e as Error).message); throw new PoError('The file could not be read just now. Try again, or add the PO by hand.', 502); }
+  const added: FlipkartPo[] = [], known: string[] = [];
+  for (const po of found) {
+    if (await prisma.flipkartPo.findUnique({ where: { poNo: po.poNo }, select: { id: true } })) { known.push(po.poNo); continue; }
+    const poDate = po.poDate ?? istToday();
+    const mine = files.filter((f) => f.name === po.file || cleanPoNo(f.name).includes(po.poNo)), saved: PoFile[] = [], missed: string[] = [];
+    for (const f of mine.length ? mine : files.length === 1 ? files : []) {
+      try { saved.push(await savePoFile({ poNo: po.poNo, poDate, platform: po.platform }, 'PO', f.name, f.data, by.name)); } catch (e) { missed.push(f.name); console.error('flipkart po file', (e as Error).message); }
+    }
+    const log = [logLine(by.name, `Read from the uploaded file${files.length === 1 ? ` "${files[0].name}"` : 's'}`), ...(po.poDate ? [] : [logLine(by.name, 'The PO date was not found: today is used')]), ...(missed.length ? [logLine(by.name, `Could not save to Drive: ${missed.join(', ')}`)] : [])];
+    const row = await prisma.flipkartPo.create({ data: {
+      platform: po.platform, paymentDays: po.paymentDays ?? PLATFORMS[po.platform].days, poNo: po.poNo, poDate, expiryDate: po.expiryDate, brandName: po.brand ?? 'Brand not stated',
+      clientId: await linkClient(po.brand ?? '', clientId || undefined), location: po.location, value: po.value, units: po.units, lines: json(po.lines), needsCheck: true,
+      files: json(saved), log: json(log), source: 'UPLOAD', createdByName: by.name,
+    } });
+    added.push(row);
+    await tell([AFAQ, WASEEM], `New ${PLATFORMS[po.platform].short} PO ${po.poNo}`, `${row.brandName}${po.value ? `, ₹${po.value.toLocaleString('en-IN')}` : ''}, uploaded by ${by.name}. Check it and fill in the delivery date.`, poLink(row), true, by.id);
+  }
+  return { added, known };
 }

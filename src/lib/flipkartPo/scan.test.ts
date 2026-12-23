@@ -7,7 +7,7 @@ vi.mock('@/lib/prisma', () => ({ prisma: { flipkartPo: {
   findUnique: async ({ where }: { where: { poNo: string } }) => h.rows.find((r) => r.poNo === where.poNo) ?? null,
   create: async ({ data }: { data: Record<string, unknown> }) => { const r = { id: `id${h.rows.length}`, ...data }; h.rows.push(r); return r; },
 } } }));
-vi.mock('@/lib/retail/server', () => ({ json: (v: unknown) => v }));
+vi.mock('@/lib/retail/server', () => ({ json: (v: unknown) => v, istToday: () => '2026-12-23' }));
 vi.mock('@/lib/google/gmail', () => ({
   loadCaseMail: async () => h.state, saveCaseMail: async (p: object) => { Object.assign(h.state, p); },
   listMessages: async () => ({ ids: Object.keys(h.mails), next: null }),
@@ -15,10 +15,11 @@ vi.mock('@/lib/google/gmail', () => ({
   getAttachments: async (id: string) => h.mails[id].files.map((name) => ({ name, data: Buffer.from('%PDF-1.4') })),
 }));
 vi.mock('./server', () => ({
-  logLine: (by: string, text: string) => ({ by, text }), linkClient: async (b: string) => `client of ${b}`, tell: async (...a: unknown[]) => { h.told.push(a); },
+  logLine: (by: string, text: string) => ({ by, text }), linkClient: async (b: string, picked?: string) => picked ?? `client of ${b}`, tell: async (...a: unknown[]) => { h.told.push(a); },
   savePoFile: async (_p: unknown, kind: string, name: string) => ({ kind, name, fileId: name }),
+  PoError: class extends Error { constructor(m: string, public status = 400) { super(m); } },
 }));
-import { scanPoMail } from './mail';
+import { addUploadedPos, scanPoMail } from './mail';
 
 const po = (n: string, x = {}) => ({ issued_by: 'FLIPKART', po_number: n, po_date: null, expiry_date: null, brand: 'B', delivery_location: null, total_value: 10, total_units: null, file_name: null, lines: [], ...x });
 const answer = (...l: object[]) => ({ stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify({ purchase_orders: l }) }] });
@@ -58,5 +59,40 @@ describe('scanPoMail', () => {
     h.create.mockResolvedValueOnce({ stop_reason: 'refusal', content: [] }).mockResolvedValueOnce(answer(po('FK1001')));
     expect((await scanPoMail()).errors).toEqual(['PO FK1001']);
     expect((await scanPoMail()).added).toEqual(['FK1001']);
+  });
+});
+
+describe('addUploadedPos', () => {
+  const me = { id: 'u1', name: 'Afaq' }, pdf = (name: string) => ({ name, data: Buffer.from('%PDF-1.4') });
+  it('adds the PO in an uploaded file to be checked, with the file, for the client whose page it was uploaded on', async () => {
+    h.create.mockResolvedValue(answer(po('FK3003', { po_date: '2026-12-20' })));
+    const r = await addUploadedPos([pdf('PO FK3003.pdf')], me, 'sks');
+    expect(r.added.map((x) => x.poNo)).toEqual(['FK3003']);
+    expect(h.rows[0]).toMatchObject({ poNo: 'FK3003', poDate: '2026-12-20', needsCheck: true, source: 'UPLOAD', clientId: 'sks', createdByName: 'Afaq', files: [{ name: 'PO FK3003.pdf' }] });
+    expect(h.create.mock.calls[0][0].messages[0].content[0].type).toBe('document');
+    // the uploader is not told about their own upload
+    expect((h.told[0] as unknown[])[5]).toBe('u1');
+  });
+  it('finds the client from the brand when none was given, and uses today when the PO has no date', async () => {
+    h.create.mockResolvedValue(answer(po('FK3004')));
+    await addUploadedPos([pdf('a.pdf')], me);
+    expect(h.rows[0]).toMatchObject({ clientId: 'client of B', poDate: '2026-12-23' });
+  });
+  it('leaves a PO alone that is already in the tracker, and says so', async () => {
+    h.rows.push({ poNo: 'FK3003', brandName: 'typed' });
+    h.create.mockResolvedValue(answer(po('FK3003'), po('FK3005')));
+    const r = await addUploadedPos([pdf('a.pdf'), pdf('b.pdf')], me);
+    expect(r.known).toEqual(['FK3003']);
+    expect(r.added.map((x) => x.poNo)).toEqual(['FK3005']);
+    expect(h.rows).toHaveLength(2);
+  });
+  it('says the file could not be read when Claude fails, and adds nothing', async () => {
+    h.create.mockRejectedValue(new Error('timeout'));
+    await expect(addUploadedPos([pdf('a.pdf')], me)).rejects.toMatchObject({ status: 502 });
+    expect(h.rows).toHaveLength(0);
+  });
+  it('refuses when Claude is not connected', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    await expect(addUploadedPos([pdf('a.pdf')], me)).rejects.toMatchObject({ status: 503 });
   });
 });

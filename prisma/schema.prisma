@@ -2517,7 +2517,7 @@ model FlipkartPo {
   files         Json      @default("[]") // [{ kind, fileId, name, mime, size, at, by }]
   log           Json      @default("[]") // [{ at, by, text }], newest last
   notes         String?
-  source        String    @default("MANUAL") // MANUAL | MAIL
+  source        String    @default("MANUAL") // MANUAL | MAIL | UPLOAD (a file a person uploaded, read by Desk)
   mailId        String?
   cancelledAt   DateTime?
   cancelReason  String?
