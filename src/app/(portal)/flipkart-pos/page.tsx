@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Flipkart POs: from the PO to the payment. Waseem's team and admins, Afaq by name. Rules: src/lib/flipkartPo/rules.ts.
+ * Marketplace POs (Flipkart Minutes and Blinkit): from the PO to the payment. Waseem's team and admins, Afaq by name. Rules: src/lib/flipkartPo/rules.ts.
  */
 import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -11,7 +11,7 @@ import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/utils';
 import {
-  STAGES, STAGE_LABEL, WASEEM, byMonth, clientFor, daysLate, dueDate, escalationMail, moneyOf, stageOf, summary, type PoFacts, type PoLine, type Stage,
+  PLATFORMS, PLATFORM_KEYS, STAGES, STAGE_LABEL, WASEEM, byMonth, clientFor, daysLate, dueDate, escalationMail, moneyOf, platformOf, stageOf, summary, type Platform, type PoFacts, type PoLine, type Stage,
 } from '@/lib/flipkartPo/rules';
 
 interface Po extends PoFacts {
@@ -90,7 +90,7 @@ function FlipkartPos() {
     setScanning(true);
     try {
       const r = await api<{ read: number; added: string[]; known: number; errors: string[] }>('/api/flipkart-pos/scan', { method: 'POST', body: {} });
-      if (r.added.length) toast.success(`${r.added.length} new PO${r.added.length === 1 ? '' : 's'}: ${r.added.join(', ')}`); else toast.info('No new Flipkart PO in the mails.');
+      if (r.added.length) toast.success(`${r.added.length} new PO${r.added.length === 1 ? '' : 's'}: ${r.added.join(', ')}`); else toast.info('No new PO in the mails.');
       if (r.errors.length) toast.error(`Could not read: ${r.errors.join(', ')}. It will be tried again.`);
       await load();
     } catch (e) { toast.error(e instanceof Error ? e.message : 'Could not check the mail.'); }
@@ -98,16 +98,16 @@ function FlipkartPos() {
   };
 
   if (err) return <div className="p-6"><p className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">{err}</p></div>;
-  if (!data) return <div className="flex items-center gap-2 p-6 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading Flipkart POs…</div>;
+  if (!data) return <div className="flex items-center gap-2 p-6 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading POs…</div>;
   const upsert = (p: Po) => setData((d) => d && { ...d, pos: d.pos.some((x) => x.id === p.id) ? d.pos.map((x) => (x.id === p.id ? p : x)) : [p, ...d.pos] });
   const open = data.pos.find((p) => p.id === openId);
   return (
     <div className="space-y-5 p-4 md:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className={cn('text-xl font-semibold', strong)}>Flipkart POs</h1>
+          <h1 className={cn('text-xl font-semibold', strong)}>Marketplace POs</h1>
           <p className={cn('text-sm', muted)}>
-            PO → delivery date → GRN and slip → payment due 30 days after the GRN → paid, or escalated.{' '}
+            Flipkart Minutes and Blinkit. PO → delivery date → GRN and slip → payment due 30 days after the GRN → paid, or escalated.{' '}
             {data.mail.connected ? data.mail.last ? `Mail last checked ${when(data.mail.last.at)}${data.mail.last.errors ? `, ${data.mail.last.errors} could not be read` : ''}.` : 'Mail not checked yet.' : 'The info@ mailbox is not connected: add POs by hand.'}
           </p>
         </div>
@@ -118,7 +118,7 @@ function FlipkartPos() {
         </div>
       </div>
       <Board pos={data.pos} clients={data.clients} onOpen={setOpenId} />
-      {dialog === 'new' && <Dialog title="Add a Flipkart PO" onClose={closeDialog}><PoForm brands={data.brands} clients={data.clients} onSaved={(p) => { upsert(p); setDialog(null); setOpenId(p.id); }} /></Dialog>}
+      {dialog === 'new' && <Dialog title="Add a PO" onClose={closeDialog}><PoForm brands={data.brands} clients={data.clients} onSaved={(p) => { upsert(p); setDialog(null); setOpenId(p.id); }} /></Dialog>}
       {dialog === 'contacts' && <Contacts s={data.settings} onClose={closeDialog} onSaved={(settings) => { setData({ ...data, settings }); setDialog(null); }} />}
       {open && <PoView key={open.id} p={open} brands={data.brands} clients={data.clients} contacts={data.settings.contacts} onClose={close} onChange={upsert} onStale={load} />}
     </div>
@@ -134,8 +134,9 @@ function Board({ pos, clients, onOpen }: { pos: Po[]; clients: Data['clients']; 
   // ?brand=Shrikrishna Sweets opens the page on one brand
   const [brand, setBrand] = useState(useSearchParams().get('brand') ?? '');
   const [q, setQ] = useState('');
+  const [platform, setPlatform] = useState('');
   const now = today();
-  const mine = useMemo(() => pos.filter((p) => !brand || p.brandName === brand), [pos, brand]);
+  const mine = useMemo(() => pos.filter((p) => (!brand || p.brandName === brand) && (!platform || platformOf(p.platform) === platform)), [pos, brand, platform]);
   const s = summary(mine, now), months = byMonth(mine);
   const clientIds = [...new Set(mine.map((p) => p.clientId))], client = brand && clientIds.length === 1 ? clients.find((c) => c.id === clientIds[0]) : undefined;
   const shown = mine.filter((p) => {
@@ -147,17 +148,17 @@ function Board({ pos, clients, onOpen }: { pos: Po[]; clients: Data['clients']; 
     { k: 'OPEN', l: 'Open POs', v: String(s.open), n: rs(s.openValue) },
     { k: 'DELIVERY', l: 'Delivery date needed', v: String(s.delivery), n: 'check, then add the date' },
     { k: 'GRN', l: 'Waiting for GRN', v: String(s.grn), n: 'GRN date and slip' },
-    { k: 'OWED', l: 'Flipkart owes', v: rs(s.outstanding), n: s.dueSoon ? `${rs(s.dueSoon)} due in 7 days` : 'nothing due in 7 days' },
+    { k: 'OWED', l: 'Payment pending', v: rs(s.outstanding), n: s.dueSoon ? `${rs(s.dueSoon)} due in 7 days` : 'nothing due in 7 days' },
     { k: 'LATE', l: 'Overdue', v: rs(s.overdue), n: `${s.overdueCount} PO${s.overdueCount === 1 ? '' : 's'}`, bad: s.overdue > 0 },
     { k: 'PAID', l: 'Received this month', v: rs(s.received), n: 'all POs' },
   ];
   const csv = () => {
     const cell = (v: unknown) => { const t = String(v ?? ''); return `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`; };
-    const rows = [['PO', 'Brand', 'PO date', 'Deliver to', 'PO value', 'Delivery date', 'GRN date', 'GRN no', 'GRN value', 'Due on', 'Received', 'Payments', 'Pending', 'Days late', 'Status'],
-      ...shown.map((p) => { const m = moneyOf(p); return [p.poNo, p.brandName, p.poDate, p.location, p.value, p.deliveryDate, p.grn?.date, p.grn?.no, p.grn?.value, p.dueOn, m.paid, p.receipts.map((r) => `${r.amount} on ${r.date}`).join('; '), m.outstanding, m.outstanding ? daysLate(p.dueOn, now) : 0, STAGE_LABEL[stageOf(p, now)]]; })];
+    const rows = [['Marketplace', 'PO', 'Brand', 'PO date', 'Deliver to', 'PO value', 'Delivery date', 'GRN date', 'GRN no', 'GRN value', 'Due on', 'Received', 'Payments', 'Pending', 'Days late', 'Status'],
+      ...shown.map((p) => { const m = moneyOf(p); return [PLATFORMS[platformOf(p.platform)].name, p.poNo, p.brandName, p.poDate, p.location, p.value, p.deliveryDate, p.grn?.date, p.grn?.no, p.grn?.value, p.dueOn, m.paid, p.receipts.map((r) => `${r.amount} on ${r.date}`).join('; '), m.outstanding, m.outstanding ? daysLate(p.dueOn, now) : 0, STAGE_LABEL[stageOf(p, now)]]; })];
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\n')], { type: 'text/csv' }));
-    a.download = `flipkart-pos-${now}.csv`; a.click(); URL.revokeObjectURL(a.href);
+    a.download = `marketplace-pos-${now}.csv`; a.click(); URL.revokeObjectURL(a.href);
   };
   return (
     <>
@@ -172,12 +173,15 @@ function Board({ pos, clients, onOpen }: { pos: Po[]; clients: Data['clients']; 
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <input className={cn(input, 'max-w-56')} placeholder="PO, brand or warehouse" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className={cn(input, 'max-w-44')} aria-label="Marketplace" value={platform} onChange={(e) => setPlatform(e.target.value)}>
+          <option value="">All marketplaces</option>{PLATFORM_KEYS.map((k) => <option key={k} value={k}>{PLATFORMS[k].name}</option>)}
+        </select>
         <select className={cn(input, 'max-w-52')} aria-label="Brand" value={brand} onChange={(e) => setBrand(e.target.value)}>
           <option value="">All brands</option>{[...new Set([...pos.map((p) => p.brandName), ...(brand ? [brand] : [])])].sort().map((b) => <option key={b}>{b}</option>)}
         </select>
         <select className={cn(input, 'max-w-52')} aria-label="Status" value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="OPEN">All open</option><option value="ALL">Everything</option>
-          {FILTERS[filter] && !(filter in STAGE_LABEL) && <option value={filter}>{filter === 'OWED' ? 'Flipkart owes' : 'Overdue'}</option>}
+          {FILTERS[filter] && !(filter in STAGE_LABEL) && <option value={filter}>{filter === 'OWED' ? 'Payment pending' : 'Overdue'}</option>}
           {STAGES.map((x) => <option key={x} value={x}>{x === 'DELIVERY' ? 'Check / delivery date needed' : STAGE_LABEL[x]}</option>)}
         </select>
         {client && <a className={cn(ghost, 'ml-auto')} href={`/client/orders?as=${encodeURIComponent(client.id)}`} target="_blank" rel="noopener"><Eye className="h-4 w-4" /> What {client.name} sees</a>}
@@ -191,7 +195,7 @@ function Board({ pos, clients, onOpen }: { pos: Po[]; clients: Data['clients']; 
               const st = stageOf(p, now), m = moneyOf(p), late = m.outstanding ? daysLate(p.dueOn, now) : 0;
               return (
                 <tr key={p.id} onClick={() => onOpen(p.id)} className="cursor-pointer border-t border-gray-100 hover:bg-gray-50 dark:border-white/5 dark:hover:bg-white/5">
-                  <td className={td}><button className={cn('font-medium', strong)} onClick={(e) => { e.stopPropagation(); onOpen(p.id); }}>{p.poNo}</button><span className={cn('block text-xs', muted)}>{day(p.poDate)}</span></td>
+                  <td className={td}><button className={cn('font-medium', strong)} onClick={(e) => { e.stopPropagation(); onOpen(p.id); }}>{p.poNo}</button><span className={cn('block whitespace-nowrap text-xs', muted)}>{PLATFORMS[platformOf(p.platform)].short} · {day(p.poDate)}</span></td>
                   <td className={td}>{p.brandName}<span className={cn('block max-w-56 truncate text-xs', muted)}>{p.location}</span></td>
                   <td className={cn(td, 'text-right tabular-nums')}>{rs(p.value)}</td>
                   <td className={td}>{day(p.deliveryDate) || <span className={muted}>Not set</span>}</td>
@@ -204,7 +208,7 @@ function Board({ pos, clients, onOpen }: { pos: Po[]; clients: Data['clients']; 
                 </tr>
               );
             })}
-            {!shown.length && <tr><td colSpan={10} className={cn(td, 'py-8 text-center', muted)}>{pos.length ? 'No PO matches.' : 'No Flipkart PO yet. Add one, or check the mail.'}</td></tr>}
+            {!shown.length && <tr><td colSpan={10} className={cn(td, 'py-8 text-center', muted)}>{pos.length ? 'No PO matches.' : 'No PO yet. Add one, or check the mail.'}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -212,7 +216,7 @@ function Board({ pos, clients, onOpen }: { pos: Po[]; clients: Data['clients']; 
         <div className={cn(card, 'overflow-x-auto')}>
           <h2 className={cn('px-3 pt-3 text-sm font-semibold', strong)}>By month of PO</h2>
           <table className="w-full min-w-[640px]">
-            <thead><tr>{['Month', 'POs', 'Ordered', 'Received by Flipkart (GRN)', 'Paid', 'Pending'].map((h, i) => <th key={h} className={cn(th, i > 0 && 'text-right')}>{h}</th>)}</tr></thead>
+            <thead><tr>{['Month', 'POs', 'Ordered', 'Received by the marketplace (GRN)', 'Paid', 'Pending'].map((h, i) => <th key={h} className={cn(th, i > 0 && 'text-right')}>{h}</th>)}</tr></thead>
             <tbody>{months.map((r) => (
               <tr key={r.month} className="border-t border-gray-100 dark:border-white/5">
                 <td className={td}>{new Date(`${r.month}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</td>
@@ -230,14 +234,14 @@ function Board({ pos, clients, onOpen }: { pos: Po[]; clients: Data['clients']; 
 function PoForm({ p, brands, clients, onSaved }: { p?: Po; brands: string[]; clients: Data['clients']; onSaved: (p: Po) => void }) {
   // the client is found from the brand name until the person picks one
   const [picked, setPicked] = useState<string | null | undefined>(p ? p.clientId : undefined);
-  const [f, setF] = useState({ poNo: p?.poNo ?? '', poDate: p?.poDate ?? today(), expiryDate: p?.expiryDate ?? '', brandName: p?.brandName ?? '', location: p?.location ?? '', value: p?.value != null ? String(p.value) : '', units: p?.units != null ? String(p.units) : '', notes: p?.notes ?? '', deliveryDate: '' });
+  const [f, setF] = useState({ platform: p ? platformOf(p.platform) : '', paymentDays: p ? String(p.paymentDays) : '', poNo: p?.poNo ?? '', poDate: p?.poDate ?? today(), expiryDate: p?.expiryDate ?? '', brandName: p?.brandName ?? '', location: p?.location ?? '', value: p?.value != null ? String(p.value) : '', units: p?.units != null ? String(p.units) : '', notes: p?.notes ?? '', deliveryDate: '' });
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const clientId = picked !== undefined ? picked : clientFor(f.brandName, clients);
   const save = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true);
-    const body = { poNo: f.poNo, poDate: f.poDate, expiryDate: nul(f.expiryDate), brandName: f.brandName, clientId, location: nul(f.location), value: numOr(f.value), units: numOr(f.units), notes: nul(f.notes) };
+    const body = { platform: f.platform, paymentDays: numOr(f.paymentDays) ?? undefined, poNo: f.poNo, poDate: f.poDate, expiryDate: nul(f.expiryDate), brandName: f.brandName, clientId, location: nul(f.location), value: numOr(f.value), units: numOr(f.units), notes: nul(f.notes) };
     try {
       let saved = p ? await api<Po>(`/api/flipkart-pos/${p.id}`, { method: 'PATCH', body: { action: 'edit', ...body } }) : await api<Po>('/api/flipkart-pos', { method: 'POST', body: { ...body, deliveryDate: nul(f.deliveryDate) } });
       if (file) {
@@ -249,6 +253,8 @@ function PoForm({ p, brands, clients, onSaved }: { p?: Po; brands: string[]; cli
   };
   return (
     <form onSubmit={save} className="grid gap-3 sm:grid-cols-2">
+      <Field l="Marketplace"><select required className={input} value={f.platform} onChange={(e) => setF({ ...f, platform: e.target.value, paymentDays: String(PLATFORMS[e.target.value as Platform]?.days ?? '') })}>{!p && <option value="">Choose</option>}{PLATFORM_KEYS.map((k) => <option key={k} value={k}>{PLATFORMS[k].name}</option>)}</select></Field>
+      <Field l="Payment days after the GRN"><input required type="number" min="1" max="180" step="1" className={input} value={f.paymentDays} onChange={set('paymentDays')} /></Field>
       <Field l="PO number"><input required className={input} value={f.poNo} onChange={set('poNo')} /></Field>
       <Field l="Brand"><input required className={input} list="fk-brands" value={f.brandName} onChange={set('brandName')} /><datalist id="fk-brands">{brands.map((b) => <option key={b} value={b} />)}</datalist></Field>
       <Field l="Client (sees it on its Orders page)" className="sm:col-span-2"><select className={input} value={clientId ?? ''} onChange={(e) => setPicked(e.target.value || null)}><option value="">Not a Desk client</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
@@ -256,7 +262,7 @@ function PoForm({ p, brands, clients, onSaved }: { p?: Po; brands: string[]; cli
       <Field l="PO expires on"><input type="date" className={input} value={f.expiryDate} onChange={set('expiryDate')} /></Field>
       <Field l="PO value (₹, with GST)"><input type="number" min="0.01" step="0.01" className={input} value={f.value} onChange={set('value')} /></Field>
       <Field l="Units"><input type="number" min="1" step="any" className={input} value={f.units} onChange={set('units')} /></Field>
-      <Field l="Flipkart warehouse" className="sm:col-span-2"><input className={input} value={f.location} onChange={set('location')} /></Field>
+      <Field l="Warehouse it goes to" className="sm:col-span-2"><input className={input} value={f.location} onChange={set('location')} /></Field>
       {!p && <Field l="Delivery date, if known"><input type="date" min={f.poDate} className={input} value={f.deliveryDate} onChange={set('deliveryDate')} /></Field>}
       {!p && <Field l="PO file"><input type="file" accept=".pdf,.xlsx,.xls,image/*" className={input} onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field>}
       <Field l="Notes" className="sm:col-span-2"><textarea rows={2} className={input} value={f.notes} onChange={set('notes')} /></Field>
@@ -270,7 +276,7 @@ function PoForm({ p, brands, clients, onSaved }: { p?: Po; brands: string[]; cli
 const FILE_LABEL: Record<string, string> = { PO: 'PO', GRN_SLIP: 'GRN slip', PAYMENT: 'Payment advice', OTHER: 'Other' };
 
 function PoView({ p, brands, clients, contacts, onClose, onChange, onStale }: { p: Po; brands: string[]; clients: Data['clients']; contacts: string[]; onClose: () => void; onChange: (p: Po) => void; onStale: () => Promise<void> }) {
-  const now = today(), st = stageOf(p, now), m = moneyOf(p), late = daysLate(p.dueOn, now);
+  const now = today(), st = stageOf(p, now), m = moneyOf(p), late = daysLate(p.dueOn, now), on = PLATFORMS[platformOf(p.platform)], byMail = on.escalation === 'MAIL';
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<'edit' | 'grn' | 'escalate' | 'cancel' | null>(null);
   const [delivery, setDelivery] = useState(p.deliveryDate ?? '');
@@ -300,10 +306,10 @@ function PoView({ p, brands, clients, contacts, onClose, onChange, onStale }: { 
   const box = 'rounded-lg border border-gray-200 p-4 dark:border-white/10';
   const hasSlip = p.files.some((f) => f.kind === 'GRN_SLIP'), short = !!Number(pay.amount) && Number(pay.amount) < m.outstanding - 1;
   const live = st !== 'CANCELLED', canEscalate = st === 'DUE' || st === 'ESCALATE' || st === 'ESCALATED';
-  const mail = canEscalate ? escalationMail(p, now) : null;
+  const mail = canEscalate && byMail ? escalationMail(p, now) : null;
 
   return (
-    <Dialog wide title={<span className="flex flex-wrap items-center gap-2">{p.brandName} · {p.poNo} <Chip s={st} /></span>} onClose={onClose}>
+    <Dialog wide title={<span className="flex flex-wrap items-center gap-2">{on.short} · {p.brandName} · {p.poNo} <Chip s={st} /></span>} onClose={onClose}>
       <div className="space-y-4">
         {st === 'CHECK' && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-fuchsia-200 bg-fuchsia-50 p-3 text-sm text-fuchsia-900 dark:border-fuchsia-500/30 dark:bg-fuchsia-500/10 dark:text-fuchsia-200">
@@ -316,9 +322,9 @@ function PoView({ p, brands, clients, contacts, onClose, onChange, onStale }: { 
         {mode === 'edit' ? <div className={box}><PoForm p={p} brands={brands} clients={clients} onSaved={(x) => { onChange(x); setMode(null); }} /></div> : (
           <div className={box}>
             <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-              {([['PO date', day(p.poDate)], ['Expires', day(p.expiryDate)], ['PO value', rs(p.value)], ['Units', p.units?.toLocaleString('en-IN')]] as const).map(([a, b]) => <div key={a}><dt className={cn('text-xs', muted)}>{a}</dt><dd className={strong}>{b || 'Not given'}</dd></div>)}
+              {([['PO date', day(p.poDate)], ['Expires', day(p.expiryDate)], ['PO value', rs(p.value)], ['Units', p.units?.toLocaleString('en-IN')], ['Marketplace', on.name], ['Payment terms', `${p.paymentDays} days after the GRN`]] as const).map(([a, b]) => <div key={a}><dt className={cn('text-xs', muted)}>{a}</dt><dd className={strong}>{b || 'Not given'}</dd></div>)}
               <div className="col-span-2 sm:col-span-4"><dt className={cn('text-xs', muted)}>Client</dt><dd className={strong}>{clients.find((c) => c.id === p.clientId)?.name ?? <span className="text-amber-700 dark:text-amber-300">Not linked to a client: it will not show on a client&apos;s Orders page</span>}</dd></div>
-              <div className="col-span-2 sm:col-span-4"><dt className={cn('text-xs', muted)}>Flipkart warehouse</dt><dd className={strong}>{p.location || 'Not given'}</dd></div>
+              <div className="col-span-2 sm:col-span-4"><dt className={cn('text-xs', muted)}>Warehouse it goes to</dt><dd className={strong}>{p.location || 'Not given'}</dd></div>
               {p.notes && <div className="col-span-2 sm:col-span-4"><dt className={cn('text-xs', muted)}>Notes</dt><dd className={cn('whitespace-pre-wrap', strong)}>{p.notes}</dd></div>}
             </dl>
             {p.lines.length > 0 && <details className="mt-3 text-sm"><summary className={cn('cursor-pointer', muted)}>{p.lines.length} product{p.lines.length === 1 ? '' : 's'}</summary>
@@ -344,7 +350,7 @@ function PoView({ p, brands, clients, contacts, onClose, onChange, onStale }: { 
               <form onSubmit={saveGrn} className="grid gap-3 sm:grid-cols-2">
                 <Field l="GRN date"><input required type="date" min={p.poDate} max={now} className={input} value={grn.date} onChange={(e) => setGrn({ ...grn, date: e.target.value })} /></Field>
                 <Field l="GRN number"><input className={input} value={grn.no} onChange={(e) => setGrn({ ...grn, no: e.target.value })} /></Field>
-                <Field l="GRN value (₹, what Flipkart will pay)"><input required type="number" min="0.01" step="0.01" className={input} value={grn.value} onChange={(e) => setGrn({ ...grn, value: e.target.value })} /></Field>
+                <Field l={`GRN value (₹, what ${on.short} will pay)`}><input required type="number" min="0.01" step="0.01" className={input} value={grn.value} onChange={(e) => setGrn({ ...grn, value: e.target.value })} /></Field>
                 <Field l="Units received"><input type="number" min="0" step="any" className={input} value={grn.units} onChange={(e) => setGrn({ ...grn, units: e.target.value })} /></Field>
                 <Field l={hasSlip ? 'New GRN slip (keeps the old one too)' : 'GRN slip'} className="sm:col-span-2"><input required={!hasSlip} type="file" accept=".pdf,.xlsx,.xls,image/*" className={input} onChange={(e) => setSlip(e.target.files?.[0] ?? null)} /></Field>
                 <div className="flex items-center gap-3 sm:col-span-2"><button className={primary} disabled={busy}>Save GRN</button>{mode === 'grn' && <button type="button" className={ghost} onClick={() => setMode(null)}>Keep as it was</button>}{grn.date && <span className={cn('text-xs', muted)}>Payment will be due {day(dueDate(grn.date, p.paymentDays))}</span>}</div>
@@ -368,11 +374,17 @@ function PoView({ p, brands, clients, contacts, onClose, onChange, onStale }: { 
                   <Field l="Amount received (₹)"><input required type="number" min="0.01" step="0.01" className={input} value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /></Field>
                   <Field l="UTR"><input className={input} value={pay.utr} onChange={(e) => setPay({ ...pay, utr: e.target.value })} /></Field>
                   <Field l="Note"><input className={input} value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} /></Field>
-                  {short && <label className={cn('flex items-center gap-2 text-sm sm:col-span-2', strong)}><input type="checkbox" checked={pay.settles} onChange={(e) => setPay({ ...pay, settles: e.target.checked })} /> Flipkart deducted the rest ({rs(Math.round((m.outstanding - Number(pay.amount)) * 100) / 100)}). Close this PO.</label>}
-                  <div className="flex flex-wrap gap-2 sm:col-span-2"><button className={primary} disabled={busy}>Save payment</button>{canEscalate && mode !== 'escalate' && <button type="button" className={ghost} onClick={() => setMode('escalate')}><Send className="h-4 w-4" /> {p.escalation?.count ? 'Escalate again' : 'Escalate to Flipkart Minutes'}</button>}</div>
+                  {short && <label className={cn('flex items-center gap-2 text-sm sm:col-span-2', strong)}><input type="checkbox" checked={pay.settles} onChange={(e) => setPay({ ...pay, settles: e.target.checked })} /> {on.short} deducted the rest ({rs(Math.round((m.outstanding - Number(pay.amount)) * 100) / 100)}). Close this PO.</label>}
+                  <div className="flex flex-wrap gap-2 sm:col-span-2"><button className={primary} disabled={busy}>Save payment</button>{canEscalate && mode !== 'escalate' && <button type="button" className={ghost} onClick={() => setMode('escalate')}><Send className="h-4 w-4" /> {byMail ? (p.escalation?.count ? 'Escalate again' : 'Escalate to Flipkart Minutes') : p.escalation?.count ? 'Raised with Blinkit again' : 'Raised with Blinkit'}</button>}</div>
                 </form>
               )}
-              {p.escalation?.at && <p className={cn('mt-3 text-xs', muted)}>Escalated {when(p.escalation.at)} by {p.escalation.by} to {p.escalation.to.join(', ')}{p.escalation.count > 1 && ` (${p.escalation.count} times)`}</p>}
+              {p.escalation?.at && <p className={cn('mt-3 text-xs', muted)}>{byMail ? 'Escalated' : 'Raised'} {when(p.escalation.at)} by {p.escalation.by} {byMail ? 'to' : 'on the'} {p.escalation.to.join(', ')}{p.escalation.count > 1 && ` (${p.escalation.count} times)`}</p>}
+              {mode === 'escalate' && canEscalate && !byMail && (
+                <div className="mt-3 space-y-3 rounded-lg border border-red-200 p-3 dark:border-red-500/30">
+                  <p className={cn('text-sm', strong)}>Blinkit takes payment queries only on its Partners Biz portal, not by mail.<span className={cn('block text-xs', muted)}>Raise a payment query there for PO {p.poNo} ({rs(m.outstanding)} pending, due {day(p.dueOn)}), then mark it here. Desk sends nothing to Blinkit.</span></p>
+                  <div className="flex gap-2"><button className={primary} disabled={busy} onClick={() => void act({ action: 'escalate' }, 'Marked as raised with Blinkit')}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} I have raised it on the portal</button><button className={ghost} onClick={() => setMode(null)}>Not now</button></div>
+                </div>
+              )}
               {mode === 'escalate' && mail && (
                 <div className="mt-3 space-y-3 rounded-lg border border-red-200 p-3 dark:border-red-500/30">
                   {contacts.length ? <>
@@ -428,6 +440,7 @@ function Contacts({ s, onClose, onSaved }: { s: PoSettings; onClose: () => void;
         <Field l="Flipkart Minutes emails, one per line"><textarea rows={4} disabled={!may} className={input} value={list} onChange={(e) => setList(e.target.value)} /></Field>
         <label className={cn('flex items-start gap-2 text-sm', strong)}><input type="checkbox" className="mt-1" disabled={!may || !contacts.length} checked={auto && contacts.length > 0} onChange={(e) => setAuto(e.target.checked)} />
           <span>Send the escalation by itself, two days after the due date<span className={cn('block text-xs', muted)}>Off: Afaq and Waseem are reminded, and one of them presses Escalate.</span></span></label>
+        <p className={cn('text-xs', muted)}>Blinkit needs no contact here: its payment queries are raised on the Partners Biz portal, and Afaq and Waseem are reminded to do it.</p>
         {may ? <button className={primary} disabled={busy}>Save</button> : <p className={cn('text-sm', muted)}>Only an admin or Waseem can change this.</p>}
         {s.updatedByName && <p className={cn('text-xs', muted)}>Last changed by {s.updatedByName}</p>}
       </form>

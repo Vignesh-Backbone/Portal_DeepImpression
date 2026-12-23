@@ -212,8 +212,8 @@ export function Sidebar() {
           ...(isAdmin || hasWms ? [{ label: 'Warehouse', href: '/wms', icon: Warehouse }] : []),
           // Retail partner POs (RK World): the same people as the warehouse (admins and Operations)
           ...(isAdmin || hasWms ? [{ label: 'Retail', href: '/retail', icon: Truck }] : []),
-          // Flipkart POs up to the payment: the same people, and Afaq by name
-          ...(isAdmin || hasWms || session?.user?.id === AFAQ ? [{ label: 'Flipkart POs', href: '/flipkart-pos', icon: PackageCheck }] : []),
+          // Flipkart and Blinkit POs up to the payment: the same people, and Afaq by name
+          ...(isAdmin || hasWms || session?.user?.id === AFAQ ? [{ label: 'Marketplace POs', href: '/flipkart-pos', icon: PackageCheck }] : []),
           ...(isAdmin || session?.user?.id === ESCALATION_LEAD_ID ? [{ label: 'Escalations', href: '/tasks/escalations', icon: Siren }] : []),
           ...(!isAdmin && hasEmployeeReports ? [{ label: 'Reports', href: '/reports', icon: FileBarChart2 }] : []),
         ] }

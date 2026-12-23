@@ -2,6 +2,10 @@ import { z } from 'zod';
 
 export const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Give the date.').refine((v) => !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v), 'That date does not exist.');
 export const poFields = z.object({
+  /** left out = unchanged on an edit, Flipkart on a new PO */
+  platform: z.enum(['FLIPKART', 'BLINKIT'], { message: 'Choose the marketplace.' }).optional(),
+  /** days from the GRN to the payment; left out = the marketplace's usual terms */
+  paymentDays: z.number().int('Give the payment days as a whole number.').min(1, 'Give the payment days.').max(180).optional(),
   poNo: z.string().trim().min(3, 'Give the PO number.').max(60),
   poDate: isoDay,
   expiryDate: isoDay.nullish(),

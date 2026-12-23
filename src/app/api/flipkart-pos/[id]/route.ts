@@ -3,8 +3,8 @@ import { z } from 'zod';
 import type { FlipkartPo } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { failure } from '@/lib/finance/guard';
-import { arr, istToday, json, newId } from '@/lib/retail/server';
-import { cleanPoNo, moneyOf, type Receipt } from '@/lib/flipkartPo/rules';
+import { arr, istToday, json, newId, obj } from '@/lib/retail/server';
+import { cleanPoNo, dueDate, moneyOf, type Grn, type Receipt } from '@/lib/flipkartPo/rules';
 import { PoError, bad, changePo, escalate, factsOf, linkClient, requirePos } from '@/lib/flipkartPo/server';
 import { isoDay, poFields } from '@/lib/flipkartPo/schemas';
 
@@ -40,7 +40,9 @@ async function run(po: FlipkartPo, d: z.infer<typeof schema>, by: string): Promi
     case 'edit': {
       const { action: _, lines, ...rest } = d, poNo = cleanPoNo(d.poNo);
       if (poNo !== po.poNo && await prisma.flipkartPo.findUnique({ where: { poNo }, select: { id: true } })) throw new PoError(`PO ${poNo} is already in the tracker.`, 409);
-      return changePo(po, { ...rest, poNo, clientId: await linkClient(d.brandName, d.clientId === undefined && d.brandName === po.brandName ? po.clientId : d.clientId), ...(lines ? { lines: json(lines) } : {}), needsCheck: false }, by, po.needsCheck ? 'PO checked and corrected' : 'PO details changed');
+      // new payment terms move the due date of a GRN already entered
+      const grn = obj<Grn>(po.grn), days = d.paymentDays ?? po.paymentDays;
+      return changePo(po, { ...rest, ...(grn && days !== po.paymentDays ? { dueOn: dueDate(grn.date, days) } : {}), poNo, clientId: await linkClient(d.brandName, d.clientId === undefined && d.brandName === po.brandName ? po.clientId : d.clientId), ...(lines ? { lines: json(lines) } : {}), needsCheck: false }, by, po.needsCheck ? 'PO checked and corrected' : 'PO details changed');
     }
     case 'confirm': return changePo(po, { needsCheck: false }, by, 'PO checked');
     case 'delivery':

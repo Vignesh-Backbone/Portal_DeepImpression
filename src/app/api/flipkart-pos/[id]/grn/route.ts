@@ -10,7 +10,7 @@ import { isoDay } from '@/lib/flipkartPo/schemas';
 export const maxDuration = 60;
 const schema = z.object({ date: isoDay, no: z.string().trim().max(60), value: z.coerce.number().positive('Give the GRN value.').max(1e10), units: z.coerce.number().min(0).max(1e8) });
 
-/** The GRN date, value and slip. The payment falls due 30 days after the date. Saving again corrects it. */
+/** The GRN date, value and slip. The payment falls due the PO's payment days (30) after the date. Saving again corrects it. */
 export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const { user, error } = await requirePos(true);
   if (error) return error;

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { loadCaseMail } from '@/lib/google/gmail';
 import { json } from '@/lib/retail/server';
-import { AFAQ, cleanPoNo } from '@/lib/flipkartPo/rules';
+import { AFAQ, PLATFORMS, cleanPoNo } from '@/lib/flipkartPo/rules';
 import { PoError, bad, linkClient, logLine, poSettings, requirePos, tell } from '@/lib/flipkartPo/server';
 import { poFields } from '@/lib/flipkartPo/schemas';
 
@@ -27,13 +27,13 @@ export async function POST(req: NextRequest) {
   if (error) return error;
   const p = schema.safeParse(await req.json().catch(() => null));
   if (!p.success) return bad(p.error.issues[0]?.message ?? 'Check the form.');
-  const d = p.data, poNo = cleanPoNo(d.poNo);
+  const d = p.data, poNo = cleanPoNo(d.poNo), platform = d.platform ?? 'FLIPKART';
   if (await prisma.flipkartPo.findUnique({ where: { poNo }, select: { id: true } })) return bad(`PO ${poNo} is already in the tracker.`, 409);
   let clientId: string | null;
   try { clientId = await linkClient(d.brandName, d.clientId); } catch (e) { if (e instanceof PoError) return bad(e.message, e.status); throw e; }
   const po = await prisma.flipkartPo.create({ data: {
-    ...d, poNo, clientId, lines: json(d.lines ?? []), deliveryDate: d.deliveryDate ?? null, log: json([logLine(user.name, 'PO added')]), createdByName: user.name,
+    ...d, platform, paymentDays: d.paymentDays ?? PLATFORMS[platform].days, poNo, clientId, lines: json(d.lines ?? []), deliveryDate: d.deliveryDate ?? null, log: json([logLine(user.name, 'PO added')]), createdByName: user.name,
   } });
-  if (!po.deliveryDate) await tell([AFAQ], `New Flipkart PO ${poNo}`, `${po.brandName}. Fill in the delivery date.`, `/flipkart-pos?po=${po.id}`, true, user.id);
+  if (!po.deliveryDate) await tell([AFAQ], `New ${PLATFORMS[platform].short} PO ${poNo}`, `${po.brandName}. Fill in the delivery date.`, `/flipkart-pos?po=${po.id}`, true, user.id);
   return NextResponse.json({ data: po }, { status: 201 });
 }

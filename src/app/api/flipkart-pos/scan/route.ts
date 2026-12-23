@@ -4,7 +4,7 @@ import { bad, requirePos } from '@/lib/flipkartPo/server';
 
 export const maxDuration = 60;
 
-/** "Check mail now": reads the last week of mails to info@ for Flipkart POs. */
+/** "Check mail now": reads the last week of mails to info@ for Flipkart and Blinkit POs. */
 export async function POST() {
   const { error } = await requirePos(true);
   if (error) return error;

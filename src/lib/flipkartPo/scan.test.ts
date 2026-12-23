@@ -38,6 +38,14 @@ describe('scanPoMail', () => {
     await scanPoMail();
     expect(h.create).toHaveBeenCalledTimes(1);
   });
+  it('adds a Blinkit PO as Blinkit\'s, with the payment days its PO states, and Flipkart\'s with the usual 30', async () => {
+    h.mails = { m1: { subject: 'Fw: PO_BCPL - Chennai C5', body: 'Download PO Attachment', files: ['8525210099483_20261221_060918.pdf', '8525210099483_20261221_060918.xlsx', '2883810070802_20261221_062618.pdf'] } };
+    h.create.mockResolvedValue(answer(po('8525210099483', { issued_by: 'BLINKIT', payment_terms_days: 45 }), po('FK2002')));
+    expect((await scanPoMail()).added).toEqual(['8525210099483', 'FK2002']);
+    expect(h.rows[0]).toMatchObject({ platform: 'BLINKIT', paymentDays: 45, needsCheck: true, files: [{ name: '8525210099483_20261221_060918.pdf' }, { name: '8525210099483_20261221_060918.xlsx' }] });
+    expect(h.rows[1]).toMatchObject({ platform: 'FLIPKART', paymentDays: 30, files: [] });
+    expect((h.told[0] as string[])[1]).toBe('New Blinkit PO 8525210099483');
+  });
   it('leaves a PO alone that the team already typed in', async () => {
     h.rows.push({ poNo: 'FK1001', brandName: 'typed' });
     h.mails = { m1: { subject: 'PO FK1001', body: '', files: [] } };

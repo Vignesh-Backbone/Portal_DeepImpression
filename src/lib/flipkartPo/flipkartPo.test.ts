@@ -75,7 +75,7 @@ describe('Flipkart POs in mails', () => {
   });
 });
 
-import { brandKey, clientFor, clientRow, clientTotals } from './rules';
+import { PLATFORMS, brandKey, clientFor, clientRow, clientTotals, platformOf } from './rules';
 describe('a PO and its client', () => {
   const clients = [{ id: 'sk', name: 'Shrikrishna Sweets' }, { id: 'dh', name: 'Double Horse' }, { id: 's1', name: 'Salpido' }, { id: 's2', name: 'Salpido UAE' }];
   it('finds the client from the name on the PO, and none when unsure', () => {
@@ -96,5 +96,25 @@ describe('a PO and its client', () => {
     expect(clientRow(po({ receipts: [paid(900, true)] }), '2027-01-03')).toMatchObject({ status: 'Closed with a deduction', deducted: 100, late: 0 });
     const rows = [po(), po({ receipts: [paid(1000)] }), po({ cancelledAt: 'x' })].map((p) => clientRow(p, '2027-01-03')!);
     expect(clientTotals(rows)).toEqual({ pos: 2, poValue: 2400, grnValue: 2000, received: 1000, pending: 1000, overdue: 1000 });
+  });
+});
+
+describe('Blinkit POs beside Flipkart', () => {
+  it('a PO from before Blinkit was added is Flipkart\'s', () => {
+    expect([undefined, null, 'FLIPKART', 'BLINKIT', 'ZEPTO'].map(platformOf)).toEqual(['FLIPKART', 'FLIPKART', 'FLIPKART', 'BLINKIT', 'FLIPKART']);
+    expect(PLATFORMS.BLINKIT).toMatchObject({ days: 30, escalation: 'PORTAL' });
+  });
+  it('names the marketplace in a reminder and to the client', () => {
+    expect(reminderFor(po({ platform: 'BLINKIT' }), '2026-12-31')?.line).toMatch(/^Blinkit, Brand FK1: ₹1,000 was due today/);
+    expect(reminderFor(po(), '2026-12-31')?.line).toMatch(/^Flipkart, Brand FK1/);
+    expect(clientRow(po({ platform: 'BLINKIT', escalatedAt: 'x' }), '2027-01-03')).toMatchObject({ platform: 'BLINKIT', status: 'Overdue, escalated to Blinkit' });
+    expect(clientRow(po(), '2027-01-03')?.platform).toBe('FLIPKART');
+  });
+  it('takes a Blinkit PO from a mail with its payment terms, and no other company\'s', () => {
+    const x = { issued_by: 'BLINKIT', po_number: '8525210099483', po_date: '2026-12-21', expiry_date: '2026-12-28', payment_terms_days: 30, brand: 'SRI KRISHNA SWEETS PRIVATE LIMITED', delivery_location: 'BCPL - Chennai C5 Feeder Warehouse', total_value: 35450.4, total_units: 216, file_name: '8525210099483_20261221_060918.pdf', lines: [] };
+    const got = acceptPos({ purchase_orders: [x, { ...x, po_number: '2883810070802', payment_terms_days: 0.5 }, { ...x, po_number: '111122223333', issued_by: 'ZEPTO' }, { ...x, po_number: 'FK77881', issued_by: 'FLIPKART', payment_terms_days: null }] });
+    expect(got.map((g) => [g.platform, g.poNo, g.paymentDays])).toEqual([['BLINKIT', '8525210099483', 30], ['BLINKIT', '2883810070802', null], ['FLIPKART', 'FK77881', null]]);
+    expect(got[0]).toMatchObject({ value: 35450.4, units: 216, expiryDate: '2026-12-28' });
+    expect(mayHoldPo({ subject: 'Fw: PO_BCPL - Chennai C5 Feeder Warehouse_CHENNAI', body: 'Kindly Download PO Attachment present in the mail.', files: [] })).toBe(true);
   });
 });

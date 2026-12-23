@@ -2497,11 +2497,12 @@ model RetailOrder {
 model FlipkartPo {
   id            String    @id @default(cuid()) @map("_id")
   poNo          String    @unique // capitals, no spaces
+  platform      String?   // FLIPKART | BLINKIT; none = FLIPKART (the POs from before Blinkit was added)
   poDate        String    // yyyy-MM-dd
   expiryDate    String?
   brandName     String
   clientId      String?   // the Desk client it belongs to: its logins see it on their Orders page
-  location      String?   // the Flipkart warehouse it goes to
+  location      String?   // the marketplace's warehouse it goes to
   value         Float?    // PO value in rupees
   units         Float?
   lines         Json      @default("[]") // [{ sku, name, qty, price }]
@@ -2509,7 +2510,7 @@ model FlipkartPo {
   deliveryDate  String?
   grn           Json?     // { date, no, value, units, by, at }
   dueOn         String?   // GRN date + payment days
-  paymentDays   Int       @default(30)
+  paymentDays   Int       @default(30) // from the PO's payment terms
   receipts      Json      @default("[]") // [{ id, date, amount, utr, note, settles, by, at }]
   escalatedAt   DateTime?
   escalation    Json?     // { at, by, to: [], count }
