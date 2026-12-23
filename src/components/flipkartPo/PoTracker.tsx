@@ -2,7 +2,8 @@
 
 /**
  * Marketplace POs (Flipkart Minutes and Blinkit): from the PO to the payment. Waseem's team and admins, Afaq by name. Rules: src/lib/flipkartPo/rules.ts.
- * With `client` it is that client's tab on its own page (/clients/[id]?tab=pos) and shows only its POs; without, every PO (/flipkart-pos).
+ * With `client` it is that client's tab on its own page (/clients/[id]?tab=pos) and shows only its POs; without, every PO:
+ * as a page of its own (/flipkart-pos), or `inline` as the Marketplace POs section of the Command Centre (/command-centre?view=pos).
  */
 import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -74,9 +75,9 @@ function Dialog({ title, onClose, children, wide }: { title: ReactNode; onClose:
 const Field = ({ l, children, className }: { l: string; children: ReactNode; className?: string }) => <label className={cn('block', className)}><span className={label}>{l}</span>{children}</label>;
 const Chip = ({ s }: { s: Stage }) => <span className={cn('inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium', TONE[s])}>{STAGE_LABEL[s]}</span>;
 
-export function PoTracker({ client }: { client?: Of }) { return <Suspense><FlipkartPos client={client} /></Suspense>; }
+export function PoTracker({ client, inline }: { client?: Of; inline?: boolean }) { return <Suspense><FlipkartPos client={client} inline={inline} /></Suspense>; }
 
-function FlipkartPos({ client }: { client?: Of }) {
+function FlipkartPos({ client, inline }: { client?: Of; inline?: boolean }) {
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(useSearchParams().get('po'));
@@ -106,12 +107,12 @@ function FlipkartPos({ client }: { client?: Of }) {
   const open = data.pos.find((p) => p.id === openId);
   const pos = client ? data.pos.filter((p) => p.clientId === client.id) : data.pos;
   const unlinked = client ? data.pos.filter((p) => !p.clientId).length : 0;
-  const Title = client ? 'h2' : 'h1';
+  const inside = !!client || !!inline, Title = inside ? 'h2' : 'h1';   // inside another page: that page has the h1 and the padding
   return (
-    <div className={cn('space-y-5', !client && 'p-4 md:p-6')}>
+    <div className={cn('space-y-5', !inside && 'p-4 md:p-6')}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Title className={cn(client ? 'text-base' : 'text-xl', 'font-semibold', strong)}>Marketplace POs</Title>
+          <Title className={cn(inside ? 'text-base' : 'text-xl', 'font-semibold', strong)}>Marketplace POs</Title>
           <p className={cn('text-sm', muted)}>
             Flipkart Minutes and Blinkit. PO → delivery date → GRN and slip → payment due 30 days after the GRN → paid, or escalated.{' '}
             {data.mail.connected ? data.mail.last ? `Mail last checked ${when(data.mail.last.at)}${data.mail.last.errors ? `, ${data.mail.last.errors} could not be read` : ''}.` : 'Mail not checked yet.' : 'The info@ mailbox is not connected: add POs by hand.'}

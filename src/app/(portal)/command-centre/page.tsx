@@ -8,6 +8,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/utils';
 import type { Alert, BrandView, CommandCentreData, DayLine, Period, Totals } from '@/lib/commandCentre';
 import { groupAlerts } from '@/lib/commandCentre';
+import { PoTracker } from '@/components/flipkartPo/PoTracker';
+import { AFAQ, WASEEM } from '@/lib/flipkartPo/rules';
 
 const SYMBOL: Record<string, string> = { INR: '₹', AED: 'AED ', SAR: 'SAR ', USD: '$' };
 const money = (v: number | null | undefined, cur = 'INR') => (v == null ? '—' : `${v < 0 ? '−' : ''}${SYMBOL[cur] ?? ''}${Math.abs(Math.round(v)).toLocaleString('en-IN')}`);
@@ -131,7 +133,15 @@ function BrandDetail({ b, period }: { b: BrandView; period: Period | undefined }
 export default function CommandCentrePage() {
   const { setPageTitle } = useUIStore();
   useEffect(() => { setPageTitle('Command Centre'); }, [setPageTitle]);
-  const { role } = useAuth(); const isAdmin = role === 'ADMIN';
+  const { role, user } = useAuth(); const isAdmin = role === 'ADMIN';
+  // Marketplace POs (Flipkart Minutes, Blinkit) sit here as a section for the people who run the tracker: admins, the
+  // Operations and Warehousing teams, Afaq and Waseem (canUsePos on the server). Vineeth, 23 Dec 2026: "lets keep marketplace
+  // PO session in command centre and make it available for ope team". /command-centre?view=pos opens on it.
+  const [view, setView] = useState<'brands' | 'pos'>('brands');
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('view') === 'pos') setView('pos'); }, []);
+  const { data: opsTeam } = useQuery({ queryKey: ['wms-access'], enabled: !isAdmin, queryFn: async () => { const r = await fetch('/api/wms/access'); return r.ok ? !!(await r.json()).data?.allowed : false; } });
+  const seesPos = isAdmin || !!opsTeam || user?.id === AFAQ || user?.id === WASEEM;
+  const pos = view === 'pos' && seesPos;
   const [open, setOpen] = useState<string | null>(null);
   const [only, setOnly] = useState<'all' | 'critical' | 'sales' | 'acos' | 'stale'>('all');
   const [preset, setPreset] = useState<Preset>('7d');
@@ -162,16 +172,26 @@ export default function CommandCentrePage() {
         <div>
           <h1 className="flex items-center gap-3 text-2xl font-semibold text-gray-900 dark:text-white">{brand ? <BrandLogo name={brand.name} size={40} /> : null}{brand ? brand.name : 'Command Centre'}</h1>
           <p className="mt-1 text-sm text-gray-500 dark:text-violet-300/55">
-            {brand ? `Data to ${day(brand.lastDate)}. ${pt.long} against ${pt.against}.` : `${data?.allBrands === false ? 'Your brands' : 'Every brand'}: ${pt.long.toLowerCase()} against ${pt.against}.${data?.lastRun ? ` Last morning run: ${day(data.lastRun)}.` : ''}`}
+            {pos ? 'Marketplace purchase orders for every brand.' : brand ? `Data to ${day(brand.lastDate)}. ${pt.long} against ${pt.against}.` : `${data?.allBrands === false ? 'Your brands' : 'Every brand'}: ${pt.long.toLowerCase()} against ${pt.against}.${data?.lastRun ? ` Last morning run: ${day(data.lastRun)}.` : ''}`}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {!brand ? (data?.dashboards ?? []).map((d) => <a key={d.key} className="rounded-lg bg-[#2B236C] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90" href={`/api/command-centre/dashboard/${d.key}`} target="_blank" rel="noreferrer">{d.label} ↗</a>) : brand.slug.startsWith('boat-') && data?.dashboards?.some((d) => d.key === 'boat') ? <a className="rounded-lg bg-[#2B236C] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90" href="/api/command-centre/dashboard/boat" target="_blank" rel="noreferrer">boAt full dashboard ↗</a> : null}
-          {brand ? <button className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-gray-100 dark:hover:bg-white/5" onClick={() => setOpen(null)}>← All brands</button> : null}
-          {!brand && isAdmin ? <a className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-gray-100 dark:hover:bg-white/5" href="/command-centre/pages">Dashboard pages</a> : null}
+          {pos ? null : !brand ? (data?.dashboards ?? []).map((d) => <a key={d.key} className="rounded-lg bg-[#2B236C] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90" href={`/api/command-centre/dashboard/${d.key}`} target="_blank" rel="noreferrer">{d.label} ↗</a>) : brand.slug.startsWith('boat-') && data?.dashboards?.some((d) => d.key === 'boat') ? <a className="rounded-lg bg-[#2B236C] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90" href="/api/command-centre/dashboard/boat" target="_blank" rel="noreferrer">boAt full dashboard ↗</a> : null}
+          {pos ? null : brand ? <button className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-gray-100 dark:hover:bg-white/5" onClick={() => setOpen(null)}>← All brands</button> : null}
+          {!pos && !brand && isAdmin ? <a className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-gray-100 dark:hover:bg-white/5" href="/command-centre/pages">Dashboard pages</a> : null}
         </div>
       </div>
 
+      {seesPos && !brand ? (
+        <div className="flex gap-1 border-b border-gray-200 dark:border-white/10" role="tablist" aria-label="Command Centre sections">
+          {([['brands', 'Brands'], ['pos', 'Marketplace POs']] as const).map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={(pos ? 'pos' : 'brands') === k} onClick={() => setView(k)}
+              className={cn('-mb-px border-b-2 px-4 py-2.5 text-sm font-medium', (pos ? 'pos' : 'brands') === k ? 'border-[#2B236C] text-[#2B236C] dark:border-violet-400 dark:text-violet-200' : 'border-transparent text-gray-500 hover:text-gray-800 dark:text-violet-300/55 dark:hover:text-white')}>{label}</button>
+          ))}
+        </div>
+      ) : null}
+
+      {pos ? <PoTracker inline /> : (<>
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Period">
         {PRESETS.map(([k, label]) => (
           <button key={k} aria-pressed={preset === k} onClick={() => { setPreset(k); if (k === 'custom' && !range && data?.today) setDraft({ from: `${data.today.slice(0, 8)}01`, to: data.today }); }}
@@ -222,6 +242,7 @@ export default function CommandCentrePage() {
             <AlertList alerts={alerts} onOpen={setOpen} />
           </>
         )}
+      </>)}
     </div>
   );
 }
