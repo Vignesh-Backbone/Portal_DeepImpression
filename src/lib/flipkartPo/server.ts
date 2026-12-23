@@ -10,7 +10,7 @@ import { sendEmail } from '@/lib/mailer';
 import { createNotification } from '@/lib/notifications';
 import { CASE_MAILBOX } from '@/lib/caseMail';
 import { arr, istToday, json, obj } from '@/lib/retail/server';
-import { AFAQ, WASEEM, escalationMail, stageOf, type Grn, type PoFacts, type Receipt } from './rules';
+import { AFAQ, WASEEM, clientFor, escalationMail, stageOf, type Grn, type PoFacts, type Receipt } from './rules';
 
 export class PoError extends Error { constructor(message: string, public status = 400) { super(message); } }
 export const bad = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
@@ -30,6 +30,16 @@ export const factsOf = (p: FlipkartPo): PoFacts & { id: string; poNo: string; br
   id: p.id, poNo: p.poNo, brandName: p.brandName, poDate: p.poDate, needsCheck: p.needsCheck, deliveryDate: p.deliveryDate, grn: obj<Grn>(p.grn),
   dueOn: p.dueOn, value: p.value, receipts: arr<Receipt>(p.receipts), escalatedAt: p.escalatedAt, cancelledAt: p.cancelledAt,
 });
+
+/** The client a PO is for: the one the person picked (it must exist), else the one its brand name means. */
+export async function linkClient(brandName: string, picked?: string | null): Promise<string | null> {
+  if (picked === null) return null;
+  if (picked) {
+    if (!(await prisma.client.findUnique({ where: { id: picked }, select: { id: true } }))) throw new PoError('That client was not found.');
+    return picked;
+  }
+  return clientFor(brandName, await prisma.client.findMany({ select: { id: true, name: true } }));
+}
 
 export const logLine = (by: string, text: string) => ({ at: new Date().toISOString(), by, text });
 

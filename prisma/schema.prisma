@@ -2500,6 +2500,7 @@ model FlipkartPo {
   poDate        String    // yyyy-MM-dd
   expiryDate    String?
   brandName     String
+  clientId      String?   // the Desk client it belongs to: its logins see it on their Orders page
   location      String?   // the Flipkart warehouse it goes to
   value         Float?    // PO value in rupees
   units         Float?
@@ -2524,6 +2525,7 @@ model FlipkartPo {
   updatedAt     DateTime  @updatedAt
 
   @@index([poDate])
+  @@index([clientId])
 }
 
 /// One record: whom at Flipkart Minutes an overdue payment is escalated to.

@@ -117,3 +117,42 @@ export function escalationMail(p: Pick<Named, 'poNo' | 'brandName' | 'grn' | 'du
   const html = `<div style="font:14px/1.5 Arial,sans-serif;color:#222"><p>Dear Flipkart Minutes team,</p><p>The payment for the ${esc(p.brandName)} purchase order below was due on ${long(p.dueOn!)}${late ? ` and is now ${late} day${late === 1 ? '' : 's'} late` : ''}. Please release it, or tell us the expected payment date and the reason if any amount is on hold.</p><table style="border-collapse:collapse">${rows.map(([a, b]) => `<tr><td style="border:1px solid #ddd;padding:6px 10px;color:#666">${a}</td><td style="border:1px solid #ddd;padding:6px 10px"><b>${esc(b)}</b></td></tr>`).join('')}</table><p>The GRN slip is available if you need a copy. Please share the UTR once it is paid.</p><p>Regards,<br>Backbone, on behalf of ${esc(p.brandName)}</p></div>`;
   return { subject: `Payment overdue: ${p.brandName} PO ${p.poNo}, ${rs(m.outstanding)}`, html };
 }
+
+// ── The client it belongs to, and what that client sees ─────────────────────
+
+/** A name as it is compared: "Sri Krishna Sweets Pvt. Ltd." and "Shrikrishna Sweets" are the same brand. */
+export const brandKey = (name: string) => name.toLowerCase().replace(/\b(private|pvt|limited|ltd|llp|india|foods?|products?|company|co)\b/g, '').replace(/[^a-z0-9]/g, '').replace(/sh/g, 's');
+
+/** The one client a brand name on a PO means, or null when none or more than one could be meant. */
+export function clientFor(brandName: string, clients: { id: string; name: string }[]): string | null {
+  const k = brandKey(brandName);
+  if (k.length < 3) return null;
+  const hits = clients.filter((c) => { const n = brandKey(c.name); return n.length >= 3 && (n === k || k.startsWith(n) || n.startsWith(k)); });
+  return hits.length === 1 ? hits[0].id : null;
+}
+
+export interface ClientPoRow {
+  poNo: string; poDate: string; poValue: number | null; deliveryDate: string | null; grnDate: string | null; grnNo: string | null; grnValue: number | null; dueOn: string | null;
+  payments: { date: string; amount: number; utr: string | null }[]; received: number; pending: number; deducted: number; late: number; status: string; tone: 'wait' | 'due' | 'late' | 'done' | 'off';
+}
+
+/** One PO as its brand sees it: the dates and the money, none of Backbone's notes. Null for a PO not checked yet. */
+export function clientRow(p: PoFacts & { poNo: string; poDate: string }, today: string): ClientPoRow | null {
+  const st = stageOf(p, today), m = moneyOf(p);
+  if (st === 'CHECK') return null;
+  const late = m.outstanding > 0 ? daysLate(p.dueOn, today) : 0;
+  const [status, tone]: [string, ClientPoRow['tone']] =
+    st === 'CANCELLED' ? ['Cancelled', 'off'] : st === 'DELIVERY' ? ['Delivery date awaited', 'wait'] : st === 'GRN' ? [p.deliveryDate! >= today ? 'Delivery scheduled' : 'Delivered, GRN awaited', 'wait']
+    : st === 'PAYMENT' ? ['Payment not due yet', 'wait'] : st === 'PAID' ? [m.deducted > 1 ? 'Closed with a deduction' : 'Paid', 'done']
+    : late > 0 ? [p.escalatedAt ? 'Overdue, escalated to Flipkart' : 'Payment overdue', 'late'] : ['Payment due today', 'due'];
+  return {
+    poNo: p.poNo, poDate: p.poDate, poValue: p.value, deliveryDate: p.deliveryDate, grnDate: p.grn?.date ?? null, grnNo: p.grn?.no ?? null, grnValue: p.grn?.value ?? null, dueOn: p.dueOn,
+    payments: p.receipts.map((r) => ({ date: r.date, amount: r.amount, utr: r.utr })), received: m.paid, pending: m.outstanding, deducted: m.deducted, late, status, tone,
+  };
+}
+
+/** The totals above a client's list (cancelled POs left out). */
+export function clientTotals(rows: ClientPoRow[]) {
+  const live = rows.filter((r) => r.tone !== 'off'), sum = (f: (r: ClientPoRow) => number) => r2(live.reduce((s, r) => s + f(r), 0));
+  return { pos: live.length, poValue: sum((r) => r.poValue ?? 0), grnValue: sum((r) => r.grnValue ?? 0), received: sum((r) => r.received), pending: sum((r) => r.pending), overdue: sum((r) => (r.late > 0 ? r.pending : 0)) };
+}

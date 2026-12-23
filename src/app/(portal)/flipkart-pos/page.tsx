@@ -5,22 +5,22 @@
  */
 import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Check, Download, FileText, Loader2, MailSearch, Plus, Send, Trash2, Upload, Users, X } from 'lucide-react';
+import { Check, Download, Eye, FileText, Loader2, MailSearch, Plus, Send, Trash2, Upload, Users, X } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/utils';
 import {
-  STAGES, STAGE_LABEL, WASEEM, byMonth, daysLate, dueDate, escalationMail, moneyOf, stageOf, summary, type PoFacts, type PoLine, type Stage,
+  STAGES, STAGE_LABEL, WASEEM, byMonth, clientFor, daysLate, dueDate, escalationMail, moneyOf, stageOf, summary, type PoFacts, type PoLine, type Stage,
 } from '@/lib/flipkartPo/rules';
 
 interface Po extends PoFacts {
-  id: string; poNo: string; poDate: string; expiryDate: string | null; brandName: string; location: string | null; units: number | null; lines: PoLine[]; paymentDays: number;
+  id: string; poNo: string; poDate: string; expiryDate: string | null; brandName: string; clientId: string | null; location: string | null; units: number | null; lines: PoLine[]; paymentDays: number;
   escalation: { at: string; by: string; to: string[]; count: number } | null; files: { kind: string; fileId: string; name: string; at: string; by: string }[];
   log: { at: string; by: string; text: string }[]; notes: string | null; source: 'MANUAL' | 'MAIL'; cancelReason: string | null;
 }
 interface PoSettings { contacts: string[]; autoEscalate: boolean; updatedByName: string | null }
-interface Data { pos: Po[]; settings: PoSettings; brands: string[]; mail: { connected: boolean; last: { at: string; read: number; added: number; errors: number } | null } }
+interface Data { pos: Po[]; settings: PoSettings; brands: string[]; clients: { id: string; name: string }[]; mail: { connected: boolean; last: { at: string; read: number; added: number; errors: number } | null } }
 
 const input = 'w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-white';
 const label = 'mb-1 block text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-violet-300/55';
@@ -117,10 +117,10 @@ function FlipkartPos() {
           <button className={primary} onClick={() => setDialog('new')}><Plus className="h-4 w-4" /> Add PO</button>
         </div>
       </div>
-      <Board pos={data.pos} onOpen={setOpenId} />
-      {dialog === 'new' && <Dialog title="Add a Flipkart PO" onClose={closeDialog}><PoForm brands={data.brands} onSaved={(p) => { upsert(p); setDialog(null); setOpenId(p.id); }} /></Dialog>}
+      <Board pos={data.pos} clients={data.clients} onOpen={setOpenId} />
+      {dialog === 'new' && <Dialog title="Add a Flipkart PO" onClose={closeDialog}><PoForm brands={data.brands} clients={data.clients} onSaved={(p) => { upsert(p); setDialog(null); setOpenId(p.id); }} /></Dialog>}
       {dialog === 'contacts' && <Contacts s={data.settings} onClose={closeDialog} onSaved={(settings) => { setData({ ...data, settings }); setDialog(null); }} />}
-      {open && <PoView key={open.id} p={open} brands={data.brands} contacts={data.settings.contacts} onClose={close} onChange={upsert} onStale={load} />}
+      {open && <PoView key={open.id} p={open} brands={data.brands} clients={data.clients} contacts={data.settings.contacts} onClose={close} onChange={upsert} onStale={load} />}
     </div>
   );
 }
@@ -129,13 +129,15 @@ function FlipkartPos() {
 
 const FILTERS: Record<string, Stage[]> = { DELIVERY: ['CHECK', 'DELIVERY'], GRN: ['GRN'], OWED: ['PAYMENT', 'DUE', 'ESCALATE', 'ESCALATED'], LATE: ['DUE', 'ESCALATE', 'ESCALATED'] };
 
-function Board({ pos, onOpen }: { pos: Po[]; onOpen: (id: string) => void }) {
+function Board({ pos, clients, onOpen }: { pos: Po[]; clients: Data['clients']; onOpen: (id: string) => void }) {
   const [filter, setFilter] = useState('OPEN');
-  const [brand, setBrand] = useState('');
+  // ?brand=Shrikrishna Sweets opens the page on one brand
+  const [brand, setBrand] = useState(useSearchParams().get('brand') ?? '');
   const [q, setQ] = useState('');
   const now = today();
   const mine = useMemo(() => pos.filter((p) => !brand || p.brandName === brand), [pos, brand]);
   const s = summary(mine, now), months = byMonth(mine);
+  const clientIds = [...new Set(mine.map((p) => p.clientId))], client = brand && clientIds.length === 1 ? clients.find((c) => c.id === clientIds[0]) : undefined;
   const shown = mine.filter((p) => {
     const st = stageOf(p, now);
     const inStage = filter === 'ALL' ? true : filter === 'OPEN' ? st !== 'PAID' && st !== 'CANCELLED' : FILTERS[filter] ? FILTERS[filter].includes(st) : st === filter;
@@ -151,8 +153,8 @@ function Board({ pos, onOpen }: { pos: Po[]; onOpen: (id: string) => void }) {
   ];
   const csv = () => {
     const cell = (v: unknown) => { const t = String(v ?? ''); return `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`; };
-    const rows = [['PO', 'Brand', 'PO date', 'Deliver to', 'PO value', 'Delivery date', 'GRN date', 'GRN no', 'GRN value', 'Due on', 'Received', 'Pending', 'Days late', 'Status'],
-      ...shown.map((p) => { const m = moneyOf(p); return [p.poNo, p.brandName, p.poDate, p.location, p.value, p.deliveryDate, p.grn?.date, p.grn?.no, p.grn?.value, p.dueOn, m.paid, m.outstanding, m.outstanding ? daysLate(p.dueOn, now) : 0, STAGE_LABEL[stageOf(p, now)]]; })];
+    const rows = [['PO', 'Brand', 'PO date', 'Deliver to', 'PO value', 'Delivery date', 'GRN date', 'GRN no', 'GRN value', 'Due on', 'Received', 'Payments', 'Pending', 'Days late', 'Status'],
+      ...shown.map((p) => { const m = moneyOf(p); return [p.poNo, p.brandName, p.poDate, p.location, p.value, p.deliveryDate, p.grn?.date, p.grn?.no, p.grn?.value, p.dueOn, m.paid, p.receipts.map((r) => `${r.amount} on ${r.date}`).join('; '), m.outstanding, m.outstanding ? daysLate(p.dueOn, now) : 0, STAGE_LABEL[stageOf(p, now)]]; })];
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\n')], { type: 'text/csv' }));
     a.download = `flipkart-pos-${now}.csv`; a.click(); URL.revokeObjectURL(a.href);
@@ -171,18 +173,19 @@ function Board({ pos, onOpen }: { pos: Po[]; onOpen: (id: string) => void }) {
       <div className="flex flex-wrap items-center gap-2">
         <input className={cn(input, 'max-w-56')} placeholder="PO, brand or warehouse" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className={cn(input, 'max-w-52')} aria-label="Brand" value={brand} onChange={(e) => setBrand(e.target.value)}>
-          <option value="">All brands</option>{[...new Set(pos.map((p) => p.brandName))].sort().map((b) => <option key={b}>{b}</option>)}
+          <option value="">All brands</option>{[...new Set([...pos.map((p) => p.brandName), ...(brand ? [brand] : [])])].sort().map((b) => <option key={b}>{b}</option>)}
         </select>
         <select className={cn(input, 'max-w-52')} aria-label="Status" value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="OPEN">All open</option><option value="ALL">Everything</option>
           {FILTERS[filter] && !(filter in STAGE_LABEL) && <option value={filter}>{filter === 'OWED' ? 'Flipkart owes' : 'Overdue'}</option>}
           {STAGES.map((x) => <option key={x} value={x}>{x === 'DELIVERY' ? 'Check / delivery date needed' : STAGE_LABEL[x]}</option>)}
         </select>
-        <button className={cn(ghost, 'ml-auto')} onClick={csv} disabled={!shown.length}><Download className="h-4 w-4" /> CSV</button>
+        {client && <a className={cn(ghost, 'ml-auto')} href={`/client/orders?as=${encodeURIComponent(client.id)}`} target="_blank" rel="noopener"><Eye className="h-4 w-4" /> What {client.name} sees</a>}
+        <button className={cn(ghost, !client && 'ml-auto')} onClick={csv} disabled={!shown.length}><Download className="h-4 w-4" /> CSV</button>
       </div>
       <div className={cn(card, 'overflow-x-auto')}>
-        <table className="w-full min-w-[900px]">
-          <thead><tr>{['PO', 'Brand', 'PO value', 'Delivery', 'GRN', 'Due on', 'Pending', 'Status'].map((h) => <th key={h} className={cn(th, (h === 'PO value' || h === 'Pending') && 'text-right')}>{h}</th>)}</tr></thead>
+        <table className="w-full min-w-[1040px]">
+          <thead><tr>{['PO', 'Brand', 'PO value', 'Delivery', 'GRN', 'GRN value', 'Due on', 'Received', 'Pending', 'Status'].map((h) => <th key={h} className={cn(th, /value|Pending/.test(h) && 'text-right')}>{h}</th>)}</tr></thead>
           <tbody>
             {shown.map((p) => {
               const st = stageOf(p, now), m = moneyOf(p), late = m.outstanding ? daysLate(p.dueOn, now) : 0;
@@ -192,14 +195,16 @@ function Board({ pos, onOpen }: { pos: Po[]; onOpen: (id: string) => void }) {
                   <td className={td}>{p.brandName}<span className={cn('block max-w-56 truncate text-xs', muted)}>{p.location}</span></td>
                   <td className={cn(td, 'text-right tabular-nums')}>{rs(p.value)}</td>
                   <td className={td}>{day(p.deliveryDate) || <span className={muted}>Not set</span>}</td>
-                  <td className={td}>{day(p.grn?.date)}{p.grn && <span className={cn('block text-xs', muted)}>{rs(p.grn.value)}</span>}</td>
+                  <td className={td}>{day(p.grn?.date)}{p.grn?.no && <span className={cn('block text-xs', muted)}>{p.grn.no}</span>}</td>
+                  <td className={cn(td, 'text-right tabular-nums')}>{rs(p.grn?.value)}</td>
                   <td className={td}>{day(p.dueOn)}{late > 0 && <span className="block text-xs text-red-600 dark:text-red-400">{late} day{late === 1 ? '' : 's'} late</span>}</td>
+                  <td className={td}>{p.receipts.map((r) => <span key={r.id} className="block whitespace-nowrap tabular-nums">{rs(r.amount)} <span className={muted}>on {day(r.date)}</span></span>)}{m.deducted > 1 && <span className="block text-xs text-amber-700 dark:text-amber-300">{rs(m.deducted)} deducted</span>}</td>
                   <td className={cn(td, 'text-right tabular-nums')}>{p.grn ? rs(m.outstanding) : ''}</td>
                   <td className={td}><Chip s={st} /></td>
                 </tr>
               );
             })}
-            {!shown.length && <tr><td colSpan={8} className={cn(td, 'py-8 text-center', muted)}>{pos.length ? 'No PO matches.' : 'No Flipkart PO yet. Add one, or check the mail.'}</td></tr>}
+            {!shown.length && <tr><td colSpan={10} className={cn(td, 'py-8 text-center', muted)}>{pos.length ? 'No PO matches.' : 'No Flipkart PO yet. Add one, or check the mail.'}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -222,14 +227,17 @@ function Board({ pos, onOpen }: { pos: Po[]; onOpen: (id: string) => void }) {
 
 // ── Adding and correcting a PO ───────────────────────────────────────────────
 
-function PoForm({ p, brands, onSaved }: { p?: Po; brands: string[]; onSaved: (p: Po) => void }) {
+function PoForm({ p, brands, clients, onSaved }: { p?: Po; brands: string[]; clients: Data['clients']; onSaved: (p: Po) => void }) {
+  // the client is found from the brand name until the person picks one
+  const [picked, setPicked] = useState<string | null | undefined>(p ? p.clientId : undefined);
   const [f, setF] = useState({ poNo: p?.poNo ?? '', poDate: p?.poDate ?? today(), expiryDate: p?.expiryDate ?? '', brandName: p?.brandName ?? '', location: p?.location ?? '', value: p?.value != null ? String(p.value) : '', units: p?.units != null ? String(p.units) : '', notes: p?.notes ?? '', deliveryDate: '' });
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const clientId = picked !== undefined ? picked : clientFor(f.brandName, clients);
   const save = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true);
-    const body = { poNo: f.poNo, poDate: f.poDate, expiryDate: nul(f.expiryDate), brandName: f.brandName, location: nul(f.location), value: numOr(f.value), units: numOr(f.units), notes: nul(f.notes) };
+    const body = { poNo: f.poNo, poDate: f.poDate, expiryDate: nul(f.expiryDate), brandName: f.brandName, clientId, location: nul(f.location), value: numOr(f.value), units: numOr(f.units), notes: nul(f.notes) };
     try {
       let saved = p ? await api<Po>(`/api/flipkart-pos/${p.id}`, { method: 'PATCH', body: { action: 'edit', ...body } }) : await api<Po>('/api/flipkart-pos', { method: 'POST', body: { ...body, deliveryDate: nul(f.deliveryDate) } });
       if (file) {
@@ -243,6 +251,7 @@ function PoForm({ p, brands, onSaved }: { p?: Po; brands: string[]; onSaved: (p:
     <form onSubmit={save} className="grid gap-3 sm:grid-cols-2">
       <Field l="PO number"><input required className={input} value={f.poNo} onChange={set('poNo')} /></Field>
       <Field l="Brand"><input required className={input} list="fk-brands" value={f.brandName} onChange={set('brandName')} /><datalist id="fk-brands">{brands.map((b) => <option key={b} value={b} />)}</datalist></Field>
+      <Field l="Client (sees it on its Orders page)" className="sm:col-span-2"><select className={input} value={clientId ?? ''} onChange={(e) => setPicked(e.target.value || null)}><option value="">Not a Desk client</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
       <Field l="PO date"><input required type="date" className={input} value={f.poDate} onChange={set('poDate')} /></Field>
       <Field l="PO expires on"><input type="date" className={input} value={f.expiryDate} onChange={set('expiryDate')} /></Field>
       <Field l="PO value (₹, with GST)"><input type="number" min="0.01" step="0.01" className={input} value={f.value} onChange={set('value')} /></Field>
@@ -260,7 +269,7 @@ function PoForm({ p, brands, onSaved }: { p?: Po; brands: string[]; onSaved: (p:
 
 const FILE_LABEL: Record<string, string> = { PO: 'PO', GRN_SLIP: 'GRN slip', PAYMENT: 'Payment advice', OTHER: 'Other' };
 
-function PoView({ p, brands, contacts, onClose, onChange, onStale }: { p: Po; brands: string[]; contacts: string[]; onClose: () => void; onChange: (p: Po) => void; onStale: () => Promise<void> }) {
+function PoView({ p, brands, clients, contacts, onClose, onChange, onStale }: { p: Po; brands: string[]; clients: Data['clients']; contacts: string[]; onClose: () => void; onChange: (p: Po) => void; onStale: () => Promise<void> }) {
   const now = today(), st = stageOf(p, now), m = moneyOf(p), late = daysLate(p.dueOn, now);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<'edit' | 'grn' | 'escalate' | 'cancel' | null>(null);
@@ -304,10 +313,11 @@ function PoView({ p, brands, contacts, onClose, onChange, onStale }: { p: Po; br
         )}
         {st === 'CANCELLED' && <div className={cn(box, 'flex flex-wrap items-center justify-between gap-3 text-sm', muted)}>Cancelled: {p.cancelReason}<button className={ghost} disabled={busy} onClick={() => void act({ action: 'reopen' }, 'PO opened again')}>Open again</button></div>}
 
-        {mode === 'edit' ? <div className={box}><PoForm p={p} brands={brands} onSaved={(x) => { onChange(x); setMode(null); }} /></div> : (
+        {mode === 'edit' ? <div className={box}><PoForm p={p} brands={brands} clients={clients} onSaved={(x) => { onChange(x); setMode(null); }} /></div> : (
           <div className={box}>
             <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
               {([['PO date', day(p.poDate)], ['Expires', day(p.expiryDate)], ['PO value', rs(p.value)], ['Units', p.units?.toLocaleString('en-IN')]] as const).map(([a, b]) => <div key={a}><dt className={cn('text-xs', muted)}>{a}</dt><dd className={strong}>{b || 'Not given'}</dd></div>)}
+              <div className="col-span-2 sm:col-span-4"><dt className={cn('text-xs', muted)}>Client</dt><dd className={strong}>{clients.find((c) => c.id === p.clientId)?.name ?? <span className="text-amber-700 dark:text-amber-300">Not linked to a client: it will not show on a client&apos;s Orders page</span>}</dd></div>
               <div className="col-span-2 sm:col-span-4"><dt className={cn('text-xs', muted)}>Flipkart warehouse</dt><dd className={strong}>{p.location || 'Not given'}</dd></div>
               {p.notes && <div className="col-span-2 sm:col-span-4"><dt className={cn('text-xs', muted)}>Notes</dt><dd className={cn('whitespace-pre-wrap', strong)}>{p.notes}</dd></div>}
             </dl>

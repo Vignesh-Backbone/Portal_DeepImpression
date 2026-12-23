@@ -11,7 +11,7 @@ import { getAttachments, getMessage, listMessages, loadCaseMail, saveCaseMail } 
 import { sniffFile } from '@/lib/fileSafety';
 import { json } from '@/lib/retail/server';
 import { AFAQ, WASEEM, cleanPoNo, type PoLine } from './rules';
-import { logLine, savePoFile, tell, type PoFile } from './server';
+import { linkClient, logLine, savePoFile, tell, type PoFile } from './server';
 
 const MODEL = process.env.PO_MAIL_MODEL || 'claude-opus-5-6';
 export const PO_QUERY = (days: number) =>
@@ -123,7 +123,7 @@ export async function scanPoMail(days = 3, budgetMs = 12_000): Promise<PoScan> {
     }
     const log = [logLine(by, `Read from the mail "${mail.subject}"`), ...(po.poDate ? [] : [logLine(by, 'The PO date was not found: the date of the mail is used')]), ...(missed.length ? [logLine(by, `Could not save to Drive: ${missed.join(', ')}`)] : [])];
     const row = await prisma.flipkartPo.create({ data: {
-      poNo: po.poNo, poDate, expiryDate: po.expiryDate, brandName: po.brand ?? 'Brand not stated', location: po.location, value: po.value, units: po.units, lines: json(po.lines), needsCheck: true,
+      poNo: po.poNo, poDate, expiryDate: po.expiryDate, brandName: po.brand ?? 'Brand not stated', clientId: po.brand ? await linkClient(po.brand) : null, location: po.location, value: po.value, units: po.units, lines: json(po.lines), needsCheck: true,
       files: json(saved), log: json(log), source: 'MAIL', mailId: mail.id, createdByName: by,
     } });
     out.added.push(po.poNo);

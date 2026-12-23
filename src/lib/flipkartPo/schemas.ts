@@ -6,6 +6,8 @@ export const poFields = z.object({
   poDate: isoDay,
   expiryDate: isoDay.nullish(),
   brandName: z.string().trim().min(1, 'Give the brand.').max(80),
+  /** The Desk client; left out = found from the brand name, null = none */
+  clientId: z.string().trim().min(1).max(40).nullish(),
   location: z.string().trim().max(200).nullish(),
   value: z.number().positive('The PO value must be more than 0.').max(1e10).nullish(),
   units: z.number().positive().max(1e8).nullish(),

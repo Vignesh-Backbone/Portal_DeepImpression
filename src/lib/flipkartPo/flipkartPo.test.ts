@@ -74,3 +74,27 @@ describe('Flipkart POs in mails', () => {
     expect(cleanPoNo(' ab 1 ')).toBe('AB1');
   });
 });
+
+import { brandKey, clientFor, clientRow, clientTotals } from './rules';
+describe('a PO and its client', () => {
+  const clients = [{ id: 'sk', name: 'Shrikrishna Sweets' }, { id: 'dh', name: 'Double Horse' }, { id: 's1', name: 'Salpido' }, { id: 's2', name: 'Salpido UAE' }];
+  it('finds the client from the name on the PO, and none when unsure', () => {
+    expect(brandKey('Sri Krishna Sweets Pvt. Ltd.')).toBe(brandKey('Shrikrishna Sweets'));
+    expect(clientFor('SRI KRISHNA SWEETS PRIVATE LIMITED', clients)).toBe('sk');
+    expect(clientFor('Double Horse Foods', clients)).toBe('dh');
+    expect(clientFor('Salpido', clients)).toBeNull();      // two clients could be meant
+    expect(clientFor('Someone Else', clients)).toBeNull();
+    expect(clientFor('Pvt Ltd', clients)).toBeNull();
+  });
+  it('shows the client the dates and the money, and hides an unchecked PO', () => {
+    expect(clientRow(po({ needsCheck: true }), '2026-12-10')).toBeNull();
+    expect(clientRow(po({ grn: null, dueOn: null }), '2026-11-29')).toMatchObject({ status: 'Delivery scheduled', grnValue: null, pending: 0 });
+    expect(clientRow(po({ grn: null, dueOn: null }), '2026-12-02')?.status).toBe('Delivered, GRN awaited');
+    expect(clientRow(po(), '2026-12-31')).toMatchObject({ status: 'Payment due today', late: 0, pending: 1000 });
+    expect(clientRow(po({ escalatedAt: 'x', receipts: [paid(400)] }), '2027-01-03')).toMatchObject({
+      status: 'Overdue, escalated to Flipkart', late: 3, poValue: 1200, grnValue: 1000, dueOn: '2026-12-31', received: 400, pending: 600, payments: [{ date: '2026-12-20', amount: 400, utr: null }] });
+    expect(clientRow(po({ receipts: [paid(900, true)] }), '2027-01-03')).toMatchObject({ status: 'Closed with a deduction', deducted: 100, late: 0 });
+    const rows = [po(), po({ receipts: [paid(1000)] }), po({ cancelledAt: 'x' })].map((p) => clientRow(p, '2027-01-03')!);
+    expect(clientTotals(rows)).toEqual({ pos: 2, poValue: 2400, grnValue: 2000, received: 1000, pending: 1000, overdue: 1000 });
+  });
+});

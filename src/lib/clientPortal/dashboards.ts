@@ -19,6 +19,9 @@ export function dashboardsFor(names: string[]): { key: string; label: string; ab
   ];
 }
 
+/** Does the client sell to Flipkart Minutes on purchase orders? Its logins then get the Orders page even before the first PO. */
+export const sellsOnPos = (names: string[]) => Object.keys(MARKET).some((slug) => slugMatches(slug, names) && MARKET[slug].platforms.includes('Flipkart Minutes'));
+
 /** The country a brand's daily figures are for, from their currency. */
 const CURRENCY_REGION: Record<string, string> = { INR: 'India', AED: 'UAE', SAR: 'KSA' };
 export const regionOfCurrency = (currency?: string | null) => (currency ? CURRENCY_REGION[currency.toUpperCase()] ?? null : null);

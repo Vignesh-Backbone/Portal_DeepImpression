@@ -15,7 +15,7 @@ vi.mock('@/lib/google/gmail', () => ({
   getAttachments: async (id: string) => h.mails[id].files.map((name) => ({ name, data: Buffer.from('%PDF-1.4') })),
 }));
 vi.mock('./server', () => ({
-  logLine: (by: string, text: string) => ({ by, text }), tell: async (...a: unknown[]) => { h.told.push(a); },
+  logLine: (by: string, text: string) => ({ by, text }), linkClient: async (b: string) => `client of ${b}`, tell: async (...a: unknown[]) => { h.told.push(a); },
   savePoFile: async (_p: unknown, kind: string, name: string) => ({ kind, name, fileId: name }),
 }));
 import { scanPoMail } from './mail';
@@ -32,7 +32,7 @@ describe('scanPoMail', () => {
     expect(await scanPoMail()).toMatchObject({ read: 1, added: ['FK1001'], errors: [] });
     expect(h.rows).toHaveLength(1);
     // no date on the PO: the mail's day in India
-    expect(h.rows[0]).toMatchObject({ poNo: 'FK1001', poDate: '2026-12-22', needsCheck: true, source: 'MAIL', files: [{ name: 'PO.pdf' }] });
+    expect(h.rows[0]).toMatchObject({ poNo: 'FK1001', poDate: '2026-12-22', needsCheck: true, source: 'MAIL', clientId: 'client of B', files: [{ name: 'PO.pdf' }] });
     expect(h.told).toHaveLength(1);
     expect(h.create.mock.calls[0][0].messages[0].content[0].type).toBe('document');
     await scanPoMail();
