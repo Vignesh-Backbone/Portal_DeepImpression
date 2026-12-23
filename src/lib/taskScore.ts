@@ -10,12 +10,15 @@
  */
 import { dayKey } from '@/lib/taskGrid';
 
-/** Never ranked or listed on the Task Scoreboard or the Top performers wall: Vineeth (the founder) and Anju (COO).
+/** Never ranked or listed on the Task Scoreboard or the Top performers wall: Vineeth (the founder), Anju (COO)
+ *  and Prejith (Adviser).
  *  Vineeth, 14 Dec 2026: "no need to add vineeth in any leader dashboards for task completion and updation";
- *  23 Dec 2026: "lets remove Anju also from the Task score card". Tasks they share still count for the others on them. */
+ *  23 Dec 2026: "lets remove Anju also from the Task score card" and "remove Prejith also from the Task scoreboard".
+ *  Tasks they share still count for the others on them. */
 export const NOT_RANKED: ReadonlySet<string> = new Set([
   'cmx9vaffz0000qt851pq2qa1v', // Vineeth T A
   'c493nlazeaubf233ra73l5a5o', // Anju Nair
+  'cmxfm3hf80001iz2wm4l2cweo', // Prejith Narayan
 ]);
 
 export const FINISHED = ['DONE', 'CLOSED', 'VERIFIED'] as const;

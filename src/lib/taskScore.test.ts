@@ -139,7 +139,7 @@ describe('periods', () => {
 });
 
 describe('NOT_RANKED', () => {
-  it('leaves Vineeth and Anju off the scoreboard, and nobody else', () => {
-    expect([...NOT_RANKED].sort()).toEqual(['c493nlazeaubf233ra73l5a5o', 'cmx9vaffz0000qt851pq2qa1v']);
+  it('leaves Vineeth, Anju and Prejith off the scoreboard, and nobody else', () => {
+    expect([...NOT_RANKED].sort()).toEqual(['c493nlazeaubf233ra73l5a5o', 'cmx9vaffz0000qt851pq2qa1v', 'cmxfm3hf80001iz2wm4l2cweo']);
   });
 });
