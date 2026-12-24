@@ -11,6 +11,9 @@ import { SignOutButton } from './SignOutButton';
 import { Message } from './Frame';
 import { dailyLog, windowStart } from '@/lib/clientDaily';
 import { isClosed } from '@/lib/brandCases';
+import { istToday } from '@/lib/retail/server';
+import { clientRow, clientTotals, type ClientPoRow } from '@/lib/flipkartPo/rules';
+import { factsOf } from '@/lib/flipkartPo/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -68,6 +71,11 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
     ...(s.jobs > 0 ? [{ label: 'Jobs finished for you', value: String(s.jobs), sub: `by ${s.people} ${s.people === 1 ? 'person' : 'people'} on your team` }] : []),
   ].slice(0, 3);
   const latest = wins.slice(0, 3);
+  // Flipkart Minutes and Blinkit POs from the PO to the payment, for a client that sells on POs: the same figures as its
+  // Orders page. Vineeth, 24 Dec 2026: "i cant see the PO to payment session in srikrishna Sweets client dashboard".
+  const today = istToday();
+  const po = client.orders ? clientTotals((await prisma.flipkartPo.findMany({ where: { clientId: client.id }, orderBy: { poDate: 'desc' }, take: 500 })).map((p) => clientRow(factsOf(p), today)).filter((r): r is ClientPoRow => !!r)) : null;
+  const rupees = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 
   return (
     <>
@@ -138,6 +146,22 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
             </Link>
           )}
         </div>
+
+        {po && (<>
+          <div className="mt-10 flex items-baseline justify-between"><h2 className="text-sm font-semibold text-gray-900">Purchase orders to payment</h2><Link href={`/client/orders${q}`} className="text-sm text-[#2B246D] hover:underline">See every order</Link></div>
+          <Link href={`/client/orders${q}`} className="mt-3 block rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition hover:border-[#2B246D]/40 hover:shadow-md">
+            <ol className="grid grid-cols-2 gap-4 md:grid-cols-5">
+              {([['Ordered', rupees(po.poValue), `${po.pos} purchase order${po.pos === 1 ? '' : 's'}`], ['Received by the marketplace', rupees(po.grnValue), 'GRN value'], ['Paid to you', rupees(po.received), 'so far'], ['Pending', rupees(po.pending), 'on received goods'], ['Overdue', rupees(po.overdue), 'past the due date']] as const).map(([l, v, sub], i) => (
+                <li key={l} className={i > 0 ? 'md:border-l md:border-gray-100 md:pl-4' : ''}>
+                  <p className="text-[11px] uppercase tracking-wider text-gray-500">{i < 3 ? `${i + 1}. ` : ''}{l}</p>
+                  <p className={`mt-1 text-xl font-semibold tabular-nums ${i === 4 && po.overdue > 0 ? 'text-red-600' : 'text-gray-900'}`}>{v}</p>
+                  <p className="text-xs text-gray-500">{sub}</p>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-4 text-sm text-gray-600">{po.pos ? 'Your Flipkart Minutes and Blinkit orders: each PO, its delivery, the GRN, the payment due date and every payment received.' : 'Your Flipkart Minutes and Blinkit purchase orders will show here from the first one: the PO, its delivery, the GRN, the payment due date and every payment received.'}</p>
+          </Link>
+        </>)}
 
         <div className="mt-10 flex items-baseline justify-between"><h2 className="text-sm font-semibold text-gray-900">This week at Backbone</h2><Link href={`/client/daily${q}`} className="text-sm text-[#2B246D] hover:underline">Day by day</Link></div>
         <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-3">
