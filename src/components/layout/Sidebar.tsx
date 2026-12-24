@@ -31,6 +31,7 @@ import { useUIStore } from '@/store/useUIStore';
 import { useAuth } from '@/hooks/useAuth';
 import { SidebarItem, isActivePath } from './SidebarItem';
 import { useAgreementsAccess } from '@/components/agreements/access';
+import { useFinanceAccess } from '@/components/finance/AccessGate';
 
 // ── Nav structure ─────────────────────────────────────────────────────────────
 
@@ -64,7 +65,7 @@ const NAV_GROUPS: NavGroup[] = [
     { label: 'Chat', href: '/chat', icon: MessageCircle },
     { label: 'Announcements', href: '/communication', icon: Megaphone },
   ] },
-  // Admins always see these two; anyone else only if an admin gave them access (see /api/finance/access)
+  // Sales Funnel: admins, and anyone an admin gave it to. Finance: only the owner and the people he named (see /api/finance/access)
   { key: 'BUSINESS', label: 'Business', items: [
     { label: 'Sales Funnel', href: '/sales',   icon: Filter, module: 'sales' },
     { label: 'Finance',      href: '/finance', icon: Wallet, module: 'finance' },
@@ -197,10 +198,11 @@ export function Sidebar() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const moduleAccess = (((session?.user as any)?.moduleAccess ?? []) as string[]);
   const { data: agreements } = useAgreementsAccess();
+  const { data: finance } = useFinanceAccess();
   const groups = NAV_GROUPS
     .filter((g) => !g.adminOnly || isAdmin)
-    // Items tied to a module (Sales Funnel, Finance) show for admins, and for anyone an admin gave access to
-    .map((g) => ({ ...g, items: g.items.filter((i) => (i.module === 'agreements' ? !!agreements?.allowed : i.module === 'activity' ? moduleAccess.includes('activity') : !i.module || isAdmin || (i.module === 'sales' && moduleAccess.includes('sales')))) }))
+    // Items tied to a module show only for the people that module allows
+    .map((g) => ({ ...g, items: g.items.filter((i) => (i.module === 'agreements' ? !!agreements?.allowed : i.module === 'finance' ? !!finance?.finance : i.module === 'activity' ? moduleAccess.includes('activity') : !i.module || isAdmin || (i.module === 'sales' && moduleAccess.includes('sales')))) }))
     .filter((g) => g.items.length > 0)
     // The work pages sit at the top for everyone who has them: Dashboard, Task Board, Command Centre, My Brands, Warehouse
     .map((g) => (g.key === 'MAIN'

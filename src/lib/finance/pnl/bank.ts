@@ -30,7 +30,11 @@ export function parseBankStatement(rows: Rows): BankStatement {
     const date = toDay(row[h.col.date]);
     if (!date) continue;
     let w = 0, d = 0;
-    if (wd >= 0 && dp >= 0) { w = Math.abs(toNum(row[wd]) ?? 0); d = Math.abs(toNum(row[dp]) ?? 0); }
+    if (wd >= 0 && dp >= 0) {
+      // A minus sign means the opposite: banks show a reversed card charge as a negative withdrawal, which is money back.
+      const rw = toNum(row[wd]) ?? 0, rd = toNum(row[dp]) ?? 0;
+      w = Math.max(rw, 0) + Math.max(-rd, 0); d = Math.max(rd, 0) + Math.max(-rw, 0);
+    }
     else {
       const a = Math.abs(toNum(row[amt]) ?? 0);
       if (/^d/i.test(String(row[drcr] ?? '').trim())) w = a; else d = a;

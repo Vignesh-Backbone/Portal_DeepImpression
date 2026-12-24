@@ -6,8 +6,8 @@ import { hasModule, type FinanceModule, type FinanceUser } from '@/lib/finance/s
 
 /**
  * The guard for every Sales Funnel and Finance route.
- *  - Admins are always allowed, and see everything.
- *  - Anyone else must have been given that module by an admin, and then sees only their own records.
+ *  - Sales Funnel: admins are always allowed and see everything; anyone else must have been given it, and sees only their own records.
+ *  - Finance: only the owner and the people he has named (see scope.ts). They all see everything. Admin alone is not enough.
  *  - Never for API tokens (these hold money data), so an MCP token cannot read it.
  */
 export async function requireFinance(module: FinanceModule): Promise<{ user: FinanceUser; error: null } | { user: null; error: NextResponse }> {
@@ -17,12 +17,9 @@ export async function requireFinance(module: FinanceModule): Promise<{ user: Fin
   const a = await requireAuth();
   if (a.error) return { user: null, error: a.error };
 
-  const isAdmin = a.user.role === 'ADMIN';
-  if (!isAdmin) {
-    const row = await prisma.user.findUnique({ where: { id: a.user.id }, select: { moduleAccess: true, isActive: true } });
-    if (!row?.isActive || !hasModule({ role: a.user.role, moduleAccess: row.moduleAccess }, module)) {
-      return { user: null, error: NextResponse.json({ error: 'You do not have access to this section.' }, { status: 403 }) };
-    }
+  const row = await prisma.user.findUnique({ where: { id: a.user.id }, select: { moduleAccess: true, isActive: true, email: true } });
+  if (!row?.isActive || !hasModule({ role: a.user.role, moduleAccess: row.moduleAccess, email: row.email }, module)) {
+    return { user: null, error: NextResponse.json({ error: 'You do not have access to this section.' }, { status: 403 }) };
   }
-  return { user: { id: a.user.id, isAdmin }, error: null };
+  return { user: { id: a.user.id, isAdmin: module === 'finance' || a.user.role === 'ADMIN' }, error: null };
 }

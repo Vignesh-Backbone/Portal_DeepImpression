@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addMonths, daysUntil, forecast, monthlyEquivalent, needsReminder, nextRenewalAfter, renewalsBetween, totals, type SubLike } from './subscriptions';
 import { followUpStatus, leadNeedsReminder, summarize } from './funnel';
-import { canSeeLead, canSeeOwn, cleanModules, hasModule, leadScope, ownScope } from './scope';
+import { canSeeLead, canSeeOwn, cleanModules, hasModule, leadScope, ownScope, FINANCE_OWNER } from './scope';
 
 const sub = (over: Partial<SubLike> = {}): SubLike => ({ id: 's1', name: 'Canva', amount: 1200, cycle: 'MONTHLY', nextRenewal: '2026-11-05', status: 'ACTIVE', remindDaysBefore: 7, remindedFor: null, ...over });
 
@@ -113,12 +113,18 @@ describe('who sees which records', () => {
     expect(canSeeLead(staff, { createdById: 'a1', ownerId: 'a1' })).toBe(false);
     expect(canSeeLead(staff, { createdById: 'a1' })).toBe(false);
   });
-  it('gives admins both sections and others only what they were given', () => {
-    expect(hasModule({ role: 'ADMIN' }, 'finance')).toBe(true);
+  it('gives admins the sales funnel, and others only what they were given', () => {
+    expect(hasModule({ role: 'ADMIN' }, 'sales')).toBe(true);
     expect(hasModule({ role: 'EMPLOYEE', moduleAccess: [] }, 'sales')).toBe(false);
     expect(hasModule({ role: 'EMPLOYEE', moduleAccess: ['sales'] }, 'sales')).toBe(true);
-    expect(hasModule({ role: 'EMPLOYEE', moduleAccess: ['sales'] }, 'finance')).toBe(false);
     expect(hasModule({ role: 'EMPLOYEE' }, 'sales')).toBe(false);
+  });
+  it('opens Finance only to the owner and the people he named, admin or not', () => {
+    expect(hasModule({ role: 'ADMIN', email: 'someone@example.test' }, 'finance')).toBe(false);
+    expect(hasModule({ role: 'ADMIN', email: ` ${FINANCE_OWNER.toUpperCase()} ` }, 'finance')).toBe(true);
+    expect(hasModule({ role: 'EMPLOYEE', moduleAccess: ['finance'], email: 'accountant@example.test' }, 'finance')).toBe(true);
+    expect(hasModule({ role: 'ADMIN', moduleAccess: ['finance'] }, 'finance')).toBe(true);
+    expect(hasModule({ role: 'EMPLOYEE', moduleAccess: ['sales'] }, 'finance')).toBe(false);
   });
   it('ignores unknown section names and repeats', () => {
     expect(cleanModules(['finance', 'sales', 'sales', 'payroll', 7])).toEqual(['sales', 'finance']);

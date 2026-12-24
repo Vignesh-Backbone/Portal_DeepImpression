@@ -2026,8 +2026,10 @@ model FinDoc {
 
 model FinUpload {
   id             String   @id @default(cuid()) @map("_id")
-  kind           String   // PLAN | TALLY | BANK
+  kind           String   // PLAN | TALLY | BANK | PAYROLL
   account        String?
+  month          String?  // PAYROLL: the salary month, yyyy-MM
+  fileId         String?  // the file as uploaded, kept in the finance store (Google Drive)
   fileName       String
   rows           Int
   replaced       Int      @default(0)
@@ -2543,4 +2545,34 @@ model FlipkartPoSettings {
   autoEscalate  Boolean  @default(false) // send by itself, else a person clicks
   updatedByName String?
   updatedAt     DateTime @updatedAt
+}
+
+// Finance (src/lib/finance/books): one person's line in a month's salary register, as downloaded from Razorpay Payroll.
+// Uploading a month again replaces that month's lines.
+model PayrollLine {
+  id         String @id @default(cuid()) @map("_id")
+  month      String // yyyy-MM
+  code       String // the employee id in the register
+  name       String
+  days       Float?
+  earnings   Json   // [[label, rupees], …] as in the register
+  deductions Json   // [[label, rupees], …] taken off the gross
+  extras     Json   // [[label, rupees], …] paid on top of the gross (reimbursements)
+  employer   Json   // [[label, rupees], …] paid by the company on top (employer PF)
+  gross      Float
+  net        Float
+  uploadId   String
+
+  @@index([month])
+  @@index([uploadId])
+}
+
+// Finance: "a bank line whose narration contains this text belongs to this category". Made when someone changes a
+// line's category; it outlives new statement uploads.
+model BankRule {
+  id        String   @id @default(cuid()) @map("_id")
+  match     String   @unique // upper case text looked for in the narration
+  category  String
+  byName    String
+  createdAt DateTime @default(now())
 }

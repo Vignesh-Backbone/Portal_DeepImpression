@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+import * as XLSX from 'xlsx';
+import { readSheets, type Rows } from '../pnl/sheet';
+import { parseBankStatement } from '../pnl/bank';
+import { categorise, partyOf, remarkOf, ruleTextFor } from './categories';
+import { monthFromFileName, monthTotals, parseSalaryRegister, shape } from './payroll';
+import { accountOf, statementCheck } from './statement';
+import { accounts, breakdown, monthly, salaryChecks, tallySummary, type Line } from './summary';
+
+// Everything here is made up: no real client, employee or bank data.
+const csv = (text: string): Rows => readSheets(new TextEncoder().encode(text))[0].rows;
+const sheet = (rows: unknown[][]): Rows => {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Sheet 1');
+  return readSheets(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer)[0].rows;
+};
+const out = (narration: string, withdrawal = 100) => ({ narration, withdrawal, deposit: 0 });
+const inn = (narration: string, deposit = 100) => ({ narration, withdrawal: 0, deposit });
+
+describe('reading a bank narration', () => {
+  it('finds the party in each kind of HDFC narration', () => {
+    expect(partyOf('NEFT CR-KKBK0000958-ACME TRADERS PRIVATE LIMITED-OUR COMPANY PVT LTD-KKBKH26091950978')).toBe('Acme Traders Private Limited');
+    expect(partyOf('RTGS DR-IDFB0020101-PAYROLL PROVIDER LTD-NETBANK, MUM-HDFCR52026040290677741-SALARY MARCH')).toBe('Payroll Provider LTD');
+    expect(partyOf('IMPS-609312175537-ACME TRADERS LLP-KKBK-XXXXXX1182-PENDING AMOUNT')).toBe('Acme Traders LLP');
+    expect(partyOf('UPI-RAVI  K-9999999999@NYES-SBIN0007637-609164182364-ESTAMP')).toBe('Ravi K');
+    expect(partyOf('50200089793020-TPT-HSA127 RENT APRIL26-CITY CO WORK')).toBe('City Co Work');
+    expect(partyOf('FT - CR - 02102320003835 - SUNRISE ENERGY PRIVATE LIMITED')).toBe('Sunrise Energy Private Limited');
+    expect(partyOf('FT- 3400097095-50200066481441 - GREEN FOODS PVT LTD -')).toBe('Green Foods PVT LTD');
+    expect(partyOf('ME DC SI 403875XXXXXX0977 DESIGNTOOL INC.')).toBe('Designtool Inc.');
+    expect(partyOf('POS 403875XXXXXX0977 609605034238 07APR26 10:59:56 560087 PHOTO SOFTWARE')).toBe('Photo Software');
+    expect(partyOf('CHREUTV1HHIGB3/EPFO')).toBe('EPFO');
+    expect(partyOf('GST/BANK REFERENCE NO: R2611172257537/CIN NO: HDFC26042900527678')).toBe('GST');
+    expect(partyOf('K4UX674EAF52LNO3CE/PAYUAMAZON')).toBe('Amazon');
+  });
+
+  it('keeps the words typed with a transfer', () => {
+    expect(remarkOf('NEFT DR-KKBK0008056-CITY CO WORK-NETBANK, MUM-HDFCH01065254316-JUNERENT')).toBe('JUNERENT');
+    expect(remarkOf('50200089793020-TPT-HSA127 RENT APRIL26-CITY CO WORK')).toBe('HSA127 RENT APRIL26');
+    expect(remarkOf('GST/BANK REFERENCE NO: R26/CIN NO: HDFC26')).toBeNull();
+  });
+
+  it('sorts payments and receipts into categories', () => {
+    const cat = (l: { narration: string; withdrawal: number; deposit: number }) => categorise(l).category;
+    expect(cat(out('RTGS DR-IDFB0020101-RAZORPAY SOFTWARE PRIVATE LIMITED-NETBANK, MUM-HDFCR5-SALARY'))).toBe('Salaries');
+    expect(cat(out('CHREUTV1HHIGB3/EPFO'))).toBe('PF (EPFO)');
+    expect(cat(out('GST/BANK REFERENCE NO: R26/CIN NO: HDFC26'))).toBe('GST');
+    expect(cat(out('CBDT/BANK REFERENCE NO:K26/CIN NO:26HDFC/ONLINE'))).toBe('TDS & income tax');
+    expect(cat(out('SYCVKEIWFLEWJG/RAZPGOVTOFKARNATAKAK'))).toBe('Professional tax');
+    expect(cat(out('50200089793020-TPT-HSA127 RENT APRIL26-CITY CO WORK'))).toBe('Rent');
+    expect(cat(out('ME DC SI 403875XXXXXX0977 DESIGNTOOL INC.'))).toBe('Software & card spends');
+    expect(cat(out('DC INTL POS TXN MARKUP+ST 010426-EPR2709830865391'))).toBe('Bank charges');
+    expect(cat(out('NEFT DR-ICIC0004894-SOME VENDOR PRIVATE LIMITED-NETBANK, MUM-HDFCH0-INVOICE 0394'))).toBe('Vendors & professionals');
+    expect(cat(out('UPI-RAVI  K-9999999999@NYES-SBIN0007637-609164182364-ESTAMP'))).toBe('UPI payments');
+    expect(cat(inn('NEFT CR-KKBK0000958-ACME TRADERS PRIVATE LIMITED-OUR COMPANY-KKBKH26'))).toBe('Client receipts');
+    expect(cat(inn('NEFT CR-SBIN0000TBU-ITDTAX REFUND 2026-27 ABCDE1234F-OUR COMPANY-SBIN4'))).toBe('Tax refund');
+    expect(cat(inn('CRV POS 403875******0977      TRAVELSITE'))).toBe('Refunds & reversals');
+    expect(cat(inn('IMPS-610512995393-SISTER CONCERN-ICIC-XXXXXXXX0694-LOAN'))).toBe('Loans & owner funds');
+  });
+
+  it('lets a saved rule win, the longest match first', () => {
+    const l = out('NEFT DR-KKBK0008056-CITY CO WORK-NETBANK, MUM-HDFCH01-INVOICE0281');
+    expect(categorise(l).category).toBe('Vendors & professionals');
+    const r = categorise(l, [{ match: 'CITY', category: 'Travel' }, { match: 'CITY CO WORK', category: 'Rent' }]);
+    expect(r).toMatchObject({ category: 'Rent', byRule: true, party: 'City Co Work' });
+    expect(ruleTextFor(l.narration)).toBe('CITY CO WORK');
+  });
+});
+
+describe('bank statement', () => {
+  const rows = sheet([
+    ['HDFC BANK Ltd.   Statement of accounts'],
+    ['M/S. EXAMPLE PVT LTD', '', '', '', 'Account No :50200000001234   CAGEN'],
+    ['Date', 'Narration', 'Chq./Ref.No.', 'Value Dt', 'Withdrawal Amt.', 'Deposit Amt.', 'Closing Balance'],
+    ['01/04/26', 'UPI-RAVI  K-9@NYES-SBIN0-609-ESTAMP', '0001', '01/04/26', 1000, '', 9000],
+    ['02/04/26', 'NEFT CR-KKBK0-ACME TRADERS-EXAMPLE-KKBKH1', 'K1', '02/04/26', '', 5000, 14000],
+    ['03/04/26', 'POS 403875XXXXXX0977 SHOP', '0002', '03/04/26', 300, '', 13700],
+    ['04/04/26', 'POS 403875XXXXXX0977 SHOP', '0002', '04/04/26', -300, '', 14000], // the charge reversed
+    ['STATEMENT SUMMARY  :-'],
+    ['Opening Balance', '', '', '', 'Debits', 'Credits', 'Closing Bal'],
+    [10000, '', '', '', 1000, 5000, 14000],
+  ]);
+
+  it('names the account and ties out to the bank’s own summary', () => {
+    const s = parseBankStatement(rows);
+    expect(accountOf(rows)).toBe('HDFC ••1234');
+    expect(s.txns).toHaveLength(4);
+    expect(s.txns[3]).toMatchObject({ withdrawal: 0, deposit: 300 }); // a negative withdrawal is money back
+    expect(statementCheck(rows, s)).toMatchObject({ opening: 10000, closing: 14000, ok: true });
+  });
+
+  it('notices a statement that was not read fully', () => {
+    const s = parseBankStatement(rows);
+    expect(statementCheck(rows, { ...s, txns: s.txns.slice(0, 1) })?.ok).toBe(false);
+    expect(statementCheck(rows.slice(0, 7), s)).toBeNull(); // no summary in the file: nothing to check against
+  });
+});
+
+describe('salary register', () => {
+  const register = csv([
+    '"Employee ID",Name,"Working Days",Basic,DA,"House Rent Allowance","Special Allowance",LOP,Gratuity,"Gross Salary",PF(EE),VPF,PT,TDS,Gratuity,"Loan Emi",Travel,"Net Pay","Employer PF Contr."',
+    '"EX01","Asha Example",31,20000,0,10000,8000,0,0,38000,-1800,0,-200,0,-962,0,0,35038,1800',
+    '"EX02","Bala Sample",30,50000,0,25000,20000,-500,0,94500,-1800,0,-200,-5000,-2400,0,1200,86300,1800',
+  ].join('\n'));
+
+  it('reads each person, whatever columns the month has', () => {
+    const { lines, problems } = parseSalaryRegister(register);
+    expect(problems).toEqual([]);
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toMatchObject({ code: 'EX02', name: 'Bala Sample', days: 30, gross: 94500, net: 86300 });
+    expect(lines[1].earnings).toContainEqual(['LOP', -500]);
+    expect(lines[1].deductions).toEqual([['PF(EE)', 1800], ['PT', 200], ['TDS', 5000], ['Gratuity', 2400]]);
+    expect(lines[1].extras).toEqual([['Travel', 1200]]);
+    expect(shape(lines[1])).toEqual({ pf: 1800, tds: 5000, pt: 200, otherDeductions: 2400, onTop: 1200, employerPf: 1800 });
+  });
+
+  it('adds a month up, and says when a row does not add up', () => {
+    const { lines } = parseSalaryRegister(register);
+    expect(monthTotals('2026-07', lines)).toMatchObject({ people: 2, gross: 132500, net: 121338, tds: 5000, pt: 400, pf: 3600, employerPf: 3600, extras: 1200, cost: 137300 });
+    const bad = csv('"Employee ID",Name,"Working Days",Basic,"Gross Salary",PT,"Net Pay"\n"EX01","Asha Example",31,20000,20000,-200,19000');
+    expect(parseSalaryRegister(bad).problems[0]).toMatch(/Asha Example.*Net Pay says 19000/);
+  });
+
+  it('takes the month from the file name', () => {
+    expect(monthFromFileName('EXAMPLE-PRIVATE-LIMITED_salary_register-2026-07-01 (3).csv')).toBe('2026-07');
+    expect(monthFromFileName('register.csv')).toBeNull();
+    expect(() => parseSalaryRegister(csv('Date,Narration\n01/04/26,hello'))).toThrow(/salary register/);
+  });
+});
+
+describe('the overview maths', () => {
+  const line = (date: string, seq: number, withdrawal: number, deposit: number, balance: number, category: string, party = 'X', account = 'A'): Line => ({ account, date, seq, withdrawal, deposit, balance, category, party });
+  const lines = [
+    line('2026-04-02', 0, 0, 5000, 15000, 'Client receipts', 'Acme'),
+    line('2026-04-10', 1, 2000, 0, 13000, 'Rent', 'City Co Work'),
+    line('2026-04-20', 2, 3000, 0, 10000, 'Own account transfer'),
+    line('2026-05-02', 3, 4000, 0, 6000, 'Salaries', 'Payroll'),
+    line('2026-05-03', 0, 0, 3000, 3000, 'Own account transfer', 'X', 'B'),
+  ];
+
+  it('works out each account’s opening and closing balance', () => {
+    expect(accounts(lines)).toEqual([
+      { account: 'A', from: '2026-04-02', to: '2026-05-02', lines: 4, opening: 10000, closing: 6000 },
+      { account: 'B', from: '2026-05-03', to: '2026-05-03', lines: 1, opening: 0, closing: 3000 },
+    ]);
+  });
+
+  it('leaves own-account transfers out of money in and out, but not out of the balance', () => {
+    const m = monthly(lines, ['2026-04', '2026-05', '2026-06']);
+    expect(m[0]).toMatchObject({ in: 5000, out: 2000, net: 3000, closing: 10000, has: true });
+    expect(m[1]).toMatchObject({ in: 0, out: 4000, closing: 9000 });
+    expect(m[2]).toMatchObject({ in: 0, out: 0, closing: 9000, has: false });
+    const b = breakdown(lines);
+    expect(b.out.map((s) => s.name)).toEqual(['Salaries', 'Rent']);
+    expect(b.partiesIn).toEqual([{ name: 'Acme', amount: 5000, count: 1 }]);
+  });
+
+  it('puts a salary month beside what the bank sent to the payroll provider', () => {
+    const t = { month: '2026-04', people: 2, gross: 5000, net: 3700, pf: 0, tds: 250, pt: 50, otherDeductions: 0, extras: 0, employerPf: 0, cost: 5000 };
+    const [c] = salaryChecks([t], lines);
+    expect(c).toMatchObject({ from: '2026-04-27', to: '2026-05-20', expected: 4000, paid: 4000, payments: 1, gap: 0 });
+  });
+
+  it('sums Tally by month and by party', () => {
+    const t = tallySummary([
+      { date: '2026-04-05', kind: 'SALES', party: 'Acme', amount: 1000 },
+      { date: '2026-04-09', kind: 'CREDIT_NOTE', party: 'Acme', amount: 100 },
+      { date: '2026-04-11', kind: 'PURCHASE', party: 'Vendor', amount: 400 },
+      { date: '2025-04-11', kind: 'SALES', party: 'Old', amount: 999 },
+    ], ['2026-04']);
+    expect(t.count).toBe(3);
+    expect(t.months[0]).toMatchObject({ sales: 900, purchases: 400 });
+    expect(t.customers).toEqual([{ name: 'Acme', amount: 900, count: 2 }]);
+  });
+});

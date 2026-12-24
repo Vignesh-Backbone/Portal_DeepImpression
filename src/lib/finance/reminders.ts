@@ -4,7 +4,7 @@ import { sendEmail, FROM_HEADER } from '@/lib/mailer';
 import { istDayKey } from '@/lib/recurringSchedule';
 import { daysUntil, needsReminder, type SubLike } from '@/lib/finance/subscriptions';
 import { leadNeedsReminder } from '@/lib/finance/funnel';
-import { hasModule, type FinanceModule } from '@/lib/finance/scope';
+import { FINANCE_OWNER, hasModule, type FinanceModule } from '@/lib/finance/scope';
 import { Prisma } from '@prisma/client';
 import { wantsEmailKind } from '@/lib/notifyPrefs';
 import { generateHumanId } from '@/lib/taskIds';
@@ -18,8 +18,10 @@ const INTERNAL_CLIENT = 'cmxeojta60001v90ytg3bicol'; // Backbone Internal
  * Amounts and deal values are left out on purpose: a notification can be read without the password.
  * Each date is claimed in the database before anything is sent, so one renewal or follow-up is never announced twice.
  */
-/** Everyone who can open the finance section: the active admins. */
+/** The active admins: they look after the sales funnel. */
 const financeAdmins = () => prisma.user.findMany({ where: { role: 'ADMIN', isActive: true, deletedAt: { isSet: false } }, select: { id: true, name: true, email: true } });
+/** Everyone who can open Finance: the owner and the people he named (scope.ts). Renewal reminders go to them, not to every admin. */
+const financePeople = () => prisma.user.findMany({ where: { isActive: true, deletedAt: { isSet: false }, OR: [{ email: FINANCE_OWNER }, { moduleAccess: { has: 'finance' } }] }, select: { id: true, name: true, email: true } });
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 const nice = (key: string) => new Date(`${key}T12:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -93,8 +95,8 @@ export interface ReminderResult { subscriptions: number; followUps: number }
 
 export async function runFinanceReminders(now: Date = new Date()): Promise<ReminderResult> {
   const today = istDayKey(now);
-  const admins = await financeAdmins();
-  if (!admins.length) return { subscriptions: 0, followUps: 0 };
+  const [admins, books] = await Promise.all([financeAdmins(), financePeople()]);
+  if (!admins.length && !books.length) return { subscriptions: 0, followUps: 0 };
   let subscriptions = 0, followUps = 0;
 
   const subs = await prisma.subscription.findMany({ where: { status: 'ACTIVE' } });
@@ -108,7 +110,7 @@ export async function runFinanceReminders(now: Date = new Date()): Promise<Remin
     if (claimed.count !== 1) continue;
     const d = daysUntil(today, s.nextRenewal);
     const when = d < 0 ? `was due on ${nice(s.nextRenewal)} (${-d} day${d === -1 ? '' : 's'} ago)` : d === 0 ? 'is due today' : `is due in ${d} day${d === 1 ? '' : 's'} (${nice(s.nextRenewal)})`;
-    await tell(await whoToTell(s.createdById, 'finance', admins), `Subscription: ${s.name}`, `${s.name} ${when}.${s.autoRenew ? ' It renews automatically.' : ' It does not renew by itself.'}`, '/finance?tab=subscriptions',
+    await tell(books, `Subscription: ${s.name}`, `${s.name} ${when}.${s.autoRenew ? ' It renews automatically.' : ' It does not renew by itself.'}`, '/finance?tab=subscriptions',
       { title: `${s.autoRenew ? 'Check renewal' : 'Renew'}: ${s.name}`, description: `${s.name} ${when}.${s.autoRenew ? ' It renews automatically: check the payment goes through.' : ' It does not renew by itself.'}\n\nOpen Finance → Subscriptions for the details. Made by Desk from the renewal reminder.`, dueKey: s.nextRenewal });
     subscriptions++;
   }

@@ -1,8 +1,8 @@
 /**
  * Who sees which finance records. Pure rules (no database), so they are easy to test.
  *
- *  - An admin sees everything.
- *  - Anyone else an admin has given access to sees only their own records, as if they had a separate, fresh copy.
+ *  - Sales Funnel: an admin sees everything; anyone else given access sees only their own records.
+ *  - Finance: the owner and the people he has named see everything; nobody else gets in.
  */
 export type FinanceModule = 'sales' | 'finance';
 export const FINANCE_MODULES: FinanceModule[] = ['sales', 'finance'];
@@ -21,11 +21,18 @@ export function otherModules(list: unknown): string[] {
   return Array.isArray(list) ? list.filter((m): m is string => typeof m === 'string' && !(FINANCE_MODULES as string[]).includes(m)) : [];
 }
 
-/** Finance (the company's books) is for admins only. Sales Funnel can also be given to a person by email. */
-export const GRANTABLE: FinanceModule[] = ['sales'];
+/**
+ * Finance (the company's books: bank, salaries, Tally) is for the owner and the people he names, nobody else.
+ * Being an admin is not enough. Sales Funnel is for admins, and for anyone an admin gives it to.
+ */
+export const FINANCE_OWNER = 'vineethayyappan@backboneindia.com';
+export const isFinanceOwner = (email?: string | null) => !!email && email.trim().toLowerCase() === FINANCE_OWNER;
+export const GRANTABLE: FinanceModule[] = ['sales', 'finance'];
 
-export const hasModule = (u: { role?: string; moduleAccess?: string[] | null }, m: FinanceModule) =>
-  u.role === 'ADMIN' || (GRANTABLE.includes(m) && cleanModules(u.moduleAccess).includes(m));
+export const hasModule = (u: { role?: string; moduleAccess?: string[] | null; email?: string | null }, m: FinanceModule) =>
+  m === 'finance'
+    ? isFinanceOwner(u.email) || cleanModules(u.moduleAccess).includes('finance')
+    : u.role === 'ADMIN' || cleanModules(u.moduleAccess).includes(m);
 
 /** Prisma filter for leads the person may see. */
 export const leadScope = (u: FinanceUser) => (u.isAdmin ? {} : { OR: [{ createdById: u.id }, { ownerId: u.id }] });

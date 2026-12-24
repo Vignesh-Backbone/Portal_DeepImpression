@@ -13,7 +13,7 @@ export default function FinancePage() {
     <div className="mx-auto flex max-w-screen-xl flex-col gap-5">
       <div>
         <h1 className="text-2xl font-semibold text-gray-900 dark:text-white">Finance</h1>
-        <p className="mt-1 text-sm text-gray-500 dark:text-violet-300/55">The company books: money in, money out, and regular payments. Every record is saved on Google Drive.</p>
+        <p className="mt-1 text-sm text-gray-500 dark:text-violet-300/55">The company books, from the real documents: bank statements, Razorpay salary registers and the Tally Day Book.</p>
       </div>
       <Suspense fallback={null}>
         <AccessGate module="finance"><FinancePanel /></AccessGate>
