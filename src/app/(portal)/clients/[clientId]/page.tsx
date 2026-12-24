@@ -26,7 +26,7 @@ import { ClientMoney } from '@/components/clients/ClientMoney';
 import { ClientApprovals } from '@/components/clients/ClientApprovals';
 import { ClientAccounts } from '@/components/clients/ClientAccounts';
 import { PoTracker } from '@/components/flipkartPo/PoTracker';
-import { AFAQ, PO_CLIENT_IDS, WASEEM } from '@/lib/flipkartPo/rules';
+import { PO_CLIENT_IDS, PO_PEOPLE } from '@/lib/flipkartPo/rules';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { SkeletonCard } from '@/components/shared/SkeletonCard';
 
@@ -91,7 +91,7 @@ export default function ClientDetailPage(props: { params: Promise<{ clientId: st
   const sp = useSearchParams();
   // the PO tracker's people: admins, the Operations and Warehousing teams, and Afaq and Waseem by name (canUsePos on the server)
   const { data: opsTeam } = useQuery({ queryKey: ['wms-access'], enabled: PO_CLIENT_IDS.includes(params.clientId) && !isAdmin, queryFn: async () => { const r = await fetch('/api/wms/access'); return r.ok ? !!(await r.json()).data?.allowed : false; } });
-  const seesPos = PO_CLIENT_IDS.includes(params.clientId) && (isAdmin || !!opsTeam || user?.id === AFAQ || user?.id === WASEEM);
+  const seesPos = PO_CLIENT_IDS.includes(params.clientId) && (isAdmin || !!opsTeam || PO_PEOPLE.includes(user?.id ?? ''));
   const { data: client, isLoading, isError } = useClient(params.clientId);
   const deleteClient = useDeleteClient();
 

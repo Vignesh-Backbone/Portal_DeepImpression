@@ -22,6 +22,8 @@ export const PLATFORM_KEYS = Object.keys(PLATFORMS) as Platform[];
 /** A PO saved before Blinkit was added has no platform: it is Flipkart's. */
 export const platformOf = (v: string | null | undefined): Platform => (v === 'BLINKIT' ? 'BLINKIT' : 'FLIPKART');
 export const AFAQ = 'cfx5bv0klin2qf0ug50rfbcj6', WASEEM = 'ctyoulvxxqoct8mrrpau0zcu8';
+/** Who opens the tracker by name, besides admins and the Operations team: Afaq and Waseem run it; Arun Das leads Shrikrishna Sweets (Vineeth, 24 Dec 2026). Reminders still go only to Afaq and Waseem. */
+export const PO_PEOPLE: readonly string[] = [AFAQ, WASEEM, 'cbsdang7pee2e9bgyb6iohs97'];
 
 /** The clients whose page carries the tracker, as their "Marketplace POs" tab. Vineeth, 23 Dec 2026: "the marketplace PO
  *  session is required only for Srikrishna sweets now, so can we build it under srikrishna sweets instead of a separate Tab".

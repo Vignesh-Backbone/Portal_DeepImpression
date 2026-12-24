@@ -10,13 +10,13 @@ import { sendEmail } from '@/lib/mailer';
 import { createNotification } from '@/lib/notifications';
 import { CASE_MAILBOX } from '@/lib/caseMail';
 import { arr, istToday, json, obj } from '@/lib/retail/server';
-import { AFAQ, PLATFORMS, WASEEM, clientFor, escalationMail, invStage, platformOf, type Grn, type Invoice, type Platform, type PoFacts, type Receipt } from './rules';
+import { PLATFORMS, PO_PEOPLE, WASEEM, clientFor, escalationMail, invStage, platformOf, type Grn, type Invoice, type Platform, type PoFacts, type Receipt } from './rules';
 
 export class PoError extends Error { constructor(message: string, public status = 400) { super(message); } }
 export const bad = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
 
-/** Admins, the Operations and Warehousing teams (Waseem's team), and Afaq by name. */
-export const canUsePos = (u: Pick<AuthenticatedUser, 'id' | 'role' | 'department'>) => u.id === AFAQ || u.id === WASEEM || canUseWms(u);
+/** Admins, the Operations and Warehousing teams (Waseem's team), and the people named in PO_PEOPLE. */
+export const canUsePos = (u: Pick<AuthenticatedUser, 'id' | 'role' | 'department'>) => PO_PEOPLE.includes(u.id) || canUseWms(u);
 
 export async function requirePos(write = false): Promise<{ user: AuthenticatedUser; error: null } | { user: null; error: NextResponse }> {
   const a = await requireAuth();

@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import type { Alert, BrandView, CommandCentreData, DayLine, Period, Totals } from '@/lib/commandCentre';
 import { groupAlerts } from '@/lib/commandCentre';
 import { PoTracker } from '@/components/flipkartPo/PoTracker';
-import { AFAQ, WASEEM } from '@/lib/flipkartPo/rules';
+import { PO_PEOPLE } from '@/lib/flipkartPo/rules';
 
 const SYMBOL: Record<string, string> = { INR: '₹', AED: 'AED ', SAR: 'SAR ', USD: '$' };
 const money = (v: number | null | undefined, cur = 'INR') => (v == null ? '—' : `${v < 0 ? '−' : ''}${SYMBOL[cur] ?? ''}${Math.abs(Math.round(v)).toLocaleString('en-IN')}`);
@@ -140,7 +140,7 @@ export default function CommandCentrePage() {
   const [view, setView] = useState<'brands' | 'pos'>('brands');
   useEffect(() => { if (new URLSearchParams(window.location.search).get('view') === 'pos') setView('pos'); }, []);
   const { data: opsTeam } = useQuery({ queryKey: ['wms-access'], enabled: !isAdmin, queryFn: async () => { const r = await fetch('/api/wms/access'); return r.ok ? !!(await r.json()).data?.allowed : false; } });
-  const seesPos = isAdmin || !!opsTeam || user?.id === AFAQ || user?.id === WASEEM;
+  const seesPos = isAdmin || !!opsTeam || PO_PEOPLE.includes(user?.id ?? '');
   const pos = view === 'pos' && seesPos;
   const [open, setOpen] = useState<string | null>(null);
   const [only, setOnly] = useState<'all' | 'critical' | 'sales' | 'acos' | 'stale'>('all');
