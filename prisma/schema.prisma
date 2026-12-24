@@ -2508,8 +2508,9 @@ model FlipkartPo {
   lines         Json      @default("[]") // [{ sku, name, qty, price }]
   needsCheck    Boolean   @default(false) // read from a mail: a person confirms it first
   deliveryDate  String?
-  grn           Json?     // { date, no, value, units, by, at }
-  dueOn         String?   // GRN date + payment days
+  invoices      Json?     // [{ id, no, date, value, units, grn, dueOn, receipts, escalatedAt, escalation, by, at }]: the GRN, due date and payments are per invoice
+  grn           Json?     // before invoices (24 Dec 2026): the PO's own GRN, read as one invoice. Not written any more, like dueOn, receipts and escalation below
+  dueOn         String?
   paymentDays   Int       @default(30) // from the PO's payment terms
   receipts      Json      @default("[]") // [{ id, date, amount, utr, note, settles, by, at }]
   escalatedAt   DateTime?

@@ -3,12 +3,15 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/prisma', () => ({ prisma: {} }));
 vi.mock('./server', () => ({}));
 vi.mock('@/lib/retail/server', () => ({ json: (v: unknown) => v }));
-import { byMonth, cleanPoNo, daysLate, dueDate, escalationMail, moneyOf, reminderFor, stageOf, summary, type Grn, type PoFacts, type Receipt, PO_CLIENT_IDS, poLink, posLink } from './rules';
+import { byMonth, cleanPoNo, daysLate, dueDate, escalationMail, invStage, moneyOf, poMoney, remindersFor, stageOf, summary, type Grn, type Invoice, type PoFacts, type Receipt, PO_CLIENT_IDS, poLink, posLink } from './rules';
 import { acceptPos, mayHoldPo } from './mail';
 
 const grn: Grn = { date: '2026-12-01', no: 'G1', value: 1000, units: 10, by: 'A', at: '' };
 const paid = (amount: number, settles = false): Receipt => ({ id: 'r', date: '2026-12-20', amount, utr: null, note: null, settles, by: 'A', at: '' });
-const po = (x: Partial<PoFacts> = {}) => ({ id: '1', poNo: 'FK1', brandName: 'Brand', poDate: '2026-11-25', needsCheck: false, deliveryDate: '2026-11-30', grn, dueOn: '2026-12-31', value: 1200, receipts: [], escalatedAt: null, cancelledAt: null, ...x });
+const inv = (x: Partial<Invoice> = {}): Invoice => ({ id: 'i1', no: 'INV1', date: '2026-11-29', value: 1100, units: 10, grn, dueOn: '2026-12-31', receipts: [], escalatedAt: null, escalation: null, by: 'A', at: '', ...x });
+const noGrn = { grn: null, dueOn: null };
+/** A PO with one invoice (`i` changes it, null = no invoice yet). */
+const po = (x: Partial<PoFacts> = {}, i: Partial<Invoice> | null = {}) => ({ id: '1', poNo: 'FK1', brandName: 'Brand', poDate: '2026-11-25', needsCheck: false, deliveryDate: '2026-11-30', value: 1200, invoices: i ? [inv(i)] : [], cancelledAt: null, ...x });
 
 describe('Flipkart PO rules', () => {
   it('payment is due 30 days after the GRN, across months and years', () => {
@@ -16,41 +19,60 @@ describe('Flipkart PO rules', () => {
     expect(dueDate('2026-12-22')).toBe('2027-01-21');
     expect(dueDate('2027-01-31')).toBe('2027-03-02');
   });
-  it('walks from the PO to the payment', () => {
-    const early = { grn: null, dueOn: null };
-    expect(stageOf(po({ ...early, needsCheck: true }), '2026-12-01')).toBe('CHECK');
-    expect(stageOf(po({ ...early, deliveryDate: null }), '2026-12-01')).toBe('DELIVERY');
-    expect(stageOf(po(early), '2026-12-01')).toBe('GRN');
+  it('walks from the PO to the invoice, its GRN and the payment', () => {
+    expect(stageOf(po({ needsCheck: true }, null), '2026-12-01')).toBe('CHECK');
+    expect(stageOf(po({ deliveryDate: null }, null), '2026-12-01')).toBe('DELIVERY');
+    expect(stageOf(po({}, null), '2026-12-01')).toBe('INVOICE');
+    expect(stageOf(po({}, noGrn), '2026-12-01')).toBe('GRN');
+    expect(stageOf(po({ deliveryDate: null }, noGrn), '2026-12-01')).toBe('GRN');   // invoiced before anyone filled the delivery date
     expect(stageOf(po(), '2026-12-30')).toBe('PAYMENT');
     expect(stageOf(po(), '2026-12-31')).toBe('DUE');
     expect(stageOf(po(), '2027-01-01')).toBe('DUE');
     expect(stageOf(po(), '2027-01-02')).toBe('ESCALATE');
-    expect(stageOf(po({ escalatedAt: 'x' }), '2027-01-02')).toBe('ESCALATED');
-    expect(stageOf(po({ escalatedAt: 'x', receipts: [paid(1000)] }), '2027-01-02')).toBe('PAID');
+    expect(stageOf(po({}, { escalatedAt: 'x' }), '2027-01-02')).toBe('ESCALATED');
+    expect(stageOf(po({}, { escalatedAt: 'x', receipts: [paid(1000)] }), '2027-01-02')).toBe('PAID');
     expect(stageOf(po({ cancelledAt: 'x' }), '2027-01-02')).toBe('CANCELLED');
   });
-  it('a part payment leaves the rest pending unless it closes the PO', () => {
-    expect(moneyOf(po({ receipts: [paid(900)] }))).toEqual({ payable: 1000, paid: 900, outstanding: 100, deducted: 0 });
-    expect(moneyOf(po({ receipts: [paid(900, true)] }))).toEqual({ payable: 1000, paid: 900, outstanding: 0, deducted: 100 });
+  it('a PO with several invoices shows the one that needs a person most, and is paid when all are', () => {
+    const two = (a: Partial<Invoice>, b: Partial<Invoice>) => po({ invoices: [inv(a), inv({ id: 'i2', no: 'INV2', ...b })] });
+    expect(stageOf(two({ receipts: [paid(1000)] }, noGrn), '2026-12-10')).toBe('GRN');
+    expect(stageOf(two({ receipts: [paid(1000)] }, { dueOn: '2027-01-20' }), '2027-01-02')).toBe('PAYMENT');
+    expect(stageOf(two({}, noGrn), '2027-01-02')).toBe('ESCALATE');
+    expect(stageOf(two({ receipts: [paid(1000)] }, { receipts: [paid(1000)] }), '2027-01-02')).toBe('PAID');
+    expect(invStage(inv(noGrn), '2027-01-02')).toBe('GRN');
+    expect(poMoney(two({ receipts: [paid(400)] }, noGrn))).toEqual({ invoiced: 2200, payable: 1000, paid: 400, outstanding: 600, deducted: 0 });
+  });
+  it('a part payment leaves the rest pending unless it closes the invoice', () => {
+    expect(moneyOf(inv({ receipts: [paid(900)] }))).toEqual({ payable: 1000, paid: 900, outstanding: 100, deducted: 0 });
+    expect(moneyOf(inv({ receipts: [paid(900, true)] }))).toEqual({ payable: 1000, paid: 900, outstanding: 0, deducted: 100 });
   });
   it('reminds on the due date and the day after, then asks to escalate, then chases weekly', () => {
-    const key = (d: string, x = {}) => reminderFor(po(x), d)?.key ?? null;
+    const key = (d: string, i: Partial<Invoice> | null = {}) => remindersFor(po({}, i), d).map((r) => r.key).join() || null;
     expect(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'].map((d) => key(d))).toEqual([null, 'due', 'due', 'escalate']);
     expect(key('2027-01-07', { escalatedAt: 'x' })).toBe('chase');
     expect(key('2027-01-08', { escalatedAt: 'x' })).toBeNull();
     expect(key('2027-01-02', { receipts: [paid(1000)] })).toBeNull();
-    expect(key('2026-11-30', { grn: null, dueOn: null })).toBeNull();
-    expect(key('2026-12-01', { grn: null, dueOn: null })).toBe('grn');
+    expect(key('2026-11-30', noGrn)).toBeNull();
+    expect(key('2026-12-01', noGrn)).toBe('grn');
+  });
+  it('asks for the invoice once the delivery date has passed, and reminds invoice by invoice', () => {
+    expect(remindersFor(po({}, null), '2026-11-30')).toEqual([]);
+    expect(remindersFor(po({}, null), '2026-12-01')).toEqual([{ key: 'invoice', id: '1', line: 'Flipkart, Brand FK1: delivery was 2026-11-30, add the invoice' }]);
+    const both = remindersFor(po({ invoices: [inv(), inv({ id: 'i2', no: 'INV2', ...noGrn })] }), '2027-01-02');
+    expect(both.map((r) => [r.key, r.inv])).toEqual([['escalate', 'i1'], ['grn', 'i2']]);
+    expect(both[0].line).toBe('Flipkart, Brand FK1, invoice INV1: ₹1,000 is 2 days late');
+    expect(remindersFor(po({ cancelledAt: 'x' }), '2027-01-02')).toEqual([]);
   });
   it('adds up the dashboard', () => {
-    const list = [po(), po({ dueOn: '2026-12-10' }), po({ receipts: [paid(1000)] }), po({ grn: null, dueOn: null, deliveryDate: null }), po({ cancelledAt: 'x' })];
-    expect(summary(list, '2026-12-26')).toEqual({ open: 3, openValue: 3200, delivery: 1, grn: 0, outstanding: 2000, dueSoon: 1000, overdue: 1000, overdueCount: 1, received: 1000 });
-    expect(byMonth(list)).toEqual([{ month: '2026-11', pos: 4, ordered: 4800, grn: 3000, paid: 1000, outstanding: 2000 }]);
+    const list = [po(), po({}, { dueOn: '2026-12-10' }), po({}, { receipts: [paid(1000)] }), po({ deliveryDate: null }, null), po({}, null), po({}, noGrn), po({ cancelledAt: 'x' })];
+    expect(summary(list, '2026-12-26')).toEqual({ open: 5, openValue: 5500, delivery: 1, invoice: 1, grn: 1, outstanding: 2000, dueSoon: 1000, overdue: 1000, overdueCount: 1, received: 1000 });
+    expect(byMonth(list)).toEqual([{ month: '2026-11', pos: 6, ordered: 7200, invoiced: 4400, grn: 3000, paid: 1000, outstanding: 2000 }]);
     expect(daysLate('2026-12-31', '2027-01-02')).toBe(2);
   });
-  it('writes the escalation with the amount pending and nothing unescaped', () => {
-    const m = escalationMail({ ...po({ receipts: [paid(400)] }), brandName: 'A <b>', location: null, paymentDays: 30 }, '2027-01-02');
-    expect(m.subject).toContain('₹600');
+  it('writes the escalation with the invoice, the amount pending and nothing unescaped', () => {
+    const m = escalationMail({ ...po(), brandName: 'A <b>', location: null, paymentDays: 30 }, inv({ receipts: [paid(400)] }), '2027-01-02');
+    expect(m.subject).toContain('invoice INV1, ₹600');
+    expect(m.html).toContain('INV1, 29 Nov 2026, ₹1,100');
     expect(m.html).toContain('2 days late');
     expect(m.html).not.toContain('<b>,');
     expect(m.html).toContain('A &lt;b&gt;');
@@ -86,16 +108,17 @@ describe('a PO and its client', () => {
     expect(clientFor('Someone Else', clients)).toBeNull();
     expect(clientFor('Pvt Ltd', clients)).toBeNull();
   });
-  it('shows the client the dates and the money, and hides an unchecked PO', () => {
+  it('shows the client the dates and the money of each invoice, and hides an unchecked PO', () => {
     expect(clientRow(po({ needsCheck: true }), '2026-12-10')).toBeNull();
-    expect(clientRow(po({ grn: null, dueOn: null }), '2026-11-29')).toMatchObject({ status: 'Delivery scheduled', grnValue: null, pending: 0 });
-    expect(clientRow(po({ grn: null, dueOn: null }), '2026-12-02')?.status).toBe('Delivered, GRN awaited');
-    expect(clientRow(po(), '2026-12-31')).toMatchObject({ status: 'Payment due today', late: 0, pending: 1000 });
-    expect(clientRow(po({ escalatedAt: 'x', receipts: [paid(400)] }), '2027-01-03')).toMatchObject({
-      status: 'Overdue, escalated to Flipkart', late: 3, poValue: 1200, grnValue: 1000, dueOn: '2026-12-31', received: 400, pending: 600, payments: [{ date: '2026-12-20', amount: 400, utr: null }] });
-    expect(clientRow(po({ receipts: [paid(900, true)] }), '2027-01-03')).toMatchObject({ status: 'Closed with a deduction', deducted: 100, late: 0 });
-    const rows = [po(), po({ receipts: [paid(1000)] }), po({ cancelledAt: 'x' })].map((p) => clientRow(p, '2027-01-03')!);
-    expect(clientTotals(rows)).toEqual({ pos: 2, poValue: 2400, grnValue: 2000, received: 1000, pending: 1000, overdue: 1000 });
+    expect(clientRow(po({}, null), '2026-11-29')).toMatchObject({ status: 'Delivery scheduled', invoices: [], invoiced: 0, pending: 0 });
+    expect(clientRow(po({}, null), '2026-12-02')?.status).toBe('Invoice awaited');
+    expect(clientRow(po({}, noGrn), '2026-12-02')).toMatchObject({ invoiced: 1100, grnValue: 0, invoices: [{ no: 'INV1', value: 1100, status: 'GRN awaited', grnValue: null }] });
+    expect(clientRow(po(), '2026-12-31')?.invoices[0]).toMatchObject({ status: 'Payment due today', late: 0, pending: 1000 });
+    expect(clientRow(po({}, { escalatedAt: 'x', receipts: [paid(400)] }), '2027-01-03')).toMatchObject({ poValue: 1200, invoiced: 1100, grnValue: 1000, received: 400, pending: 600, overdue: 600,
+      invoices: [{ status: 'Overdue, escalated to Flipkart', late: 3, date: '2026-11-29', dueOn: '2026-12-31', payments: [{ date: '2026-12-20', amount: 400, utr: null }] }] });
+    expect(clientRow(po({}, { receipts: [paid(900, true)] }), '2027-01-03')?.invoices[0]).toMatchObject({ status: 'Closed with a deduction', deducted: 100, late: 0 });
+    const rows = [po(), po({}, { receipts: [paid(1000)] }), po({ cancelledAt: 'x' })].map((p) => clientRow(p, '2027-01-03')!);
+    expect(clientTotals(rows)).toEqual({ pos: 2, poValue: 2400, invoiced: 2200, grnValue: 2000, received: 1000, pending: 1000, overdue: 1000 });
   });
 });
 
@@ -105,9 +128,9 @@ describe('Blinkit POs beside Flipkart', () => {
     expect(PLATFORMS.BLINKIT).toMatchObject({ days: 30, escalation: 'PORTAL' });
   });
   it('names the marketplace in a reminder and to the client', () => {
-    expect(reminderFor(po({ platform: 'BLINKIT' }), '2026-12-31')?.line).toMatch(/^Blinkit, Brand FK1: ₹1,000 was due today/);
-    expect(reminderFor(po(), '2026-12-31')?.line).toMatch(/^Flipkart, Brand FK1/);
-    expect(clientRow(po({ platform: 'BLINKIT', escalatedAt: 'x' }), '2027-01-03')).toMatchObject({ platform: 'BLINKIT', status: 'Overdue, escalated to Blinkit' });
+    expect(remindersFor(po({ platform: 'BLINKIT' }), '2026-12-31')[0].line).toMatch(/^Blinkit, Brand FK1, invoice INV1: ₹1,000 was due today/);
+    expect(remindersFor(po(), '2026-12-31')[0].line).toMatch(/^Flipkart, Brand FK1/);
+    expect(clientRow(po({ platform: 'BLINKIT' }, { escalatedAt: 'x' }), '2027-01-03')).toMatchObject({ platform: 'BLINKIT', invoices: [{ status: 'Overdue, escalated to Blinkit' }] });
     expect(clientRow(po(), '2027-01-03')?.platform).toBe('FLIPKART');
   });
   it('takes a Blinkit PO from a mail with its payment terms, and no other company\'s', () => {

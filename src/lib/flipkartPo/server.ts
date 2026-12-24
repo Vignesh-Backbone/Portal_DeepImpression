@@ -10,7 +10,7 @@ import { sendEmail } from '@/lib/mailer';
 import { createNotification } from '@/lib/notifications';
 import { CASE_MAILBOX } from '@/lib/caseMail';
 import { arr, istToday, json, obj } from '@/lib/retail/server';
-import { AFAQ, PLATFORMS, WASEEM, clientFor, escalationMail, platformOf, stageOf, type Grn, type Platform, type PoFacts, type Receipt } from './rules';
+import { AFAQ, PLATFORMS, WASEEM, clientFor, escalationMail, invStage, platformOf, type Grn, type Invoice, type Platform, type PoFacts, type Receipt } from './rules';
 
 export class PoError extends Error { constructor(message: string, public status = 400) { super(message); } }
 export const bad = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
@@ -26,9 +26,19 @@ export async function requirePos(write = false): Promise<{ user: AuthenticatedUs
   return { user: a.user, error: null };
 }
 
+/** The PO's invoices. A PO that took its GRN before invoices were added (24 Dec 2026) is read as one invoice; the first change saves it as one. */
+export function invoicesOf(p: FlipkartPo): Invoice[] {
+  const list = arr<Invoice>(p.invoices), grn = obj<Grn>(p.grn);
+  if (list.length || !grn) return list;
+  return [{ id: 'first', no: 'Not given', date: grn.date, value: grn.value, units: grn.units, grn, dueOn: p.dueOn, receipts: arr<Receipt>(p.receipts),
+    escalatedAt: p.escalatedAt?.toISOString() ?? null, escalation: obj<Invoice['escalation'] & object>(p.escalation), by: grn.by, at: grn.at }];
+}
+/** A PO as the pages get it. */
+export const view = (p: FlipkartPo) => ({ ...p, invoices: invoicesOf(p) });
+
 export const factsOf = (p: FlipkartPo): PoFacts & { id: string; poNo: string; brandName: string; poDate: string; platform: Platform } => ({
-  platform: platformOf(p.platform), id: p.id, poNo: p.poNo, brandName: p.brandName, poDate: p.poDate, needsCheck: p.needsCheck, deliveryDate: p.deliveryDate, grn: obj<Grn>(p.grn),
-  dueOn: p.dueOn, value: p.value, receipts: arr<Receipt>(p.receipts), escalatedAt: p.escalatedAt, cancelledAt: p.cancelledAt,
+  platform: platformOf(p.platform), id: p.id, poNo: p.poNo, brandName: p.brandName, poDate: p.poDate, needsCheck: p.needsCheck, deliveryDate: p.deliveryDate,
+  value: p.value, invoices: invoicesOf(p), cancelledAt: p.cancelledAt,
 });
 
 /** The client a PO is for: the one the person picked (it must exist), else the one its brand name means. */
@@ -52,8 +62,8 @@ export async function changePo(p: FlipkartPo, data: Prisma.FlipkartPoUpdateManyM
 
 // ── Files on Drive ───────────────────────────────────────────────────────────
 
-export interface PoFile { kind: 'PO' | 'GRN_SLIP' | 'PAYMENT' | 'OTHER'; fileId: string; name: string; mime: string; size: number; at: string; by: string }
-export const FILE_KINDS: PoFile['kind'][] = ['PO', 'GRN_SLIP', 'PAYMENT', 'OTHER'];
+export interface PoFile { kind: 'PO' | 'INVOICE' | 'GRN_SLIP' | 'PAYMENT' | 'OTHER'; /** the invoice it belongs to */ inv?: string; fileId: string; name: string; mime: string; size: number; at: string; by: string }
+export const FILE_KINDS: PoFile['kind'][] = ['PO', 'INVOICE', 'GRN_SLIP', 'PAYMENT', 'OTHER'];
 const MIME: Record<string, string> = { pdf: 'application/pdf', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', zip: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ole: 'application/vnd.ms-excel' };
 
 /** Saves a document to Finance/<year>/Flipkart POs (or Blinkit POs)/<PO number>. PDF, pictures and Excel, told by content, up to 10 MB. */
@@ -75,31 +85,32 @@ export async function poSettings() {
   return (await prisma.flipkartPoSettings.findUnique({ where: { id: 'singleton' } })) ?? { id: 'singleton', contacts: [] as string[], autoEscalate: false, updatedByName: null, updatedAt: new Date(0) };
 }
 
+/** Saves the PO's invoices with one of them changed (or removed, when `next` is null). */
+export const withInvoice = (p: FlipkartPo, id: string, next: Invoice | null) => json(invoicesOf(p).flatMap((i) => (i.id === id ? (next ? [next] : []) : [i])));
+
 /**
- * Flipkart: mails Flipkart Minutes about one unpaid PO, with info@ and Waseem in copy. The PO is marked first, so two
- * clicks send once. Blinkit: nothing is sent, the person has raised the payment query on the Partners Biz portal.
+ * Flipkart: mails Flipkart Minutes about one unpaid invoice, with info@ and Waseem in copy. The invoice is marked first,
+ * so two clicks send once. Blinkit: nothing is sent, the person has raised the payment query on the Partners Biz portal.
  */
-export async function escalate(p: FlipkartPo, by: string): Promise<FlipkartPo> {
-  const today = istToday(), facts = factsOf(p), stage = stageOf(facts, today);
-  if (!['DUE', 'ESCALATE', 'ESCALATED'].includes(stage)) throw new PoError('This payment is not due, so there is nothing to escalate.');
-  if (PLATFORMS[facts.platform].escalation === 'PORTAL') {
-    const n = obj<{ count: number }>(p.escalation)?.count ?? 0, now = new Date();
-    return changePo(p, { escalatedAt: now, escalation: json({ at: now.toISOString(), by, to: [PORTAL], count: n + 1 }) }, by, `Payment query raised on the ${PORTAL}`);
-  }
+export async function escalate(p: FlipkartPo, invoiceId: string, by: string): Promise<FlipkartPo> {
+  const today = istToday(), facts = factsOf(p), inv = facts.invoices.find((i) => i.id === invoiceId);
+  if (!inv) throw new PoError('That invoice was not found.', 404);
+  if (p.cancelledAt || p.needsCheck || !['DUE', 'ESCALATE', 'ESCALATED'].includes(invStage(inv, today))) throw new PoError('This payment is not due, so there is nothing to escalate.');
+  const at = new Date(), count = (inv.escalation?.count ?? 0) + 1;
+  const mark = (to: string[]) => withInvoice(p, inv.id, { ...inv, escalatedAt: at.toISOString(), escalation: { at: at.toISOString(), by, to, count } });
+  if (PLATFORMS[facts.platform].escalation === 'PORTAL') return changePo(p, { invoices: mark([PORTAL]) }, by, `Invoice ${inv.no}: payment query raised on the ${PORTAL}`);
   const { contacts } = await poSettings();
   if (!contacts.length) throw new PoError('Add the Flipkart Minutes contacts first (Escalation contacts).');
   if (!process.env.SMTP_HOST) throw new PoError('Email is not set up in Desk.', 503);
-  const before = obj<{ count: number }>(p.escalation);
   const waseem = await prisma.user.findUnique({ where: { id: WASEEM }, select: { email: true, isActive: true } });
   const cc = [CASE_MAILBOX, ...(waseem?.isActive && waseem.email ? [waseem.email] : [])];
-  const at = new Date();
-  const marked = await changePo(p, { escalatedAt: at, escalation: json({ at: at.toISOString(), by, to: contacts, count: (before?.count ?? 0) + 1 }) }, by, `Escalated to Flipkart Minutes (${contacts.join(', ')})`);
-  const mail = escalationMail({ ...facts, location: p.location, paymentDays: p.paymentDays }, today);
+  const marked = await changePo(p, { invoices: mark(contacts) }, by, `Invoice ${inv.no}: escalated to Flipkart Minutes (${contacts.join(', ')})`);
+  const mail = escalationMail({ ...facts, location: p.location, paymentDays: p.paymentDays }, inv, today);
   try { await sendEmail({ to: contacts.join(', '), cc: cc.join(', '), replyTo: cc.join(', '), ...mail }); }
   catch (e) {
     console.error('flipkart escalation', p.poNo, (e as Error).message);
-    await changePo(marked, { escalatedAt: p.escalatedAt, escalation: json(p.escalation ?? { count: 0 }) }, by, 'The escalation mail could not be sent');
-    throw new PoError('The mail could not be sent, so the PO is not marked as escalated. Try again.', 502);
+    await changePo(marked, { invoices: withInvoice(marked, inv.id, inv) }, by, 'The escalation mail could not be sent');
+    throw new PoError('The mail could not be sent, so the invoice is not marked as escalated. Try again.', 502);
   }
   return marked;
 }

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { failure } from '@/lib/finance/guard';
 import { sniffFile } from '@/lib/fileSafety';
 import { addUploadedPos } from '@/lib/flipkartPo/mail';
-import { PoError, bad, requirePos } from '@/lib/flipkartPo/server';
+import { PoError, bad, requirePos, view } from '@/lib/flipkartPo/server';
 
 export const maxDuration = 60;
 
@@ -26,6 +26,6 @@ export async function POST(req: NextRequest) {
   try {
     const data = await addUploadedPos(files, user, clientId);
     if (!data.added.length && !data.known.length) return bad('No Flipkart Minutes or Blinkit PO was found in the file. Check it is the PO itself, or add the PO by hand.', 422);
-    return NextResponse.json({ data });
+    return NextResponse.json({ data: { ...data, added: data.added.map(view) } });
   } catch (e) { return e instanceof PoError ? bad(e.message, e.status) : failure(e); }
 }

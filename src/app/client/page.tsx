@@ -150,11 +150,11 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
         {po && (<>
           <div className="mt-10 flex items-baseline justify-between"><h2 className="text-sm font-semibold text-gray-900">Purchase orders to payment</h2><Link href={`/client/orders${q}`} className="text-sm text-[#2B246D] hover:underline">See every order</Link></div>
           <Link href={`/client/orders${q}`} className="mt-3 block rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition hover:border-[#2B246D]/40 hover:shadow-md">
-            <ol className="grid grid-cols-2 gap-4 md:grid-cols-5">
-              {([['Ordered', rupees(po.poValue), `${po.pos} purchase order${po.pos === 1 ? '' : 's'}`], ['Received by the marketplace', rupees(po.grnValue), 'GRN value'], ['Paid to you', rupees(po.received), 'so far'], ['Pending', rupees(po.pending), 'on received goods'], ['Overdue', rupees(po.overdue), 'past the due date']] as const).map(([l, v, sub], i) => (
-                <li key={l} className={i > 0 ? 'md:border-l md:border-gray-100 md:pl-4' : ''}>
-                  <p className="text-[11px] uppercase tracking-wider text-gray-500">{i < 3 ? `${i + 1}. ` : ''}{l}</p>
-                  <p className={`mt-1 text-xl font-semibold tabular-nums ${i === 4 && po.overdue > 0 ? 'text-red-600' : 'text-gray-900'}`}>{v}</p>
+            <ol className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
+              {([['Ordered', rupees(po.poValue), `${po.pos} purchase order${po.pos === 1 ? '' : 's'}`], ['Invoiced', rupees(po.invoiced), 'against the POs'], ['Received by the marketplace', rupees(po.grnValue), 'GRN value'], ['Paid to you', rupees(po.received), 'so far'], ['Pending', rupees(po.pending), 'on received goods'], ['Overdue', rupees(po.overdue), 'past the due date']] as const).map(([l, v, sub], i) => (
+                <li key={l} className={i > 0 ? 'lg:border-l lg:border-gray-100 lg:pl-4' : ''}>
+                  <p className="text-[11px] uppercase tracking-wider text-gray-500">{i < 4 ? `${i + 1}. ` : ''}{l}</p>
+                  <p className={`mt-1 text-xl font-semibold tabular-nums ${i === 5 && po.overdue > 0 ? 'text-red-600' : 'text-gray-900'}`}>{v}</p>
                   <p className="text-xs text-gray-500">{sub}</p>
                 </li>
               ))}

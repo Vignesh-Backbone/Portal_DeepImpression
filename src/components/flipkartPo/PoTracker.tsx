@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Marketplace POs (Flipkart Minutes and Blinkit): from the PO to the payment. Waseem's team and admins, Afaq by name. Rules: src/lib/flipkartPo/rules.ts.
+ * Marketplace POs (Flipkart Minutes and Blinkit): from the PO to its invoices, each invoice's GRN and its payment. Waseem's team and admins, Afaq by name. Rules: src/lib/flipkartPo/rules.ts.
  * With `client` it is that client's tab on its own page (/clients/[id]?tab=pos) and shows only its POs; without, every PO:
  * as a page of its own (/flipkart-pos), or `inline` as the Marketplace POs section of the Command Centre (/command-centre?view=pos).
  */
@@ -13,12 +13,12 @@ import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/utils';
 import {
-  PLATFORMS, PLATFORM_KEYS, STAGES, STAGE_LABEL, WASEEM, byMonth, clientFor, daysLate, dueDate, escalationMail, moneyOf, platformOf, stageOf, summary, type Platform, type PoFacts, type PoLine, type Stage,
+  PLATFORMS, PLATFORM_KEYS, STAGES, STAGE_LABEL, WASEEM, byMonth, clientFor, daysLate, dueDate, escalationMail, invStage, moneyOf, platformOf, poMoney, stageOf, summary, type Invoice, type Platform, type PoFacts, type PoLine, type Stage,
 } from '@/lib/flipkartPo/rules';
 
 interface Po extends PoFacts {
   id: string; poNo: string; poDate: string; expiryDate: string | null; brandName: string; clientId: string | null; location: string | null; units: number | null; lines: PoLine[]; paymentDays: number;
-  escalation: { at: string; by: string; to: string[]; count: number } | null; files: { kind: string; fileId: string; name: string; at: string; by: string }[];
+  files: { kind: string; inv?: string; fileId: string; name: string; at: string; by: string }[];
   log: { at: string; by: string; text: string }[]; notes: string | null; source: 'MANUAL' | 'MAIL' | 'UPLOAD'; cancelReason: string | null;
 }
 interface PoSettings { contacts: string[]; autoEscalate: boolean; updatedByName: string | null }
@@ -37,7 +37,7 @@ const strong = 'text-gray-900 dark:text-white';
 const muted = 'text-gray-500 dark:text-violet-300/55';
 const TONE: Record<Stage, string> = {
   CHECK: 'bg-fuchsia-100 text-fuchsia-800 dark:bg-fuchsia-500/15 dark:text-fuchsia-300', DELIVERY: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
-  GRN: 'bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300', PAYMENT: 'bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-300',
+  INVOICE: 'bg-orange-100 text-orange-800 dark:bg-orange-500/15 dark:text-orange-300', GRN: 'bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300', PAYMENT: 'bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-300',
   DUE: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300', ESCALATE: 'bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300', ESCALATED: 'bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300',
   PAID: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300', CANCELLED: 'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300',
 };
@@ -130,7 +130,7 @@ function FlipkartPos({ client, inline }: { client?: Of; inline?: boolean }) {
         <div>
           <Title className={cn(inside ? 'text-base' : 'text-xl', 'font-semibold', strong)}>Marketplace POs</Title>
           <p className={cn('text-sm', muted)}>
-            Flipkart Minutes and Blinkit. PO → delivery date → GRN and slip → payment due 30 days after the GRN → paid, or escalated.{' '}
+            Flipkart Minutes and Blinkit. PO → delivery date → invoice → GRN and slip against the invoice → payment due 30 days after the GRN → paid, or escalated.{' '}
             {data.mail.connected ? data.mail.last ? `Mail last checked ${when(data.mail.last.at)}${data.mail.last.errors ? `, ${data.mail.last.errors} could not be read` : ''}.` : 'Mail not checked yet.' : 'The info@ mailbox is not connected: add POs by hand.'}
           </p>
         </div>
@@ -147,12 +147,12 @@ function FlipkartPos({ client, inline }: { client?: Of; inline?: boolean }) {
       {!pos.length && (
         <div className={cn(card, 'p-5')}>
           <p className={cn('text-sm font-semibold', strong)}>No PO{client ? ` for ${client.name}` : ''} yet. This is how each one moves:</p>
-          <ol className="mt-3 grid gap-3 text-sm sm:grid-cols-4">
-            {[['Upload the PO', 'Press Upload PO and pick the PDF or Excel the marketplace sent. Desk reads the number, dates, value and products.'], ['Delivery date', 'Open the PO, check it against the file and add the date it is delivered.'], ['GRN and slip', 'When the marketplace receives the goods, add the GRN date, number and value, and upload the slip.'], ['Payment', 'Desk works out the due date. Record each payment as it comes; a late one is flagged and escalated.']].map(([t, d], i) => (
+          <ol className="mt-3 grid gap-3 text-sm sm:grid-cols-3 lg:grid-cols-5">
+            {[['Upload the PO', 'Press Upload PO and pick the PDF or Excel the marketplace sent. Desk reads the number, dates, value and products.'], ['Delivery date', 'Open the PO, check it against the file and add the date it is delivered.'], ['Invoice', 'Add the invoice raised against the PO: its number, date and value, with a copy. A PO supplied in parts has one invoice for each part.'], ['GRN and slip', 'When the marketplace receives the goods, add the GRN date, number and value against that invoice, and upload the slip.'], ['Payment', 'Desk works out the due date of each invoice. Record each payment as it comes; a late one is flagged and escalated.']].map(([t, d], i) => (
               <li key={t} className="rounded-lg border border-gray-200 p-3 dark:border-white/10"><span className="mb-1 flex h-6 w-6 items-center justify-center rounded-full bg-brand text-xs font-semibold text-white">{i + 1}</span><span className={cn('block font-medium', strong)}>{t}</span><span className={cn('block', muted)}>{d}</span></li>
             ))}
           </ol>
-          <p className={cn('mt-3 text-sm', muted)}>The client sees every checked PO, its GRN and its payments on the Orders page of its own login.</p>
+          <p className={cn('mt-3 text-sm', muted)}>The client sees every checked PO, its invoices, their GRNs and payments on the Orders page of its own login.</p>
         </div>
       )}
       <Board pos={pos} clients={data.clients} onOpen={setOpenId} of={client} />
@@ -166,8 +166,10 @@ function FlipkartPos({ client, inline }: { client?: Of; inline?: boolean }) {
 // ── Dashboard and list ───────────────────────────────────────────────────────
 
 /** What the team does next on a PO at each stage: the button on its row. */
-const NEXT: Partial<Record<Stage, string>> = { CHECK: 'Check the PO', DELIVERY: 'Add delivery date', GRN: 'Add GRN and slip', PAYMENT: 'Record payment', DUE: 'Record payment', ESCALATE: 'Escalate', ESCALATED: 'Record payment' };
-const FILTERS: Record<string, Stage[]> = { DELIVERY: ['CHECK', 'DELIVERY'], GRN: ['GRN'], OWED: ['PAYMENT', 'DUE', 'ESCALATE', 'ESCALATED'], LATE: ['DUE', 'ESCALATE', 'ESCALATED'] };
+const NEXT: Partial<Record<Stage, string>> = { CHECK: 'Check the PO', DELIVERY: 'Add delivery date', INVOICE: 'Add invoice', GRN: 'Add GRN and slip', PAYMENT: 'Record payment', DUE: 'Record payment', ESCALATE: 'Escalate', ESCALATED: 'Record payment' };
+const FILTERS: Record<string, Stage[]> = { DELIVERY: ['CHECK', 'DELIVERY'], INVOICE: ['INVOICE'], GRN: ['GRN'], OWED: ['PAYMENT', 'DUE', 'ESCALATE', 'ESCALATED'], LATE: ['DUE', 'ESCALATE', 'ESCALATED'] };
+/** The earliest due date among the PO's unpaid invoices. */
+const nextDue = (p: Po) => p.invoices.filter((i) => i.dueOn && moneyOf(i).outstanding > 0).map((i) => i.dueOn!).sort()[0] ?? '9999';
 
 function Board({ pos, clients, onOpen, of }: { pos: Po[]; clients: Data['clients']; onOpen: (id: string) => void; of?: Of }) {
   const [filter, setFilter] = useState('OPEN');
@@ -180,30 +182,37 @@ function Board({ pos, clients, onOpen, of }: { pos: Po[]; clients: Data['clients
   const mine = useMemo(() => pos.filter((p) => (!brand || p.brandName === brand) && (!platform || platformOf(p.platform) === platform)), [pos, brand, platform]);
   const s = summary(mine, now), months = byMonth(mine);
   const clientIds = [...new Set(mine.map((p) => p.clientId))], client = of ?? (brand && clientIds.length === 1 ? clients.find((c) => c.id === clientIds[0]) : undefined);
+  const closed = (p: Po) => { const st = stageOf(p, now); return st === 'PAID' || st === 'CANCELLED'; };
   const shown = mine.filter((p) => {
     const st = stageOf(p, now);
     const inStage = filter === 'ALL' ? true : filter === 'OPEN' ? st !== 'PAID' && st !== 'CANCELLED' : FILTERS[filter] ? FILTERS[filter].includes(st) : st === filter;
-    return inStage && `${p.poNo} ${p.brandName} ${p.location ?? ''}`.toLowerCase().includes(q.trim().toLowerCase());
-  }).sort((a, b) => STAGES.indexOf(stageOf(a, now)) >= 7 || STAGES.indexOf(stageOf(b, now)) >= 7 ? b.poDate.localeCompare(a.poDate) : (a.dueOn ?? '9999').localeCompare(b.dueOn ?? '9999') || a.poDate.localeCompare(b.poDate));
+    return inStage && `${p.poNo} ${p.brandName} ${p.location ?? ''} ${p.invoices.map((i) => i.no).join(' ')}`.toLowerCase().includes(q.trim().toLowerCase());
+  }).sort((a, b) => closed(a) || closed(b) ? b.poDate.localeCompare(a.poDate) : nextDue(a).localeCompare(nextDue(b)) || a.poDate.localeCompare(b.poDate));
   const tiles = [
     { k: 'OPEN', l: 'Open POs', v: String(s.open), n: rs(s.openValue) },
     { k: 'DELIVERY', l: 'Step 1 · Delivery date needed', v: String(s.delivery), n: 'check, then add the date' },
-    { k: 'GRN', l: 'Step 2 · Waiting for GRN', v: String(s.grn), n: 'GRN date and slip' },
-    { k: 'OWED', l: 'Step 3 · Payment pending', v: rs(s.outstanding), n: s.dueSoon ? `${rs(s.dueSoon)} due in 7 days` : 'nothing due in 7 days' },
-    { k: 'LATE', l: 'Overdue', v: rs(s.overdue), n: `${s.overdueCount} PO${s.overdueCount === 1 ? '' : 's'}`, bad: s.overdue > 0 },
-    { k: 'PAID', l: 'Step 4 · Paid this month', v: rs(s.received), n: 'all POs' },
+    { k: 'INVOICE', l: 'Step 2 · Invoice needed', v: String(s.invoice), n: 'invoice against the PO' },
+    { k: 'GRN', l: 'Step 3 · Waiting for GRN', v: String(s.grn), n: 'GRN date and slip' },
+    { k: 'OWED', l: 'Step 4 · Payment pending', v: rs(s.outstanding), n: s.dueSoon ? `${rs(s.dueSoon)} due in 7 days` : 'nothing due in 7 days' },
+    { k: 'LATE', l: 'Overdue', v: rs(s.overdue), n: `${s.overdueCount} invoice${s.overdueCount === 1 ? '' : 's'}`, bad: s.overdue > 0 },
+    { k: 'PAID', l: 'Step 5 · Paid this month', v: rs(s.received), n: 'all POs' },
   ];
   const csv = () => {
     const cell = (v: unknown) => { const t = String(v ?? ''); return `"${(/^[=+\-@]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`; };
-    const rows = [['Marketplace', 'PO', 'Brand', 'PO date', 'Deliver to', 'PO value', 'Delivery date', 'GRN date', 'GRN no', 'GRN value', 'Due on', 'Received', 'Payments', 'Pending', 'Days late', 'Status'],
-      ...shown.map((p) => { const m = moneyOf(p); return [PLATFORMS[platformOf(p.platform)].name, p.poNo, p.brandName, p.poDate, p.location, p.value, p.deliveryDate, p.grn?.date, p.grn?.no, p.grn?.value, p.dueOn, m.paid, p.receipts.map((r) => `${r.amount} on ${r.date}`).join('; '), m.outstanding, m.outstanding ? daysLate(p.dueOn, now) : 0, STAGE_LABEL[stageOf(p, now)]]; })];
+    // one line per invoice; a PO with no invoice yet has one line
+    const rows = [['Marketplace', 'PO', 'Brand', 'PO date', 'Deliver to', 'PO value', 'Delivery date', 'Invoice', 'Invoice date', 'Invoice value', 'GRN date', 'GRN no', 'GRN value', 'Due on', 'Received', 'Payments', 'Pending', 'Days late', 'Status'],
+      ...shown.flatMap((p) => {
+        const head = [PLATFORMS[platformOf(p.platform)].name, p.poNo, p.brandName, p.poDate, p.location, p.value, p.deliveryDate];
+        if (!p.invoices.length) return [[...head, '', '', '', '', '', '', '', '', '', '', '', STAGE_LABEL[stageOf(p, now)]]];
+        return p.invoices.map((i) => { const m = moneyOf(i); return [...head, i.no, i.date, i.value, i.grn?.date, i.grn?.no, i.grn?.value, i.dueOn, m.paid, i.receipts.map((r) => `${r.amount} on ${r.date}`).join('; '), i.grn ? m.outstanding : '', m.outstanding ? daysLate(i.dueOn, now) : 0, p.cancelledAt ? STAGE_LABEL.CANCELLED : STAGE_LABEL[invStage(i, now)]]; });
+      })];
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\n')], { type: 'text/csv' }));
     a.download = `marketplace-pos-${now}.csv`; a.click(); URL.revokeObjectURL(a.href);
   };
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
         {tiles.map((t) => (
           <button key={t.k} onClick={() => setFilter(t.k)} aria-pressed={filter === t.k} className={cn(card, 'p-4 text-left hover:border-brand', filter === t.k && 'border-brand ring-1 ring-brand')}>
             <span className={cn('block text-xs', muted)}>{t.l}</span>
@@ -213,7 +222,7 @@ function Board({ pos, clients, onOpen, of }: { pos: Po[]; clients: Data['clients
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <input className={cn(input, 'max-w-56')} placeholder="PO, brand or warehouse" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className={cn(input, 'max-w-56')} placeholder="PO, invoice, brand or warehouse" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className={cn(input, 'max-w-44')} aria-label="Marketplace" value={platform} onChange={(e) => setPlatform(e.target.value)}>
           <option value="">All marketplaces</option>{PLATFORM_KEYS.map((k) => <option key={k} value={k}>{PLATFORMS[k].name}</option>)}
         </select>
@@ -229,40 +238,44 @@ function Board({ pos, clients, onOpen, of }: { pos: Po[]; clients: Data['clients
         <button className={cn(ghost, !client && 'ml-auto')} onClick={csv} disabled={!shown.length}><Download className="h-4 w-4" /> CSV</button>
       </div>
       <div className={cn(card, 'overflow-x-auto')}>
-        <table className="w-full min-w-[1180px]">
-          <thead><tr>{['PO', 'Brand', 'PO value', 'Delivery', 'GRN', 'GRN value', 'Due on', 'Received', 'Pending', 'Status', 'Next step'].map((h) => <th key={h} className={cn(th, /value|Pending/.test(h) && 'text-right')}>{h}</th>)}</tr></thead>
+        <table className="w-full min-w-[1320px]">
+          <thead><tr>{['PO', 'Brand', 'PO value', 'Delivery', 'Invoice', 'Invoice value', 'GRN', 'GRN value', 'Due on', 'Received', 'Pending', 'Status', 'Next step'].map((h) => <th key={h} className={cn(th, /value|Pending|Received/.test(h) && 'text-right')}>{h}</th>)}</tr></thead>
           <tbody>
             {shown.map((p) => {
-              const st = stageOf(p, now), m = moneyOf(p), late = m.outstanding ? daysLate(p.dueOn, now) : 0;
+              const st = stageOf(p, now);
+              // one line per invoice, so the columns of an invoice stay level
+              const per = (f: (i: Invoice) => ReactNode) => p.invoices.map((i) => <span key={i.id} className="block whitespace-nowrap tabular-nums">{f(i) || '\u00a0'}</span>);
               return (
-                <tr key={p.id} onClick={() => onOpen(p.id)} className="cursor-pointer border-t border-gray-100 hover:bg-gray-50 dark:border-white/5 dark:hover:bg-white/5">
+                <tr key={p.id} onClick={() => onOpen(p.id)} className="cursor-pointer border-t border-gray-100 align-top hover:bg-gray-50 dark:border-white/5 dark:hover:bg-white/5">
                   <td className={td}><button className={cn('font-medium', strong)} onClick={(e) => { e.stopPropagation(); onOpen(p.id); }}>{p.poNo}</button><span className={cn('block whitespace-nowrap text-xs', muted)}>{PLATFORMS[platformOf(p.platform)].short} · {day(p.poDate)}</span></td>
                   <td className={td}>{p.brandName}<span className={cn('block max-w-56 truncate text-xs', muted)}>{p.location}</span></td>
                   <td className={cn(td, 'text-right tabular-nums')}>{rs(p.value)}</td>
-                  <td className={td}>{day(p.deliveryDate) || <span className={muted}>Not set</span>}</td>
-                  <td className={td}>{day(p.grn?.date)}{p.grn?.no && <span className={cn('block text-xs', muted)}>{p.grn.no}</span>}</td>
-                  <td className={cn(td, 'text-right tabular-nums')}>{rs(p.grn?.value)}</td>
-                  <td className={td}>{day(p.dueOn)}{late > 0 && <span className="block text-xs text-red-600 dark:text-red-400">{late} day{late === 1 ? '' : 's'} late</span>}</td>
-                  <td className={td}>{p.receipts.map((r) => <span key={r.id} className="block whitespace-nowrap tabular-nums">{rs(r.amount)} <span className={muted}>on {day(r.date)}</span></span>)}{m.deducted > 1 && <span className="block text-xs text-amber-700 dark:text-amber-300">{rs(m.deducted)} deducted</span>}</td>
-                  <td className={cn(td, 'text-right tabular-nums')}>{p.grn ? rs(m.outstanding) : ''}</td>
+                  <td className={cn(td, 'whitespace-nowrap')}>{day(p.deliveryDate) || <span className={muted}>Not set</span>}</td>
+                  <td className={td}>{p.invoices.length ? per((i) => <>{i.no} <span className={muted}>· {day(i.date)}</span></>) : <span className={muted}>None yet</span>}</td>
+                  <td className={cn(td, 'text-right')}>{per((i) => rs(i.value))}</td>
+                  <td className={td}>{per((i) => i.grn ? <>{day(i.grn.date)}{i.grn.no && <span className={muted}> · {i.grn.no}</span>}</> : <span className={muted}>Awaited</span>)}</td>
+                  <td className={cn(td, 'text-right')}>{per((i) => rs(i.grn?.value))}</td>
+                  <td className={td}>{per((i) => { const late = moneyOf(i).outstanding ? daysLate(i.dueOn, now) : 0; return <>{day(i.dueOn)}{late > 0 && <span className="text-xs text-red-600 dark:text-red-400"> · {late} day{late === 1 ? '' : 's'} late</span>}</>; })}</td>
+                  <td className={cn(td, 'text-right')}>{per((i) => { const m = moneyOf(i); return m.paid || m.deducted > 1 ? <>{rs(m.paid)}{m.deducted > 1 && <span className="text-xs text-amber-700 dark:text-amber-300"> · {rs(m.deducted)} deducted</span>}</> : null; })}</td>
+                  <td className={cn(td, 'text-right')}>{per((i) => (i.grn ? rs(moneyOf(i).outstanding) : null))}</td>
                   <td className={td}><Chip s={st} /></td>
                   <td className={td}>{NEXT[st] && <button className={cn(st === 'CHECK' || st === 'ESCALATE' ? primary : ghost, 'whitespace-nowrap px-2.5 py-1 text-xs')} onClick={(e) => { e.stopPropagation(); onOpen(p.id); }}>{NEXT[st]}</button>}</td>
                 </tr>
               );
             })}
-            {!shown.length && <tr><td colSpan={11} className={cn(td, 'py-8 text-center', muted)}>{pos.length ? 'No PO matches.' : 'No PO yet. Upload one, or check the mail.'}</td></tr>}
+            {!shown.length && <tr><td colSpan={13} className={cn(td, 'py-8 text-center', muted)}>{pos.length ? 'No PO matches.' : 'No PO yet. Upload one, or check the mail.'}</td></tr>}
           </tbody>
         </table>
       </div>
       {months.length > 0 && (
         <div className={cn(card, 'overflow-x-auto')}>
           <h2 className={cn('px-3 pt-3 text-sm font-semibold', strong)}>By month of PO</h2>
-          <table className="w-full min-w-[640px]">
-            <thead><tr>{['Month', 'POs', 'Ordered', 'Received by the marketplace (GRN)', 'Paid', 'Pending'].map((h, i) => <th key={h} className={cn(th, i > 0 && 'text-right')}>{h}</th>)}</tr></thead>
+          <table className="w-full min-w-[720px]">
+            <thead><tr>{['Month', 'POs', 'Ordered', 'Invoiced', 'Received by the marketplace (GRN)', 'Paid', 'Pending'].map((h, i) => <th key={h} className={cn(th, i > 0 && 'text-right')}>{h}</th>)}</tr></thead>
             <tbody>{months.map((r) => (
               <tr key={r.month} className="border-t border-gray-100 dark:border-white/5">
                 <td className={td}>{new Date(`${r.month}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</td>
-                {[r.pos, rs(r.ordered), rs(r.grn), rs(r.paid), rs(r.outstanding)].map((v, i) => <td key={i} className={cn(td, 'text-right tabular-nums')}>{v}</td>)}
+                {[r.pos, rs(r.ordered), rs(r.invoiced), rs(r.grn), rs(r.paid), rs(r.outstanding)].map((v, i) => <td key={i} className={cn(td, 'text-right tabular-nums')}>{v}</td>)}
               </tr>))}</tbody>
           </table>
         </div>
@@ -315,40 +328,39 @@ function PoForm({ p, brands, clients, onSaved, of }: { p?: Po; brands: string[];
 
 // ── One PO ───────────────────────────────────────────────────────────────────
 
-const FILE_LABEL: Record<string, string> = { PO: 'PO', GRN_SLIP: 'GRN slip', PAYMENT: 'Payment advice', OTHER: 'Other' };
+const FILE_LABEL: Record<string, string> = { PO: 'PO', INVOICE: 'Invoice', GRN_SLIP: 'GRN slip', PAYMENT: 'Payment advice', OTHER: 'Other' };
+const box = 'rounded-lg border border-gray-200 p-4 dark:border-white/10';
+type Run = (url: string, method: string, body: unknown, done: string) => Promise<boolean>;
 
 function PoView({ p, brands, clients, contacts, onClose, onChange, onStale }: { p: Po; brands: string[]; clients: Data['clients']; contacts: string[]; onClose: () => void; onChange: (p: Po) => void; onStale: () => Promise<void> }) {
-  const now = today(), st = stageOf(p, now), m = moneyOf(p), late = daysLate(p.dueOn, now), on = PLATFORMS[platformOf(p.platform)], byMail = on.escalation === 'MAIL';
+  const now = today(), st = stageOf(p, now), $ = poMoney(p), on = PLATFORMS[platformOf(p.platform)];
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState<'edit' | 'grn' | 'escalate' | 'cancel' | null>(null);
+  const [mode, setMode] = useState<'edit' | 'invoice' | 'cancel' | null>(null);
   const [delivery, setDelivery] = useState(p.deliveryDate ?? '');
   const [reason, setReason] = useState('');
-  const [grn, setGrn] = useState({ date: p.grn?.date ?? now, no: p.grn?.no ?? '', value: String(p.grn?.value ?? p.value ?? ''), units: String(p.grn?.units ?? p.units ?? '') });
-  const [slip, setSlip] = useState<File | null>(null);
-  const [pay, setPay] = useState({ date: now, amount: '', utr: '', note: '', settles: false });
+  const blank = { no: '', date: now, value: p.invoices.length || p.value == null ? '' : String(p.value), units: '' };
+  const [inv, setInv] = useState(blank);
+  const [copy, setCopy] = useState<File | null>(null);
   const [kind, setKind] = useState('PAYMENT');
 
-  const run = async (url: string, method: string, body: unknown, done: string) => {
+  const call = async (url: string, method: string, body: unknown): Promise<Po | null> => {
     setBusy(true);
-    try { onChange(await api<Po>(`/api/flipkart-pos/${p.id}${url}`, { method, body })); toast.success(done); setMode(null); return true; }
-    catch (e) { toast.error((e as Error).message); void onStale(); return false; }
+    try { const x = await api<Po>(`/api/flipkart-pos/${p.id}${url}`, { method, body }); onChange(x); return x; }
+    catch (e) { toast.error((e as Error).message); void onStale(); return null; }
     finally { setBusy(false); }
   };
+  const run: Run = async (url, method, body, done) => { const x = await call(url, method, body); if (x) { toast.success(done); setMode(null); } return !!x; };
   const act = (body: Record<string, unknown>, done: string) => run('', 'PATCH', body, done);
-  const saveGrn = (e: FormEvent) => {
+  const saveInvoice = async (e: FormEvent) => {
     e.preventDefault();
-    const fd = new FormData(); for (const [k, v] of Object.entries(grn)) fd.set(k, v); if (slip) fd.set('file', slip);
-    void run('/grn', 'POST', fd, 'GRN saved').then((ok) => { if (ok) setSlip(null); });
-  };
-  const savePay = (e: FormEvent) => {
-    e.preventDefault();
-    void act({ action: 'receipt', date: pay.date, amount: Number(pay.amount), utr: nul(pay.utr), note: nul(pay.note), settles: pay.settles }, 'Payment saved').then((ok) => { if (ok) setPay({ date: now, amount: '', utr: '', note: '', settles: false }); });
+    const x = await call('', 'PATCH', { action: 'invoice', no: inv.no, date: inv.date, value: Number(inv.value), units: numOr(inv.units) });
+    const made = x?.invoices.find((i) => !p.invoices.some((o) => o.id === i.id));
+    if (!x || !made) return;
+    if (copy) { const fd = new FormData(); fd.set('kind', 'INVOICE'); fd.set('invoiceId', made.id); fd.set('file', copy); if (!(await call('/files', 'POST', fd))) toast.error('The invoice is saved, but its copy is not. Add it under Files.'); }
+    toast.success('Invoice saved'); setMode(null); setInv({ ...blank, value: '' }); setCopy(null);
   };
   const addFile = (file: File | undefined) => { if (!file) return; const fd = new FormData(); fd.set('kind', kind); fd.set('file', file); void run('/files', 'POST', fd, 'File added'); };
-  const box = 'rounded-lg border border-gray-200 p-4 dark:border-white/10';
-  const hasSlip = p.files.some((f) => f.kind === 'GRN_SLIP'), short = !!Number(pay.amount) && Number(pay.amount) < m.outstanding - 1;
-  const live = st !== 'CANCELLED', canEscalate = st === 'DUE' || st === 'ESCALATE' || st === 'ESCALATED';
-  const mail = canEscalate && byMail ? escalationMail(p, now) : null;
+  const live = st !== 'CANCELLED', adding = mode === 'invoice' || !p.invoices.length;
 
   return (
     <Dialog wide title={<span className="flex flex-wrap items-center gap-2">{on.short} · {p.brandName} · {p.poNo} <Chip s={st} /></span>} onClose={onClose}>
@@ -381,71 +393,31 @@ function PoView({ p, brands, clients, contacts, onClose, onChange, onStale }: { 
             <button className={p.deliveryDate ? ghost : primary} disabled={busy || !delivery || delivery === p.deliveryDate}>{p.deliveryDate ? 'Change' : 'Save'}</button>
           </form>
 
-          <div className={box}>
-            <h3 className={label}>2. GRN</h3>
-            {p.grn && mode !== 'grn' ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-                <p className={strong}>{day(p.grn.date)}{p.grn.no && ` · ${p.grn.no}`} · {rs(p.grn.value)}{p.grn.units != null && ` · ${p.grn.units} units`}{p.value != null && p.grn.value < p.value - 1 && <span className="block text-xs text-amber-700 dark:text-amber-300">{rs(Math.round((p.value - p.grn.value) * 100) / 100)} less than the PO</span>}</p>
-                <button className={ghost} onClick={() => setMode('grn')}>Correct</button>
-              </div>
-            ) : (
-              <form onSubmit={saveGrn} className="grid gap-3 sm:grid-cols-2">
-                <Field l="GRN date"><input required type="date" min={p.poDate} max={now} className={input} value={grn.date} onChange={(e) => setGrn({ ...grn, date: e.target.value })} /></Field>
-                <Field l="GRN number"><input className={input} value={grn.no} onChange={(e) => setGrn({ ...grn, no: e.target.value })} /></Field>
-                <Field l={`GRN value (₹, what ${on.short} will pay)`}><input required type="number" min="0.01" step="0.01" className={input} value={grn.value} onChange={(e) => setGrn({ ...grn, value: e.target.value })} /></Field>
-                <Field l="Units received"><input type="number" min="0" step="any" className={input} value={grn.units} onChange={(e) => setGrn({ ...grn, units: e.target.value })} /></Field>
-                <Field l={hasSlip ? 'New GRN slip (keeps the old one too)' : 'GRN slip'} className="sm:col-span-2"><input required={!hasSlip} type="file" accept=".pdf,.xlsx,.xls,image/*" className={input} onChange={(e) => setSlip(e.target.files?.[0] ?? null)} /></Field>
-                <div className="flex items-center gap-3 sm:col-span-2"><button className={primary} disabled={busy}>Save GRN</button>{mode === 'grn' && <button type="button" className={ghost} onClick={() => setMode(null)}>Keep as it was</button>}{grn.date && <span className={cn('text-xs', muted)}>Payment will be due {day(dueDate(grn.date, p.paymentDays))}</span>}</div>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className={cn(label, 'mb-0')}>2. Invoices against this PO{p.invoices.length > 0 && <span className="normal-case tracking-normal"> · {rs($.invoiced)} invoiced{p.value != null && ` of ${rs(p.value)}`}{p.value != null && $.invoiced > p.value + 1 && <span className="text-amber-700 dark:text-amber-300"> (more than the PO)</span>}</span>}</h3>
+              {!adding && <button className={ghost} onClick={() => setMode('invoice')}><Plus className="h-4 w-4" /> Add invoice</button>}
+            </div>
+            {p.invoices.map((i) => <InvoiceCard key={i.id} p={p} i={i} contacts={contacts} busy={busy} run={run} />)}
+            {adding && (
+              <form onSubmit={saveInvoice} className={cn(box, 'grid gap-3 sm:grid-cols-2')}>
+                <Field l="Invoice number"><input required className={input} value={inv.no} onChange={(e) => setInv({ ...inv, no: e.target.value })} /></Field>
+                <Field l="Invoice date"><input required type="date" min={p.poDate} max={now} className={input} value={inv.date} onChange={(e) => setInv({ ...inv, date: e.target.value })} /></Field>
+                <Field l="Invoice value (₹, with GST)"><input required type="number" min="0.01" step="0.01" className={input} value={inv.value} onChange={(e) => setInv({ ...inv, value: e.target.value })} /></Field>
+                <Field l="Units invoiced"><input type="number" min="1" step="any" className={input} value={inv.units} onChange={(e) => setInv({ ...inv, units: e.target.value })} /></Field>
+                <Field l="Invoice copy" className="sm:col-span-2"><input type="file" accept=".pdf,.xlsx,.xls,image/*" className={input} onChange={(e) => setCopy(e.target.files?.[0] ?? null)} /></Field>
+                <div className="flex items-center gap-3 sm:col-span-2"><button className={primary} disabled={busy}>{busy && <Loader2 className="h-4 w-4 animate-spin" />} Save invoice</button>{mode === 'invoice' && <button type="button" className={ghost} onClick={() => setMode(null)}>Not now</button>}<span className={cn('text-xs', muted)}>The GRN and the payment are then recorded against this invoice.</span></div>
               </form>
             )}
           </div>
-
-          {p.grn && (
-            <div className={box}>
-              <h3 className={label}>3. Payment</h3>
-              <p className={cn('mb-3 text-sm', strong)}>Due {day(p.dueOn)}{m.outstanding > 0 && late > 0 && <span className="text-red-600 dark:text-red-400"> ({late} day{late === 1 ? '' : 's'} late)</span>} · received {rs(m.paid)} · {m.outstanding > 0 ? `pending ${rs(m.outstanding)}` : m.deducted > 1 ? `closed, ${rs(m.deducted)} deducted` : 'fully paid'}</p>
-              {p.receipts.map((r) => (
-                <div key={r.id} className="flex items-center justify-between gap-3 border-t border-gray-100 py-2 text-sm dark:border-white/5">
-                  <span className={strong}>{day(r.date)} · {rs(r.amount)}{r.utr && ` · UTR ${r.utr}`}<span className={cn('block text-xs', muted)}>{[r.note, r.settles && 'closes the PO', `by ${r.by}`].filter(Boolean).join(' · ')}</span></span>
-                  <button aria-label="Remove this payment" className={ghost} disabled={busy} onClick={() => { if (window.confirm(`Remove the payment of ${rs(r.amount)}?`)) void act({ action: 'removeReceipt', id: r.id }, 'Payment removed'); }}><Trash2 className="h-4 w-4" /></button>
-                </div>
-              ))}
-              {m.outstanding > 0 && (
-                <form onSubmit={savePay} className="mt-2 grid gap-3 sm:grid-cols-2">
-                  <Field l="Received on"><input required type="date" max={now} className={input} value={pay.date} onChange={(e) => setPay({ ...pay, date: e.target.value })} /></Field>
-                  <Field l="Amount received (₹)"><input required type="number" min="0.01" step="0.01" className={input} value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /></Field>
-                  <Field l="UTR"><input className={input} value={pay.utr} onChange={(e) => setPay({ ...pay, utr: e.target.value })} /></Field>
-                  <Field l="Note"><input className={input} value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} /></Field>
-                  {short && <label className={cn('flex items-center gap-2 text-sm sm:col-span-2', strong)}><input type="checkbox" checked={pay.settles} onChange={(e) => setPay({ ...pay, settles: e.target.checked })} /> {on.short} deducted the rest ({rs(Math.round((m.outstanding - Number(pay.amount)) * 100) / 100)}). Close this PO.</label>}
-                  <div className="flex flex-wrap gap-2 sm:col-span-2"><button className={primary} disabled={busy}>Save payment</button>{canEscalate && mode !== 'escalate' && <button type="button" className={ghost} onClick={() => setMode('escalate')}><Send className="h-4 w-4" /> {byMail ? (p.escalation?.count ? 'Escalate again' : 'Escalate to Flipkart Minutes') : p.escalation?.count ? 'Raised with Blinkit again' : 'Raised with Blinkit'}</button>}</div>
-                </form>
-              )}
-              {p.escalation?.at && <p className={cn('mt-3 text-xs', muted)}>{byMail ? 'Escalated' : 'Raised'} {when(p.escalation.at)} by {p.escalation.by} {byMail ? 'to' : 'on the'} {p.escalation.to.join(', ')}{p.escalation.count > 1 && ` (${p.escalation.count} times)`}</p>}
-              {mode === 'escalate' && canEscalate && !byMail && (
-                <div className="mt-3 space-y-3 rounded-lg border border-red-200 p-3 dark:border-red-500/30">
-                  <p className={cn('text-sm', strong)}>Blinkit takes payment queries only on its Partners Biz portal, not by mail.<span className={cn('block text-xs', muted)}>Raise a payment query there for PO {p.poNo} ({rs(m.outstanding)} pending, due {day(p.dueOn)}), then mark it here. Desk sends nothing to Blinkit.</span></p>
-                  <div className="flex gap-2"><button className={primary} disabled={busy} onClick={() => void act({ action: 'escalate' }, 'Marked as raised with Blinkit')}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} I have raised it on the portal</button><button className={ghost} onClick={() => setMode(null)}>Not now</button></div>
-                </div>
-              )}
-              {mode === 'escalate' && mail && (
-                <div className="mt-3 space-y-3 rounded-lg border border-red-200 p-3 dark:border-red-500/30">
-                  {contacts.length ? <>
-                    <p className={cn('text-sm', strong)}>To: {contacts.join(', ')}<span className={cn('block text-xs', muted)}>Copy: info@backboneindia.com and Waseem. Subject: {mail.subject}</span></p>
-                    <iframe title="The mail" sandbox="" srcDoc={mail.html} className="h-80 w-full rounded border border-gray-200 bg-white dark:border-white/10" />
-                    <div className="flex gap-2"><button className={primary} disabled={busy} onClick={() => void act({ action: 'escalate' }, 'Escalation sent')}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Send this mail</button><button className={ghost} onClick={() => setMode(null)}>Not now</button></div>
-                  </> : <p className={cn('text-sm', strong)}>No Flipkart Minutes contact is saved yet. Close this and use Escalation contacts first.</p>}
-                </div>
-              )}
-            </div>
-          )}
         </>}
 
         <div className={box}>
           <h3 className={label}>Files</h3>
-          {p.files.map((f) => <a key={f.fileId} href={`/api/flipkart-pos/${p.id}/files?fileId=${encodeURIComponent(f.fileId)}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 py-1 text-sm text-brand hover:underline dark:text-violet-300"><FileText className="h-4 w-4 shrink-0" /> {FILE_LABEL[f.kind] ?? f.kind}: {f.name}</a>)}
+          {p.files.map((f) => { const of = p.invoices.find((i) => i.id === f.inv); return <a key={f.fileId} href={`/api/flipkart-pos/${p.id}/files?fileId=${encodeURIComponent(f.fileId)}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 py-1 text-sm text-brand hover:underline dark:text-violet-300"><FileText className="h-4 w-4 shrink-0" /> {FILE_LABEL[f.kind] ?? f.kind}{of && f.kind !== 'INVOICE' ? `, invoice ${of.no}` : of ? ` ${of.no}` : ''}: {f.name}</a>; })}
           {!p.files.length && <p className={cn('text-sm', muted)}>None yet.</p>}
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <select aria-label="Kind of file" className={cn(input, 'w-auto')} value={kind} onChange={(e) => setKind(e.target.value)}>{['PO', 'PAYMENT', 'OTHER'].map((k) => <option key={k} value={k}>{FILE_LABEL[k]}</option>)}</select>
+            <select aria-label="Kind of file" className={cn(input, 'w-auto')} value={kind} onChange={(e) => setKind(e.target.value)}>{['PO', 'INVOICE', 'PAYMENT', 'OTHER'].map((k) => <option key={k} value={k}>{FILE_LABEL[k]}</option>)}</select>
             <label className={cn(ghost, 'cursor-pointer')}><Upload className="h-4 w-4" /> Add file<input type="file" className="sr-only" accept=".pdf,.xlsx,.xls,image/*" disabled={busy} onChange={(e) => { addFile(e.target.files?.[0]); e.target.value = ''; }} /></label>
           </div>
         </div>
@@ -454,11 +426,113 @@ function PoView({ p, brands, clients, contacts, onClose, onChange, onStale }: { 
           <ul className="mt-2 space-y-1 text-sm">{[...p.log].reverse().map((l, i) => <li key={i} className={strong}>{l.text}<span className={cn('ml-2 text-xs', muted)}>{l.by}, {when(l.at)}</span></li>)}</ul>
         </details>
 
-        {live && !p.receipts.length && (mode === 'cancel'
+        {live && $.paid === 0 && (mode === 'cancel'
           ? <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void act({ action: 'cancel', reason }, 'PO cancelled'); }}><Field l="Why is it cancelled?" className="grow"><input required minLength={3} className={input} value={reason} onChange={(e) => setReason(e.target.value)} /></Field><button className={ghost} disabled={busy}>Cancel this PO</button></form>
           : <button className={cn('text-sm underline', muted)} onClick={() => setMode('cancel')}>Cancel this PO</button>)}
       </div>
     </Dialog>
+  );
+}
+
+/** One invoice of the PO: the invoice itself, its GRN and slip, and the payment against it. */
+function InvoiceCard({ p, i, contacts, busy, run }: { p: Po; i: Invoice; contacts: string[]; busy: boolean; run: Run }) {
+  const now = today(), st = invStage(i, now), m = moneyOf(i), late = daysLate(i.dueOn, now), on = PLATFORMS[platformOf(p.platform)], byMail = on.escalation === 'MAIL';
+  const [mode, setMode] = useState<'edit' | 'grn' | 'escalate' | null>(null);
+  const [f, setF] = useState({ no: i.no, date: i.date, value: String(i.value), units: i.units != null ? String(i.units) : '' });
+  const [grn, setGrn] = useState({ date: i.grn?.date ?? now, no: i.grn?.no ?? '', value: String(i.grn?.value ?? i.value), units: String(i.grn?.units ?? i.units ?? '') });
+  const [slip, setSlip] = useState<File | null>(null);
+  const [pay, setPay] = useState({ date: now, amount: '', utr: '', note: '', settles: false });
+  const done = (ok: boolean) => { if (ok) setMode(null); return ok; };
+  const act = (body: Record<string, unknown>, said: string) => run('', 'PATCH', body, said).then(done);
+  const saveGrn = (e: FormEvent) => {
+    e.preventDefault();
+    const fd = new FormData(); fd.set('invoiceId', i.id); for (const [k, v] of Object.entries(grn)) fd.set(k, v); if (slip) fd.set('file', slip);
+    void run('/grn', 'POST', fd, 'GRN saved').then(done).then((ok) => { if (ok) setSlip(null); });
+  };
+  const savePay = (e: FormEvent) => {
+    e.preventDefault();
+    void act({ action: 'receipt', invoiceId: i.id, date: pay.date, amount: Number(pay.amount), utr: nul(pay.utr), note: nul(pay.note), settles: pay.settles }, 'Payment saved').then((ok) => { if (ok) setPay({ date: now, amount: '', utr: '', note: '', settles: false }); });
+  };
+  const hasSlip = p.files.some((x) => x.kind === 'GRN_SLIP' && (x.inv ?? 'first') === i.id), short = !!Number(pay.amount) && Number(pay.amount) < m.outstanding - 1;
+  const canEscalate = st === 'DUE' || st === 'ESCALATE' || st === 'ESCALATED';
+  const mail = canEscalate && byMail ? escalationMail(p, i, now) : null;
+  const sub = 'mt-3 border-t border-gray-100 pt-3 dark:border-white/5';
+
+  return (
+    <div className={box}>
+      {mode === 'edit' ? (
+        <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void act({ action: 'invoice', id: i.id, no: f.no, date: f.date, value: Number(f.value), units: numOr(f.units) }, 'Invoice saved'); }}>
+          <Field l="Invoice number"><input required className={input} value={f.no} onChange={(e) => setF({ ...f, no: e.target.value })} /></Field>
+          <Field l="Invoice date"><input required type="date" min={p.poDate} max={i.grn?.date ?? now} className={input} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
+          <Field l="Invoice value (₹, with GST)"><input required type="number" min="0.01" step="0.01" className={input} value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} /></Field>
+          <Field l="Units invoiced"><input type="number" min="1" step="any" className={input} value={f.units} onChange={(e) => setF({ ...f, units: e.target.value })} /></Field>
+          <div className="flex gap-2 sm:col-span-2"><button className={primary} disabled={busy}>Save invoice</button><button type="button" className={ghost} onClick={() => setMode(null)}>Keep as it was</button></div>
+        </form>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <p className={cn('flex flex-wrap items-center gap-2 font-medium', strong)}>Invoice {i.no} · {day(i.date)} · {rs(i.value)}{i.units != null && ` · ${i.units} units`} <Chip s={st} /></p>
+          <span className="flex gap-2"><button className={ghost} onClick={() => setMode('edit')}>Correct</button>{!i.receipts.length && <button aria-label={`Remove invoice ${i.no}`} className={ghost} disabled={busy} onClick={() => { if (window.confirm(`Remove invoice ${i.no}${i.grn ? ' and its GRN' : ''}?`)) void act({ action: 'removeInvoice', id: i.id }, 'Invoice removed'); }}><Trash2 className="h-4 w-4" /></button>}</span>
+        </div>
+      )}
+
+      <div className={sub}>
+        <h4 className={label}>GRN against this invoice</h4>
+        {i.grn && mode !== 'grn' ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+            <p className={strong}>{day(i.grn.date)}{i.grn.no && ` · ${i.grn.no}`} · {rs(i.grn.value)}{i.grn.units != null && ` · ${i.grn.units} units`}{i.grn.value < i.value - 1 && <span className="block text-xs text-amber-700 dark:text-amber-300">{rs(Math.round((i.value - i.grn.value) * 100) / 100)} less than the invoice</span>}</p>
+            <button className={ghost} onClick={() => setMode('grn')}>Correct</button>
+          </div>
+        ) : (
+          <form onSubmit={saveGrn} className="grid gap-3 sm:grid-cols-2">
+            <Field l="GRN date"><input required type="date" min={i.date} max={now} className={input} value={grn.date} onChange={(e) => setGrn({ ...grn, date: e.target.value })} /></Field>
+            <Field l="GRN number"><input className={input} value={grn.no} onChange={(e) => setGrn({ ...grn, no: e.target.value })} /></Field>
+            <Field l={`GRN value (₹, what ${on.short} will pay)`}><input required type="number" min="0.01" step="0.01" className={input} value={grn.value} onChange={(e) => setGrn({ ...grn, value: e.target.value })} /></Field>
+            <Field l="Units received"><input type="number" min="0" step="any" className={input} value={grn.units} onChange={(e) => setGrn({ ...grn, units: e.target.value })} /></Field>
+            <Field l={hasSlip ? 'New GRN slip (keeps the old one too)' : 'GRN slip'} className="sm:col-span-2"><input required={!hasSlip} type="file" accept=".pdf,.xlsx,.xls,image/*" className={input} onChange={(e) => setSlip(e.target.files?.[0] ?? null)} /></Field>
+            <div className="flex items-center gap-3 sm:col-span-2"><button className={primary} disabled={busy}>Save GRN</button>{mode === 'grn' && <button type="button" className={ghost} onClick={() => setMode(null)}>Keep as it was</button>}{grn.date && <span className={cn('text-xs', muted)}>Payment will be due {day(dueDate(grn.date, p.paymentDays))}</span>}</div>
+          </form>
+        )}
+      </div>
+
+      {i.grn && (
+        <div className={sub}>
+          <h4 className={label}>Payment</h4>
+          <p className={cn('mb-3 text-sm', strong)}>Due {day(i.dueOn)}{m.outstanding > 0 && late > 0 && <span className="text-red-600 dark:text-red-400"> ({late} day{late === 1 ? '' : 's'} late)</span>} · received {rs(m.paid)} · {m.outstanding > 0 ? `pending ${rs(m.outstanding)}` : m.deducted > 1 ? `closed, ${rs(m.deducted)} deducted` : 'fully paid'}</p>
+          {i.receipts.map((r) => (
+            <div key={r.id} className="flex items-center justify-between gap-3 border-t border-gray-100 py-2 text-sm dark:border-white/5">
+              <span className={strong}>{day(r.date)} · {rs(r.amount)}{r.utr && ` · UTR ${r.utr}`}<span className={cn('block text-xs', muted)}>{[r.note, r.settles && 'closes the invoice', `by ${r.by}`].filter(Boolean).join(' · ')}</span></span>
+              <button aria-label="Remove this payment" className={ghost} disabled={busy} onClick={() => { if (window.confirm(`Remove the payment of ${rs(r.amount)}?`)) void act({ action: 'removeReceipt', invoiceId: i.id, id: r.id }, 'Payment removed'); }}><Trash2 className="h-4 w-4" /></button>
+            </div>
+          ))}
+          {m.outstanding > 0 && (
+            <form onSubmit={savePay} className="mt-2 grid gap-3 sm:grid-cols-2">
+              <Field l="Received on"><input required type="date" max={now} className={input} value={pay.date} onChange={(e) => setPay({ ...pay, date: e.target.value })} /></Field>
+              <Field l="Amount received (₹)"><input required type="number" min="0.01" step="0.01" className={input} value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /></Field>
+              <Field l="UTR"><input className={input} value={pay.utr} onChange={(e) => setPay({ ...pay, utr: e.target.value })} /></Field>
+              <Field l="Note"><input className={input} value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} /></Field>
+              {short && <label className={cn('flex items-center gap-2 text-sm sm:col-span-2', strong)}><input type="checkbox" checked={pay.settles} onChange={(e) => setPay({ ...pay, settles: e.target.checked })} /> {on.short} deducted the rest ({rs(Math.round((m.outstanding - Number(pay.amount)) * 100) / 100)}). Close this invoice.</label>}
+              <div className="flex flex-wrap gap-2 sm:col-span-2"><button className={primary} disabled={busy}>Save payment</button>{canEscalate && mode !== 'escalate' && <button type="button" className={ghost} onClick={() => setMode('escalate')}><Send className="h-4 w-4" /> {byMail ? (i.escalation?.count ? 'Escalate again' : 'Escalate to Flipkart Minutes') : i.escalation?.count ? 'Raised with Blinkit again' : 'Raised with Blinkit'}</button>}</div>
+            </form>
+          )}
+          {i.escalation?.at && <p className={cn('mt-3 text-xs', muted)}>{byMail ? 'Escalated' : 'Raised'} {when(i.escalation.at)} by {i.escalation.by} {byMail ? 'to' : 'on the'} {i.escalation.to.join(', ')}{i.escalation.count > 1 && ` (${i.escalation.count} times)`}</p>}
+          {mode === 'escalate' && canEscalate && !byMail && (
+            <div className="mt-3 space-y-3 rounded-lg border border-red-200 p-3 dark:border-red-500/30">
+              <p className={cn('text-sm', strong)}>Blinkit takes payment queries only on its Partners Biz portal, not by mail.<span className={cn('block text-xs', muted)}>Raise a payment query there for PO {p.poNo}, invoice {i.no} ({rs(m.outstanding)} pending, due {day(i.dueOn)}), then mark it here. Desk sends nothing to Blinkit.</span></p>
+              <div className="flex gap-2"><button className={primary} disabled={busy} onClick={() => void act({ action: 'escalate', invoiceId: i.id }, 'Marked as raised with Blinkit')}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} I have raised it on the portal</button><button className={ghost} onClick={() => setMode(null)}>Not now</button></div>
+            </div>
+          )}
+          {mode === 'escalate' && mail && (
+            <div className="mt-3 space-y-3 rounded-lg border border-red-200 p-3 dark:border-red-500/30">
+              {contacts.length ? <>
+                <p className={cn('text-sm', strong)}>To: {contacts.join(', ')}<span className={cn('block text-xs', muted)}>Copy: info@backboneindia.com and Waseem. Subject: {mail.subject}</span></p>
+                <iframe title="The mail" sandbox="" srcDoc={mail.html} className="h-80 w-full rounded border border-gray-200 bg-white dark:border-white/10" />
+                <div className="flex gap-2"><button className={primary} disabled={busy} onClick={() => void act({ action: 'escalate', invoiceId: i.id }, 'Escalation sent')}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Send this mail</button><button className={ghost} onClick={() => setMode(null)}>Not now</button></div>
+              </> : <p className={cn('text-sm', strong)}>No Flipkart Minutes contact is saved yet. Close this and use Escalation contacts first.</p>}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

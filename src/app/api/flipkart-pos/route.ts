@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { loadCaseMail } from '@/lib/google/gmail';
 import { json } from '@/lib/retail/server';
 import { AFAQ, PLATFORMS, cleanPoNo, poLink } from '@/lib/flipkartPo/rules';
-import { PoError, bad, linkClient, logLine, poSettings, requirePos, tell } from '@/lib/flipkartPo/server';
+import { PoError, bad, linkClient, logLine, poSettings, requirePos, tell, view } from '@/lib/flipkartPo/server';
 import { poFields } from '@/lib/flipkartPo/schemas';
 
 export const dynamic = 'force-dynamic';
@@ -16,7 +16,7 @@ export async function GET() {
     prisma.flipkartPo.findMany({ orderBy: { poDate: 'desc' }, take: 2000 }), poSettings(),
     prisma.client.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }), loadCaseMail(),
   ]);
-  return NextResponse.json({ data: { pos, settings, brands: [...new Set([...pos.map((p) => p.brandName), ...clients.map((c) => c.name)])], clients, mail: { connected: !!mail.refreshToken, last: mail.lastPoScan ?? null } } });
+  return NextResponse.json({ data: { pos: pos.map(view), settings, brands: [...new Set([...pos.map((p) => p.brandName), ...clients.map((c) => c.name)])], clients, mail: { connected: !!mail.refreshToken, last: mail.lastPoScan ?? null } } });
 }
 
 const schema = poFields.extend({ deliveryDate: poFields.shape.expiryDate });
@@ -35,5 +35,5 @@ export async function POST(req: NextRequest) {
     ...d, platform, paymentDays: d.paymentDays ?? PLATFORMS[platform].days, poNo, clientId, lines: json(d.lines ?? []), deliveryDate: d.deliveryDate ?? null, log: json([logLine(user.name, 'PO added')]), createdByName: user.name,
   } });
   if (!po.deliveryDate) await tell([AFAQ], `New ${PLATFORMS[platform].short} PO ${poNo}`, `${po.brandName}. Fill in the delivery date.`, poLink(po), true, user.id);
-  return NextResponse.json({ data: po }, { status: 201 });
+  return NextResponse.json({ data: view(po) }, { status: 201 });
 }
