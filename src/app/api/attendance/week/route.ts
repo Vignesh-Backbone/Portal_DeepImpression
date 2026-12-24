@@ -5,6 +5,7 @@ import { getHolidayKeySet } from '@/lib/holidaysDb';
 import { calculateCompletedMinutes, getFirstClockIn, getISTDateString, getLastClockOut, isCurrentlyActive } from '@/lib/attendance';
 import { computeDayStatus, dateKeyOf, type DayStatus } from '@/lib/timeline';
 import { addDaysKey } from '@/lib/meta/metrics';
+import { closeStaleSessions } from '@/lib/autoAttendance';
 
 export interface WeekDay { dateKey: string; status: DayStatus | null; firstIn: string | null; lastOut: string | null }
 
@@ -12,6 +13,8 @@ export interface WeekDay { dateKey: string; status: DayStatus | null; firstIn: s
 export async function GET() {
   const { user, error } = await requireAuth();
   if (error) return error;
+  // A laptop that slept or closed Desk stops counting at its last signal
+  await closeStaleSessions(prisma, user.id).catch((e) => console.error('closeStaleSessions failed', e));
   const todayKey = getISTDateString();
   const dow = new Date(`${todayKey}T12:00:00Z`).getUTCDay(); // 0 = Sunday
   const monday = addDaysKey(todayKey, -((dow + 6) % 7));

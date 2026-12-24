@@ -4,8 +4,7 @@ import { clockInSchema } from '@/lib/validations/attendance';
 import { requireAuth } from '@/lib/requireAuth';
 import { isHomeDay } from '@/lib/wfh';
 import { getISTMidnight, getISTDateString } from '@/lib/attendance';
-
-const MAX_SESSIONS_PER_DAY = 10;
+import { MAX_SESSIONS_PER_DAY } from '@/lib/autoAttendance';
 
 export async function POST(req: NextRequest) {
   const { user, error } = await requireAuth();
@@ -51,6 +50,8 @@ export async function POST(req: NextRequest) {
     const session  = await prisma.attendanceSession.create({
       data: { attendanceId: attendance.id, clockIn: now },
     });
+    // A manual Clock in turns laptop activity tracking back on after a manual Clock out
+    if (attendance.autoPaused) await prisma.attendance.update({ where: { id: attendance.id }, data: { autoPaused: false } });
     const isReturn = attendance.sessions.length > 0;
 
     return NextResponse.json({

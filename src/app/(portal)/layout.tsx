@@ -10,6 +10,7 @@ import { MobileTabBar }            from '@/components/layout/MobileTabBar';
 import { PageTransition }          from '@/components/shared/PageTransition';
 import { ViewAsBanner, ViewAsInitializer, ViewAsPicker } from '@/components/layout/ViewAsBanner';
 import { StagingBanner }           from '@/components/layout/StagingBanner';
+import { ActivityTracker }         from '@/components/attendance/ActivityTracker';
 
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -37,6 +38,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
         </div>
         <MobileTabBar />
         <GlobalTaskPanel />
+        <ActivityTracker />
         <Beebi />
       </QueryProvider>
     </SessionProvider>

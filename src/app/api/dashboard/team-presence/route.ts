@@ -4,10 +4,13 @@ import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
 import { isHomeDay } from '@/lib/wfh';
 import { isCurrentlyActive, getFirstClockIn, getISTMidnight, getISTDateString } from '@/lib/attendance';
+import { closeStaleSessions } from '@/lib/autoAttendance';
 
 export async function GET() {
   const { user, error } = await requireAuth();
   if (error) return error;
+  // A laptop that slept or closed Desk stops counting at its last signal
+  await closeStaleSessions(prisma).catch((e) => console.error('closeStaleSessions failed', e));
 
   const today = getISTMidnight();
 

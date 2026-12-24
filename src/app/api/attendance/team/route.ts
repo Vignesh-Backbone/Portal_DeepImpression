@@ -11,10 +11,13 @@ import {
   getISTMidnight,
 } from '@/lib/attendance';
 import { dateKeyOf } from '@/lib/timeline';
+import { closeStaleSessions } from '@/lib/autoAttendance';
 
 export async function GET(req: NextRequest) {
   const { user, error } = await requireAuth();
   if (error) return error;
+  // A laptop that slept or closed Desk stops counting at its last signal
+  await closeStaleSessions(prisma).catch((e) => console.error('closeStaleSessions failed', e));
 
   if (user.role !== 'ADMIN') {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });

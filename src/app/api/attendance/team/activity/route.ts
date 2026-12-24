@@ -8,6 +8,7 @@ import { calendarClient, listMeetings } from '@/lib/google/calendar';
 import { parseDay } from '@/lib/google/teamMeetings';
 import { loadActivityFeed } from '@/lib/activity/feed';
 import { addEvents, addFeedCounts, addSpans, emptyHours, istNowHour, matchByName, mayOpenActivity, type ActivityDay, type PersonActivity } from '@/lib/activity/heat';
+import { closeStaleSessions } from '@/lib/autoAttendance';
 
 /**
  * The team's activity for one India day, hour by hour: clocked-in time, portal actions, meetings, WhatsApp
@@ -16,6 +17,8 @@ import { addEvents, addFeedCounts, addSpans, emptyHours, istNowHour, matchByName
 export async function GET(req: NextRequest) {
   const { user, error } = await requireAuth();
   if (error) return error;
+  // A laptop that slept or closed Desk stops counting at its last signal
+  await closeStaleSessions(prisma).catch((e) => console.error('closeStaleSessions failed', e));
   const me = await prisma.user.findUnique({ where: { id: user.id }, select: { moduleAccess: true, isActive: true } });
   if (!me?.isActive || !mayOpenActivity(me.moduleAccess)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 

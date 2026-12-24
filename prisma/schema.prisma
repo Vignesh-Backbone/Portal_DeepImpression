@@ -102,6 +102,8 @@ model Attendance {
   location  String?
   sessions  AttendanceSession[]
   regularizations AttendanceRegularization[]
+  // true after a manual Clock out: Desk stops opening sessions from laptop activity until a manual Clock in
+  autoPaused Boolean?
   createdAt DateTime            @default(now())
 
   @@unique([userId, date])
@@ -117,6 +119,10 @@ model AttendanceSession {
   note         String?    // e.g. "Auto closed at midnight"
   isRegularized   Boolean  @default(false)  // true if created via regularization
   regularizationId String?                  // link back to the regularization request
+  // Laptop activity: the last time an open Desk on a laptop said "still here". A session that has it
+  // ends at that time once the signals stop (the laptop slept or Desk was closed).
+  lastSeenAt   DateTime?
+  auto         Boolean?   // opened by laptop activity, not by the Clock in button
   createdAt    DateTime   @default(now())
 
   @@index([attendanceId])

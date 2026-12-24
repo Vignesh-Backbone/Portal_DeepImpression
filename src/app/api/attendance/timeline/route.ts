@@ -8,6 +8,7 @@ import {
   buildMonthDays, computeDayStatus, dateKeyOf, dayKeysBetween, monthKey, parseMonthParam, summarizeMonth,
   type DayStatus, type NoticeKind,
 } from '@/lib/timeline';
+import { closeStaleSessions } from '@/lib/autoAttendance';
 
 export interface TimelineCell {
   status:       DayStatus | null; // null = before the person joined
@@ -27,6 +28,8 @@ export interface TimelineCell {
 export async function GET(req: NextRequest) {
   const { user, error } = await requireAuth();
   if (error) return error;
+  // A laptop that slept or closed Desk stops counting at its last signal
+  await closeStaleSessions(prisma).catch((e) => console.error('closeStaleSessions failed', e));
   if (user.role !== 'ADMIN') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
   const todayKey = getISTDateString();

@@ -3,6 +3,7 @@ import { cronUnauthorized } from '@/lib/cronAuth';
 import { prisma } from '@/lib/prisma';
 import { getISTMidnight } from '@/lib/attendance';
 import { differenceInMinutes } from 'date-fns';
+import { closeStaleSessions } from '@/lib/autoAttendance';
 
 /**
  * GET /api/cron/close-sessions
@@ -23,6 +24,8 @@ export async function GET(req: NextRequest) {
   const todayIST = getISTMidnight(now);
 
   try {
+    // Sessions from laptop activity end at their last signal, not at midnight
+    await closeStaleSessions(prisma);
     // Find all open sessions belonging to attendance records before today (IST)
     const openSessions = await prisma.attendanceSession.findMany({
       where: {

@@ -1,4 +1,5 @@
 'use client';
+import { AutoAttendanceNote } from './AutoAttendanceNote';
 
 import { useState, useEffect } from 'react';
 import { format, differenceInMinutes } from 'date-fns';
@@ -200,6 +201,7 @@ export function ClockInCard({ todayData }: ClockInCardProps) {
 
         {/* RIGHT: Action button */}
         <div className="flex flex-col items-start lg:items-end gap-3 shrink-0">
+          {!isAnywhere && <AutoAttendanceNote />}
           {isActive ? (
             <>
               <button

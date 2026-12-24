@@ -2,10 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
 import { calculateCompletedMinutes, formatWorkedTime, isCurrentlyActive, getISTMidnight, getISTDateString } from '@/lib/attendance';
+import { closeStaleSessions } from '@/lib/autoAttendance';
 
 export async function GET(req: NextRequest) {
   const { user, error } = await requireAuth();
   if (error) return error;
+  // A laptop that slept or closed Desk stops counting at its last signal
+  await closeStaleSessions(prisma, user.id).catch((e) => console.error('closeStaleSessions failed', e));
 
   const { searchParams } = req.nextUrl;
   // month is 0-indexed (JS convention) passed from the client

@@ -34,7 +34,8 @@ export async function PATCH() {
     const durationMins = differenceInMinutes(now, new Date(openSession.clockIn));
 
     // Enforce minimum session duration
-    if (durationMins < MIN_SESSION_MINUTES) {
+    // A session opened by laptop activity can be ended at once; the 5-minute minimum is for manual punches
+    if (durationMins < MIN_SESSION_MINUTES && !openSession.auto) {
       return NextResponse.json(
         { error: `Minimum session duration is ${MIN_SESSION_MINUTES} minutes. Please wait before clocking out.` },
         { status: 400 },
@@ -45,6 +46,8 @@ export async function PATCH() {
       where: { id: openSession.id },
       data:  { clockOut: now, durationMins },
     });
+    // Done for the day: laptop activity opens no new session until a manual Clock in
+    await prisma.attendance.update({ where: { id: attendance.id }, data: { autoPaused: true } });
 
     const allSessions    = attendance.sessions.map((s) =>
       s.id === openSession.id ? { ...s, clockOut: now.toISOString(), durationMins } : s,
