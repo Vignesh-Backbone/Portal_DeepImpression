@@ -8,8 +8,8 @@ import type { FinanceModule } from '@/lib/finance/scope';
 import { MODULE_LABEL } from '@/lib/finance/scope';
 import { BTN, BTN_GHOST, Field, INPUT, Modal } from '@/components/finance/ui';
 
-interface Access { sales: boolean; finance: boolean; isAdmin: boolean; isOwner: boolean; asked?: boolean }
-interface Person { id: string; name: string; email: string; designation: string | null; modules: FinanceModule[] }
+interface Access { sales: boolean; finance: boolean; isAdmin: boolean; isOwner: boolean; asked?: boolean; upload?: boolean }
+interface Person { id: string; name: string; email: string; designation: string | null; modules: FinanceModule[]; uploadOnly?: boolean }
 
 export function useFinanceAccess() {
   return useQuery({
@@ -36,8 +36,9 @@ function AccessManager({ module, onClose }: { module: FinanceModule; onClose: ()
     },
   });
   const [email, setEmail] = useState('');
+  const [level, setLevel] = useState<'all' | 'upload'>('all');
   const [busy, setBusy] = useState(false);
-  const shown = people.filter((p) => p.modules.includes(module));
+  const shown = people.filter((p) => p.modules.includes(module) || (fin && p.uploadOnly));
 
   async function call(method: 'POST' | 'DELETE', body: unknown, ok: string) {
     setBusy(true);
@@ -56,16 +57,21 @@ function AccessManager({ module, onClose }: { module: FinanceModule; onClose: ()
       <div className="space-y-6">
         <p className="text-sm text-gray-600 dark:text-violet-200/70">
           {fin
-            ? <>Only you and the people you add here can open Finance. Being an admin is not enough. Everyone on the list sees all of it (bank, salaries and Tally) and can upload documents.</>
+            ? <>Only you and the people you add here can open Finance. Being an admin is not enough. Someone given <strong>everything</strong> sees all of it (bank, salaries and Tally) and can upload documents. Someone given <strong>uploads only</strong> can bring the documents and sees the files they uploaded, none of the pages.</>
             : <>Admins always have access and see everyone&apos;s records. Anyone you add here sees Sales Funnel in their sidebar, starts with a fresh empty one, and sees only the leads they create themselves.</>}
         </p>
         <form
-          onSubmit={(e) => { e.preventDefault(); void call('POST', { email, modules: [module] }, 'Access given'); }}
+          onSubmit={(e) => { e.preventDefault(); void call('POST', { email, modules: [module], ...(fin && level === 'upload' ? { uploadOnly: true } : {}) }, 'Access given'); }}
           className="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-violet-900/40"
         >
           <Field label="Add a person by email"><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" className={INPUT} required /></Field>
           <div className="flex flex-wrap items-center gap-5 text-sm text-gray-700 dark:text-violet-200/70">
-            <span>Gives access to <strong>{MODULE_LABEL[module]}</strong></span>
+            {fin ? (
+              <select value={level} onChange={(e) => setLevel(e.target.value as 'all' | 'upload')} className={INPUT + ' !w-auto'} aria-label="What they get">
+                <option value="all">Everything in Finance</option>
+                <option value="upload">Uploads only</option>
+              </select>
+            ) : <span>Gives access to <strong>{MODULE_LABEL[module]}</strong></span>}
             <div className="flex-1" />
             <button type="submit" disabled={busy || !email} className={BTN}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />} Give access</button>
           </div>
@@ -89,6 +95,12 @@ function AccessManager({ module, onClose }: { module: FinanceModule; onClose: ()
                       <button className="text-violet-400 hover:text-red-600" aria-label={`Remove ${MODULE_LABEL[m]} from ${p.name}`} onClick={() => void call('DELETE', { userId: p.id, module: m }, 'Access removed')}>×</button>
                     </span>
                   ))}
+                  {fin && p.uploadOnly && (
+                    <span className="inline-flex items-center gap-1 rounded bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 dark:bg-white/10 dark:text-violet-200/70">
+                      Uploads only
+                      <button className="text-gray-400 hover:text-red-600" aria-label={`Remove uploads from ${p.name}`} onClick={() => void call('DELETE', { userId: p.id, module: 'finance-upload' }, 'Access removed')}>×</button>
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>

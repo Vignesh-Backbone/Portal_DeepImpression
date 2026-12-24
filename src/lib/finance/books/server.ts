@@ -1,7 +1,10 @@
 /** Database side of Finance: the guard, loading everything the pages show, and taking in an uploaded file. */
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { headers } from 'next/headers';
 import { requireFinance } from '@/lib/financeAccess';
+import { requireAuth } from '@/lib/requireAuth';
+import { canUploadFinance, hasModule } from '@/lib/finance/scope';
 import { createAuditLog } from '@/lib/audit';
 import { getStore } from '@/lib/finance/store';
 import { fyLabel, fyMonths, fyOf } from '@/lib/finance/ledgerMath';
@@ -24,6 +27,22 @@ export async function requireBooks(): Promise<{ user: BooksUser; error: null } |
   const u = await prisma.user.findUnique({ where: { id: g.user.id }, select: { name: true } });
   return { user: { id: g.user.id, name: u?.name ?? 'Finance' }, error: null };
 }
+
+/** Finance people, and the people given "upload only". `full` is false for the second group: they see only their own uploads. */
+export async function requireUploader(): Promise<{ user: BooksUser; full: boolean; error: null } | { user: null; full: false; error: NextResponse }> {
+  const no = (msg: string, status: number) => ({ user: null, full: false as const, error: NextResponse.json({ error: msg }, { status }) });
+  if ((await headers()).get('authorization')) return no('Not available with an API token.', 403);
+  const a = await requireAuth();
+  if (a.error) return { user: null, full: false, error: a.error };
+  const row = await prisma.user.findUnique({ where: { id: a.user.id }, select: { name: true, moduleAccess: true, isActive: true, email: true } });
+  const u = { role: a.user.role, moduleAccess: row?.moduleAccess, email: row?.email };
+  if (!row?.isActive || !canUploadFinance(u)) return no('You do not have access to this section.', 403);
+  return { user: { id: a.user.id, name: row.name }, full: hasModule(u, 'finance'), error: null };
+}
+
+/** How an upload is shown in a list. */
+export const uploadRow = (u: { id: string; kind: string; account: string | null; month: string | null; fileName: string; rows: number; replaced: number; from: string | null; to: string | null; uploadedByName: string; createdAt: Date; fileId: string | null }) =>
+  ({ id: u.id, kind: u.kind, account: u.account, month: u.month, fileName: u.fileName, rows: u.rows, replaced: u.replaced, from: u.from, to: u.to, by: u.uploadedByName, at: u.createdAt.toISOString(), hasFile: !!u.fileId });
 
 const pairs = (v: unknown): Pair[] =>
   Array.isArray(v) ? v.flatMap((p) => (Array.isArray(p) && typeof p[0] === 'string' && typeof p[1] === 'number' ? [[p[0], p[1]] as Pair] : [])) : [];
@@ -75,7 +94,7 @@ export async function loadBooks(fyParam?: number) {
     tally: { from: firstVch?.date ?? null, through: lastVch?.date ?? null, ...tallySummary(vouchers, months) },
     rules: rules.map((r) => ({ id: r.id, match: r.match, category: r.category, by: r.byName })),
     categories: [...new Set([...CATEGORIES, ...rules.map((r) => r.category)])],
-    uploads: uploads.map((u) => ({ id: u.id, kind: u.kind, account: u.account, month: u.month, fileName: u.fileName, rows: u.rows, replaced: u.replaced, from: u.from, to: u.to, by: u.uploadedByName, at: u.createdAt.toISOString(), hasFile: !!u.fileId })),
+    uploads: uploads.map(uploadRow),
   };
 }
 export type BooksData = Awaited<ReturnType<typeof loadBooks>>;
@@ -180,9 +199,9 @@ export async function takeUpload(user: BooksUser, file: { name: string; bytes: U
 }
 
 /** Takes back an upload: removes the rows it added. Rows it replaced are not restored; upload the earlier file again for those. */
-export async function removeUpload(user: BooksUser, id: string) {
+export async function removeUpload(user: BooksUser, id: string, ownOnly = false) {
   const upload = await prisma.finUpload.findUnique({ where: { id } });
-  if (!upload || !['BANK', 'TALLY', 'PAYROLL'].includes(upload.kind)) return null;
+  if (!upload || (ownOnly && upload.uploadedById !== user.id) || !['BANK', 'TALLY', 'PAYROLL'].includes(upload.kind)) return null;
   const del = upload.kind === 'TALLY' ? await prisma.tallyVoucher.deleteMany({ where: { uploadId: id } })
     : upload.kind === 'PAYROLL' ? await prisma.payrollLine.deleteMany({ where: { uploadId: id } })
     : await prisma.bankTxn.deleteMany({ where: { uploadId: id } });

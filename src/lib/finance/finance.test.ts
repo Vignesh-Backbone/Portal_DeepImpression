@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addMonths, daysUntil, forecast, monthlyEquivalent, needsReminder, nextRenewalAfter, renewalsBetween, totals, type SubLike } from './subscriptions';
 import { followUpStatus, leadNeedsReminder, summarize } from './funnel';
-import { canSeeLead, canSeeOwn, cleanModules, hasModule, leadScope, ownScope, FINANCE_OWNER } from './scope';
+import { canSeeLead, canSeeOwn, cleanModules, hasModule, leadScope, ownScope, FINANCE_OWNER, FINANCE_UPLOAD, canUploadFinance, otherModules } from './scope';
 
 const sub = (over: Partial<SubLike> = {}): SubLike => ({ id: 's1', name: 'Canva', amount: 1200, cycle: 'MONTHLY', nextRenewal: '2026-11-05', status: 'ACTIVE', remindDaysBefore: 7, remindedFor: null, ...over });
 
@@ -129,5 +129,17 @@ describe('who sees which records', () => {
   it('ignores unknown section names and repeats', () => {
     expect(cleanModules(['finance', 'sales', 'sales', 'payroll', 7])).toEqual(['sales', 'finance']);
     expect(cleanModules(null)).toEqual([]);
+  });
+});
+
+describe('finance upload-only access', () => {
+  it('lets the person upload without opening Finance', () => {
+    const u = { role: 'EMPLOYEE', moduleAccess: [FINANCE_UPLOAD], email: 'someone@example.com' };
+    expect(canUploadFinance(u)).toBe(true);
+    expect(hasModule(u, 'finance')).toBe(false);
+    expect(cleanModules(u.moduleAccess)).toEqual([]); // not a page they can open
+    expect(otherModules(u.moduleAccess)).toEqual([FINANCE_UPLOAD]); // and a change to their other access keeps it
+    expect(canUploadFinance({ role: 'ADMIN', moduleAccess: [], email: 'admin@example.com' })).toBe(false);
+    expect(canUploadFinance({ role: 'EMPLOYEE', moduleAccess: ['finance'], email: 'x@example.com' })).toBe(true);
   });
 });

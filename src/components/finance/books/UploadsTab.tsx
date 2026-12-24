@@ -1,7 +1,8 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { financeFetch } from '@/hooks/useFinance';
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Loader2, Trash2, Upload, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { BTN, BTN_GHOST, INPUT, inr } from '@/components/finance/ui';
@@ -23,7 +24,16 @@ function describe(d: Record<string, unknown>): { text: string; warn?: string[] }
   return { text: `Tally Day Book · ${n('rows')} vouchers, ${dayName(s('from'))} to ${dayName(s('to'))}.${n('skipped') ? ` ${n('skipped')} rows without an amount were skipped.` : ''}${again}` };
 }
 
-export function UploadsTab({ data }: { data: BooksData }) {
+type UploadsData = Pick<BooksData, 'uploads'> & { accounts: { account: string }[] };
+
+/** For someone with "upload only": the same box, and the files they uploaded themselves. */
+export function MyUploads() {
+  const { data, isLoading } = useQuery({ queryKey: ['books', 'mine'], queryFn: () => financeFetch<UploadsData>('/api/finance/books/upload?mine=1') });
+  if (isLoading || !data) return <div className="flex justify-center py-16"><Loader2 className="h-5 w-5 animate-spin text-brand" /></div>;
+  return <UploadsTab data={data} own />;
+}
+
+export function UploadsTab({ data, own }: { data: UploadsData; own?: boolean }) {
   const qc = useQueryClient();
   const act = useBooksAction();
   const input = useRef<HTMLInputElement>(null);
@@ -92,7 +102,7 @@ export function UploadsTab({ data }: { data: BooksData }) {
       <datalist id="bank-accounts">{data.accounts.map((a) => <option key={a.account} value={a.account} />)}</datalist>
 
       <div className={cn(CARD, 'overflow-x-auto p-0')}>
-        <p className={cn(HEAD, 'px-4 pt-4')}>Uploaded so far</p>
+        <p className={cn(HEAD, 'px-4 pt-4')}>{own ? 'What you uploaded' : 'Uploaded so far'}</p>
         {data.uploads.length === 0 ? <p className="px-4 py-6 text-sm text-gray-400">Nothing yet.</p> : (
           <table className="mt-2 w-full min-w-[720px]">
             <thead><tr className="border-b border-gray-100 dark:border-violet-900/30"><th className={TH}>Document</th><th className={TH}>Covers</th><th className={cn(TH, 'text-right')}>Rows</th><th className={TH}>Uploaded</th><th className={TH} /></tr></thead>

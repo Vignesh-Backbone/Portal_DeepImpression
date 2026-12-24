@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getStore } from '@/lib/finance/store';
 import { readUpload } from '@/lib/finance/pnl/server';
-import { NeedsAnswer, removeUpload, requireBooks, takeUpload } from '@/lib/finance/books/server';
+import { NeedsAnswer, removeUpload, requireUploader, takeUpload, uploadRow } from '@/lib/finance/books/server';
 
 /**
  * Upload a bank statement, a Razorpay salary register or a Tally Day Book. The Desk tells which it is from the file.
@@ -10,7 +10,7 @@ import { NeedsAnswer, removeUpload, requireBooks, takeUpload } from '@/lib/finan
  * When the file does not say which month or account it is, the reply is 422 with `need`, and the page asks.
  */
 export async function POST(req: Request) {
-  const { user, error } = await requireBooks();
+  const { user, error } = await requireUploader();
   if (error) return error;
   const up = await readUpload(req);
   if ('error' in up) return up.error;
@@ -23,11 +23,19 @@ export async function POST(req: Request) {
   }
 }
 
-/** The file as it was uploaded (?id=). */
+/** The file as it was uploaded (?id=), or with ?mine=1 the list of what I uploaded. Someone with "upload only" reaches only their own files. */
 export async function GET(req: NextRequest) {
-  const { error } = await requireBooks();
+  const { user, full, error } = await requireUploader();
   if (error) return error;
+  if (req.nextUrl.searchParams.get('mine')) {
+    const [uploads, accounts] = await Promise.all([
+      prisma.finUpload.findMany({ where: { uploadedById: user.id, kind: { in: ['BANK', 'TALLY', 'PAYROLL'] } }, orderBy: { createdAt: 'desc' }, take: 60 }),
+      prisma.bankTxn.findMany({ distinct: ['account'], select: { account: true } }),
+    ]);
+    return NextResponse.json({ data: { uploads: uploads.map(uploadRow), accounts: accounts.map((a) => ({ account: a.account })) } });
+  }
   const upload = await prisma.finUpload.findUnique({ where: { id: req.nextUrl.searchParams.get('id') ?? '' } });
+  if (upload && !full && upload.uploadedById !== user.id) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   if (!upload?.fileId) return NextResponse.json({ error: 'That file was not kept.' }, { status: 404 });
   try {
     const body = await getStore().read(upload.fileId);
@@ -37,8 +45,8 @@ export async function GET(req: NextRequest) {
 
 /** Takes back an upload (?id=): removes the rows it added. */
 export async function DELETE(req: NextRequest) {
-  const { user, error } = await requireBooks();
+  const { user, full, error } = await requireUploader();
   if (error) return error;
-  const done = await removeUpload(user, req.nextUrl.searchParams.get('id') ?? '');
+  const done = await removeUpload(user, req.nextUrl.searchParams.get('id') ?? '', !full);
   return done ? NextResponse.json({ data: done }) : NextResponse.json({ error: 'Not found' }, { status: 404 });
 }

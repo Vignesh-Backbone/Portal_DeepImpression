@@ -41,3 +41,11 @@ export const ownScope = (u: FinanceUser) => (u.isAdmin ? {} : { createdById: u.i
 
 export const canSeeLead = (u: FinanceUser, l: { createdById: string; ownerId?: string | null }) => u.isAdmin || l.createdById === u.id || l.ownerId === u.id;
 export const canSeeOwn = (u: FinanceUser, r: { createdById: string }) => u.isAdmin || r.createdById === u.id;
+
+/**
+ * Upload only: the person can bring the documents (bank statements, salary registers, the Tally Day Book) and sees
+ * the files they uploaded themselves, but none of the Finance pages. Kept beside the modules in User.moduleAccess.
+ */
+export const FINANCE_UPLOAD = 'finance-upload';
+export const canUploadFinance = (u: { role?: string; moduleAccess?: string[] | null; email?: string | null }) =>
+  hasModule(u, 'finance') || (Array.isArray(u.moduleAccess) && u.moduleAccess.includes(FINANCE_UPLOAD));
