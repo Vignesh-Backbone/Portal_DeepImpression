@@ -26,3 +26,13 @@ describe('notification email choices', () => {
     expect(notificationEmailHtml('<b>Hi</b>', 'a & b', null)).toContain('&lt;b&gt;Hi&lt;/b&gt;');
   });
 });
+
+describe('renewal and follow-up emails', () => {
+  it('are on until turned off, and off when turned off', async () => {
+    const { wantsEmailKind, emailChoices } = await import('./notifyPrefs');
+    expect(wantsEmailKind(null, 'reminders')).toBe(true);
+    expect(wantsEmailKind({ email: { reminders: false } }, 'reminders')).toBe(false);
+    expect(wantsEmailKind({ email: { task_assigned: false } }, 'reminders')).toBe(true);
+    expect(emailChoices({ email: { reminders: false } }).reminders).toBe(false);
+  });
+});

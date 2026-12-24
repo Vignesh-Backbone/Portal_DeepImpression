@@ -5,6 +5,12 @@ import { istDayKey } from '@/lib/recurringSchedule';
 import { daysUntil, needsReminder, type SubLike } from '@/lib/finance/subscriptions';
 import { leadNeedsReminder } from '@/lib/finance/funnel';
 import { hasModule, type FinanceModule } from '@/lib/finance/scope';
+import { Prisma } from '@prisma/client';
+import { wantsEmailKind } from '@/lib/notifyPrefs';
+import { generateHumanId } from '@/lib/taskIds';
+import { createTaskHistory } from '@/lib/taskHistory';
+
+const INTERNAL_CLIENT = 'cmxeojta60001v90ytg3bicol'; // Backbone Internal
 
 /**
  * Daily reminders for subscription renewals and sales follow-ups. They go to the person the record belongs to when an
@@ -39,10 +45,45 @@ async function whoToTell(creatorId: string | null | undefined, module: FinanceMo
   return admins;
 }
 
-async function tell(userIds: { id: string; email: string }[], title: string, line: string, path: string) {
+/** What to put on the board when a person has turned renewal and follow-up emails off. */
+interface BoardItem { title: string; description: string; dueKey: string }
+
+/** A task for one person, made once per reminder (the reminder date is already claimed before this runs). */
+async function boardTask(userId: string, item: BoardItem): Promise<void> {
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    try {
+      const task = await prisma.task.create({
+        data: {
+          humanId: await generateHumanId(null), title: item.title.slice(0, 200), description: item.description,
+          status: 'TO_DO', priority: 'P1', clientId: INTERNAL_CLIENT, assigneeId: userId, reporterId: userId,
+          dueDate: new Date(`${item.dueKey}T00:00:00.000Z`), estimatedMinutes: 15, itemType: 'TASK', isPrivate: true,
+        },
+        select: { id: true },
+      });
+      await createTaskHistory({ taskId: task.id, actorId: userId, action: 'TASK_CREATED', metadata: { title: item.title, itemType: 'TASK', source: 'FINANCE_REMINDER' } }, prisma);
+      return;
+    } catch (e) {
+      if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') || attempt === 5) {
+        console.error('finance reminder task failed', (e as Error).message);
+        return;
+      }
+    }
+  }
+}
+
+/**
+ * The bell for everyone, then an email, unless the person turned "Renewals and follow-ups" emails off
+ * (Settings → Notifications): then the reminder goes on their task board as a private task instead.
+ */
+async function tell(userIds: { id: string; email: string }[], title: string, line: string, path: string, item: BoardItem) {
   const base = (process.env.NEXTAUTH_URL ?? 'http://localhost:3000').replace(/\/$/, '');
   for (const u of userIds) {
     await createNotification(u.id, 'SYSTEM', title, line, path, { email: false }); // its own email follows
+    const prefs = await prisma.user.findUnique({ where: { id: u.id }, select: { notifyPrefs: true } });
+    if (!wantsEmailKind(prefs?.notifyPrefs, 'reminders')) {
+      await boardTask(u.id, item);
+      continue;
+    }
     await sendEmail({ from: FROM_HEADER, to: u.email, subject: title, html: emailHtml(title, line, `${base}${path}`) })
       .catch((e) => console.error('finance reminder email failed', (e as Error).message));
   }
@@ -67,7 +108,8 @@ export async function runFinanceReminders(now: Date = new Date()): Promise<Remin
     if (claimed.count !== 1) continue;
     const d = daysUntil(today, s.nextRenewal);
     const when = d < 0 ? `was due on ${nice(s.nextRenewal)} (${-d} day${d === -1 ? '' : 's'} ago)` : d === 0 ? 'is due today' : `is due in ${d} day${d === 1 ? '' : 's'} (${nice(s.nextRenewal)})`;
-    await tell(await whoToTell(s.createdById, 'finance', admins), `Subscription: ${s.name}`, `${s.name} ${when}.${s.autoRenew ? ' It renews automatically.' : ' It does not renew by itself.'}`, '/finance?tab=subscriptions');
+    await tell(await whoToTell(s.createdById, 'finance', admins), `Subscription: ${s.name}`, `${s.name} ${when}.${s.autoRenew ? ' It renews automatically.' : ' It does not renew by itself.'}`, '/finance?tab=subscriptions',
+      { title: `${s.autoRenew ? 'Check renewal' : 'Renew'}: ${s.name}`, description: `${s.name} ${when}.${s.autoRenew ? ' It renews automatically: check the payment goes through.' : ' It does not renew by itself.'}\n\nOpen Finance → Subscriptions for the details. Made by Desk from the renewal reminder.`, dueKey: s.nextRenewal });
     subscriptions++;
   }
 
@@ -84,7 +126,8 @@ export async function runFinanceReminders(now: Date = new Date()): Promise<Remin
     const adminOwner = admins.find((x) => x.id === ownerId);
     const who = adminOwner ? [adminOwner] : await whoToTell(ownerId, 'sales', admins);
     const late = (l.nextFollowUp as string) < today ? ` (planned for ${nice(l.nextFollowUp as string)})` : '';
-    await tell(who, `Follow up: ${l.name}`, `Time to follow up with ${l.name}${l.company ? ` from ${l.company}` : ''}${late}.`, '/sales');
+    await tell(who, `Follow up: ${l.name}`, `Time to follow up with ${l.name}${l.company ? ` from ${l.company}` : ''}${late}.`, '/sales',
+      { title: `Follow up with ${l.name}${l.company ? ` (${l.company})` : ''}`, description: `Time to follow up with ${l.name}${l.company ? ` from ${l.company}` : ''}${late}.\n\nOpen Sales for the deal. Made by Desk from the follow-up reminder.`, dueKey: (l.nextFollowUp as string) < today ? today : (l.nextFollowUp as string) });
     followUps++;
   }
   return { subscriptions, followUps };

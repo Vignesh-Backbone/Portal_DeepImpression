@@ -9,6 +9,7 @@ export const EMAIL_KINDS = [
   { key: 'task_mentioned',    label: 'Mentions',                   desc: 'Someone @mentions you in a comment.' },
   { key: 'task_due_reminder', label: 'Due tomorrow',               desc: 'The daily reminder for tasks due the next day.' },
   { key: 'leave',             label: 'Leave and attendance',       desc: 'A teammate applies for leave (managers), attendance notices and appeals.' },
+  { key: 'reminders',         label: 'Renewals and follow-ups',    desc: 'Subscription renewals and sales follow-ups coming up. Turned off, each one goes on your task board instead.' },
   { key: 'new_announcement',  label: 'Announcements and polls',    desc: 'New announcements, polls, wiki pages and holiday changes.' },
   { key: 'system_alerts',     label: 'Everything else',            desc: 'Birthday wishes, password-vault requests and other portal messages.' },
 ] as const;
@@ -53,6 +54,12 @@ export function wantsEmail(prefs: unknown, type: NotificationType): boolean {
   if (OWN_EMAIL.has(type)) return false;
   const email = (prefs && typeof prefs === 'object' ? (prefs as NotifyPrefs).email : undefined) ?? {};
   return email[kindOf(type)] !== false;
+}
+
+/** For mails that are not a bell notification type (renewal and follow-up reminders): on unless turned off. */
+export function wantsEmailKind(prefs: unknown, kind: EmailKind): boolean {
+  const email = (prefs && typeof prefs === 'object' ? (prefs as NotifyPrefs).email : undefined) ?? {};
+  return email[kind] !== false;
 }
 
 /** The full set of choices with defaults filled in, for the Settings page. */
