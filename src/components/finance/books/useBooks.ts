@@ -34,4 +34,4 @@ export const TD = 'px-3 py-2 text-sm text-gray-700 dark:text-violet-200/70';
 export const NUM = 'px-3 py-2 text-right text-sm tabular-nums text-gray-900 dark:text-white';
 export const SELECT = 'rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-white';
 
-export type BooksTab = 'overview' | 'bank' | 'salaries' | 'tally' | 'uploads';
+export type BooksTab = 'overview' | 'bank' | 'salaries' | 'dues' | 'tally' | 'uploads';

@@ -5,7 +5,9 @@ import { Loader2, Search, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ruleTextFor } from '@/lib/finance/books/categories';
 import { BTN, BTN_GHOST, Field, INPUT, Modal, inr } from '@/components/finance/ui';
-import { CARD, HEAD, NUM, SELECT, TD, TH, dayShort, monthName, useBooksAction, type BooksData, type BooksLine } from './useBooks';
+import { bankKey } from '@/lib/finance/books/keys';
+import { AskButton, useQuestions } from './Ask';
+import { CARD, HEAD, NUM, SELECT, TD, TH, dayName, dayShort, monthName, useBooksAction, type BooksData, type BooksLine } from './useBooks';
 
 export interface BankFilter { month: string; cat: string; dir: string; q: string }
 
@@ -41,8 +43,9 @@ function Recategorise({ line, data, onClose }: { line: BooksLine; data: BooksDat
   );
 }
 
-export function BankTab({ data, filter, setFilter }: { data: BooksData; filter: BankFilter; setFilter: (f: Partial<BankFilter>) => void }) {
+export function BankTab({ data, filter, setFilter, go }: { data: BooksData; filter: BankFilter; setFilter: (f: Partial<BankFilter>) => void; go?: (t: 'questions', q?: Record<string, string>) => void }) {
   const act = useBooksAction();
+  const questions = useQuestions().data?.queries ?? [];
   const [editing, setEditing] = useState<BooksLine | null>(null);
   const [shown, setShown] = useState(200);
   const [showRules, setShowRules] = useState(false);
@@ -86,7 +89,7 @@ export function BankTab({ data, filter, setFilter }: { data: BooksData; filter: 
 
       <div className={cn(CARD, 'overflow-x-auto p-0')}>
         <table className="w-full min-w-[760px]">
-          <thead><tr className="border-b border-gray-100 dark:border-violet-900/30"><th className={TH}>Date</th><th className={TH}>With</th><th className={TH}>Category</th><th className={cn(TH, 'text-right')}>Out</th><th className={cn(TH, 'text-right')}>In</th><th className={cn(TH, 'text-right')}>Balance</th></tr></thead>
+          <thead><tr className="border-b border-gray-100 dark:border-violet-900/30"><th className={TH}>Date</th><th className={TH}>With</th><th className={TH}>Category</th><th className={cn(TH, 'text-right')}>Out</th><th className={cn(TH, 'text-right')}>In</th><th className={cn(TH, 'text-right')}>Balance</th><th className={TH} /></tr></thead>
           <tbody>
             {rows.slice(0, shown).map((l) => (
               <tr key={l.id} className="border-b border-gray-50 align-top last:border-0 dark:border-violet-900/20">
@@ -101,9 +104,10 @@ export function BankTab({ data, filter, setFilter }: { data: BooksData; filter: 
                 <td className={cn(NUM, 'text-red-600 dark:text-red-400')}>{l.withdrawal ? inr(l.withdrawal) : ''}</td>
                 <td className={cn(NUM, 'text-green-700 dark:text-green-400')}>{l.deposit ? inr(l.deposit) : ''}</td>
                 <td className={cn(NUM, 'text-gray-500 dark:text-violet-300/55')}>{inr(l.balance)}</td>
+                <td className={cn(TD, 'pl-0 text-right')}><AskButton questions={questions} onOpen={(q) => go?.('questions', { q: q.id })} subject={{ about: 'BANK', key: bankKey(l), title: `${dayName(l.date)} · ${l.party} · ${l.withdrawal ? `${inr(l.withdrawal)} out` : `${inr(l.deposit)} in`}`, detail: `${l.account} · ${l.narration}` }} /></td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={6} className="px-3 py-10 text-center text-sm text-gray-400">No lines match.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={7} className="px-3 py-10 text-center text-sm text-gray-400">No lines match.</td></tr>}
           </tbody>
         </table>
       </div>

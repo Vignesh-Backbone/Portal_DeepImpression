@@ -202,7 +202,7 @@ export function Sidebar() {
   const groups = NAV_GROUPS
     .filter((g) => !g.adminOnly || isAdmin)
     // Items tied to a module show only for the people that module allows
-    .map((g) => ({ ...g, items: g.items.filter((i) => (i.module === 'agreements' ? !!agreements?.allowed : i.module === 'finance' ? !!finance?.finance : i.module === 'activity' ? moduleAccess.includes('activity') : !i.module || isAdmin || (i.module === 'sales' && moduleAccess.includes('sales')))) }))
+    .map((g) => ({ ...g, items: g.items.filter((i) => (i.module === 'agreements' ? !!agreements?.allowed : i.module === 'finance' ? !!finance?.finance || !!finance?.asked : i.module === 'activity' ? moduleAccess.includes('activity') : !i.module || isAdmin || (i.module === 'sales' && moduleAccess.includes('sales')))) }))
     .filter((g) => g.items.length > 0)
     // The work pages sit at the top for everyone who has them: Dashboard, Task Board, Command Centre, My Brands, Warehouse
     .map((g) => (g.key === 'MAIN'

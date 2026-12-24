@@ -8,7 +8,7 @@ import type { FinanceModule } from '@/lib/finance/scope';
 import { MODULE_LABEL } from '@/lib/finance/scope';
 import { BTN, BTN_GHOST, Field, INPUT, Modal } from '@/components/finance/ui';
 
-interface Access { sales: boolean; finance: boolean; isAdmin: boolean; isOwner: boolean }
+interface Access { sales: boolean; finance: boolean; isAdmin: boolean; isOwner: boolean; asked?: boolean }
 interface Person { id: string; name: string; email: string; designation: string | null; modules: FinanceModule[] }
 
 export function useFinanceAccess() {

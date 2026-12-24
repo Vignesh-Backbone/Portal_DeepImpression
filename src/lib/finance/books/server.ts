@@ -12,6 +12,7 @@ import { parseDayBook, type DayBook } from '../pnl/daybook';
 import { CATEGORIES, categorise, type Rule } from './categories';
 import { looksLikeRegister, monthFromFileName, monthTotals, parseSalaryRegister, shape, type Pair, type PayLine } from './payroll';
 import { accountOf, statementCheck } from './statement';
+import { dues } from './dues';
 import { accounts, breakdown, monthly, salaryChecks, tallySummary, type Line } from './summary';
 
 export interface BooksUser { id: string; name: string }
@@ -45,9 +46,10 @@ export async function loadBooks(fyParam?: number) {
   const months = fyMonths(fy);
   const inFy = (d: string) => d >= `${months[0]}-01` && d <= `${months[11]}-31`;
 
-  const [pay, vouchers] = await Promise.all([
+  const [pay, vouchers, typed] = await Promise.all([
     prisma.payrollLine.findMany({ where: { month: { in: months } }, orderBy: [{ month: 'asc' }, { name: 'asc' }] }),
     prisma.tallyVoucher.findMany({ where: { date: { gte: `${months[0]}-01`, lte: `${months[11]}-31` } }, select: { date: true, kind: true, party: true, amount: true } }),
+    prisma.finDue.findMany({ where: { month: { in: months } } }),
   ]);
 
   const ruleList: Rule[] = rules.map((r) => ({ match: r.match, category: r.category }));
@@ -69,6 +71,7 @@ export async function loadBooks(fyParam?: number) {
     monthly: monthly(forMaths, months),
     breakdown: breakdown(lines),
     salaries: { months: salaryChecks(totals, forMaths), registers },
+    dues: dues(registers, all, months, typed.map((t) => ({ component: t.component, month: t.month, amount: t.amount, byName: t.byName })), today),
     tally: { from: firstVch?.date ?? null, through: lastVch?.date ?? null, ...tallySummary(vouchers, months) },
     rules: rules.map((r) => ({ id: r.id, match: r.match, category: r.category, by: r.byName })),
     categories: [...new Set([...CATEGORIES, ...rules.map((r) => r.category)])],

@@ -6,6 +6,9 @@ import { categorise, partyOf, remarkOf, ruleTextFor } from './categories';
 import { monthFromFileName, monthTotals, parseSalaryRegister, shape } from './payroll';
 import { accountOf, statementCheck } from './statement';
 import { accounts, breakdown, monthly, salaryChecks, tallySummary, type Line } from './summary';
+import { dues, epfoCharges } from './dues';
+import { afterReply, bankKey, dueQuestion } from './keys';
+import type { PayLine } from './payroll';
 
 // Everything here is made up: no real client, employee or bank data.
 const csv = (text: string): Rows => readSheets(new TextEncoder().encode(text))[0].rows;
@@ -170,5 +173,55 @@ describe('the overview maths', () => {
     expect(t.count).toBe(3);
     expect(t.months[0]).toMatchObject({ sales: 900, purchases: 400 });
     expect(t.customers).toEqual([{ name: 'Acme', amount: 900, count: 2 }]);
+  });
+});
+
+describe('payable against paid', () => {
+  const person = (pf: number, pt: number, tds: number, gratuity = 0): PayLine => ({ code: 'EX', name: 'Asha Example', days: 30, earnings: [['Basic', 50000]], deductions: [['PF(EE)', pf], ['PT', pt], ['TDS', tds], ...(gratuity ? [['Gratuity', gratuity] as [string, number]] : [])], extras: [], employer: [['Employer PF Contr.', pf]], gross: 50000, net: 50000 - pf - pt - tds - gratuity });
+  const pay = (date: string, category: string, withdrawal: number, seq = 1) => ({ date, seq, narration: `${category} ${date}`, withdrawal, category, party: category });
+  const months = ['2026-06', '2026-07', '2026-08', '2026-09'];
+  const registers = { '2026-07': [person(1800, 200, 1000, 962)], '2026-08': [person(1800, 200, 1000, 962)] };
+  // PF wages 15,000: charges are ₹500 (the least) + ₹75
+  const pfDue = 1800 + 1800 + 575;
+
+  it('adds the EPFO charges to the two PF shares and finds the payment the month after', () => {
+    expect(epfoCharges(30600)).toBe(2550);
+    expect(epfoCharges(0)).toBe(0);
+    const pf = dues(registers, [pay('2026-07-10', 'PF (EPFO)', 4100), pay('2026-08-14', 'PF (EPFO)', pfDue), pay('2026-09-12', 'PF (EPFO)', pfDue - 500)], months, [], '2026-12-01').find((c) => c.key === 'PF')!;
+    expect(pf.rows.map((r) => [r.month, r.due, r.paid, r.status])).toEqual([
+      ['2026-06', null, 4100, 'PAID_ONLY'], // before the first register: paid, nothing to compare
+      ['2026-07', pfDue, pfDue, 'MATCHED'],
+      ['2026-08', pfDue, pfDue - 500, 'SHORT'],
+    ]);
+    expect(pf.open).toBe(1);
+    expect(pf.rows[1].parts).toEqual([['Employee share', 1800], ['Employer share', 1800], ['EPFO charges (worked out)', 575]]);
+  });
+
+  it('gives a late payment to the oldest unpaid month, and tells unpaid from not yet due', () => {
+    const pt = (today: string) => dues(registers, [pay('2026-09-12', 'Professional tax', 200)], months, [], today).find((c) => c.key === 'PT')!;
+    expect(pt('2026-12-01').rows.map((r) => [r.month, r.paid, r.status])).toEqual([['2026-07', 200, 'MATCHED'], ['2026-08', 0, 'NOT_SEEN']]);
+    expect(pt('2026-09-15').rows[1].status).toBe('NOT_DUE');
+  });
+
+  it('keeps salary TDS and held-back amounts apart from what the bank shows', () => {
+    const list = dues(registers, [], months, [], '2026-12-01');
+    expect(list.find((c) => c.key === 'TDS_SALARY')).toMatchObject({ due: 2000, bank: false });
+    expect(list.find((c) => c.key === 'HELD_Gratuity')?.rows.map((r) => [r.due, r.status])).toEqual([[962, 'HELD'], [962, 'HELD']]);
+  });
+
+  it('compares GST with a typed-in payable, and only shows what was paid without one', () => {
+    const gst = dues({}, [pay('2026-07-20', 'GST', 5000), pay('2026-08-20', 'GST', 7000), pay('2026-06-20', 'GST', 900)], months, [{ component: 'GST', month: '2026-07', amount: 6500, byName: 'Asha' }], '2026-12-01').find((c) => c.key === 'GST')!;
+    expect(gst.rows.map((r) => [r.month, r.due, r.paid, r.status])).toEqual([['2026-06', null, 5000, 'PAID_ONLY'], ['2026-07', 6500, 7000, 'OVER']]);
+    expect(gst.rows[1].typedBy).toBe('Asha');
+    expect(gst.earlier.map((p) => p.amount)).toEqual([900]); // paid in June, for a month before the year shown
+    expect(dueQuestion('GST', 'July 2026', gst.rows[1], (n) => `₹${n}`)).toMatch(/₹6500 is payable, but ₹7000 was paid.*extra ₹500/);
+  });
+
+  it('names a bank line the same way after a statement is uploaded again, and marks who answers', () => {
+    const l = { account: 'HDFC ••1234', date: '2026-09-09', withdrawal: 100, deposit: 0, ref: ' R1 ', narration: 'NEFT DR X' };
+    expect(bankKey(l)).toBe(bankKey({ ...l, ref: 'R1' }));
+    expect(bankKey({ ...l, ref: null })).toContain('NEFT DR X');
+    expect(afterReply({ toId: 'a', status: 'OPEN' }, 'a')).toBe('ANSWERED');
+    expect(afterReply({ toId: 'a', status: 'ANSWERED' }, 'b')).toBe('OPEN');
   });
 });

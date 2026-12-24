@@ -46,7 +46,7 @@ export function SalariesTab({ data }: { data: BooksData }) {
           </tbody>
         </table>
         <p className="border-t border-gray-100 px-4 py-3 text-xs text-gray-500 dark:border-violet-900/30 dark:text-violet-300/55">
-          Due to Razorpay = net pay + TDS + professional tax (Razorpay pays the staff and deposits the two taxes). Sent from bank = the bank lines under Salaries from the last days of the month to the 20th of the next. A small difference is Razorpay&apos;s fee or rounding; a large one (in amber) is worth opening in Bank.
+          Due to Razorpay = net pay + TDS + professional tax (Razorpay pays the staff and deposits the two taxes). Sent from bank = the bank lines under Salaries from the last days of the month to the 20th of the next. A small difference is Razorpay&apos;s fee or rounding; a large one (in amber) is worth opening in Bank. PF, TDS and professional tax, each against what was paid, are under Payable &amp; paid.
         </p>
       </div>
 

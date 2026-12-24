@@ -11,6 +11,9 @@ import { BankTab, type BankFilter } from '@/components/finance/books/BankTab';
 import { SalariesTab } from '@/components/finance/books/SalariesTab';
 import { TallyTab } from '@/components/finance/books/TallyTab';
 import { UploadsTab } from '@/components/finance/books/UploadsTab';
+import { DuesTab } from '@/components/finance/books/DuesTab';
+import { QuestionsTab } from '@/components/finance/books/QuestionsTab';
+import { useQuestions } from '@/components/finance/books/Ask';
 import { SELECT, useBooks, type BooksTab } from '@/components/finance/books/useBooks';
 
 /**
@@ -18,10 +21,10 @@ import { SELECT, useBooks, type BooksTab } from '@/components/finance/books/useB
  * "Regular payments" (renewal reminders) stays as it was. The two earlier pages that were typed in by hand or planned
  * in a workbook ("Money in & out", "P&L & Cashflow") are still reachable from the links at the foot of the page.
  */
-type Tab = BooksTab | 'regular' | 'ledger' | 'pnl';
-const TABS: [Tab, string][] = [['overview', 'Overview'], ['bank', 'Bank'], ['salaries', 'Salaries'], ['tally', 'Tally'], ['uploads', 'Uploads'], ['regular', 'Regular payments']];
+type Tab = BooksTab | 'questions' | 'regular' | 'ledger' | 'pnl';
+const TABS: [Tab, string][] = [['overview', 'Overview'], ['bank', 'Bank'], ['salaries', 'Salaries'], ['dues', 'Payable & paid'], ['tally', 'Tally'], ['questions', 'Questions'], ['uploads', 'Uploads'], ['regular', 'Regular payments']];
 const OLD: [Tab, string][] = [['ledger', 'Manual entries'], ['pnl', 'Plan vs actual']];
-const BOOKS: Tab[] = ['overview', 'bank', 'salaries', 'tally', 'uploads'];
+const BOOKS: Tab[] = ['overview', 'bank', 'salaries', 'dues', 'tally', 'uploads'];
 
 function Books({ tab, fy, go, filter, setFilter }: { tab: BooksTab; fy: number | null; go: (t: Tab, q?: Record<string, string>) => void; filter: BankFilter; setFilter: (f: Partial<BankFilter>) => void }) {
   const { data, isLoading, error } = useBooks(fy);
@@ -35,8 +38,9 @@ function Books({ tab, fy, go, filter, setFilter }: { tab: BooksTab; fy: number |
         </select>
       )}
       {tab === 'overview' && <OverviewTab data={data} go={go} />}
-      {tab === 'bank' && <BankTab data={data} filter={filter} setFilter={setFilter} />}
+      {tab === 'bank' && <BankTab data={data} filter={filter} setFilter={setFilter} go={go} />}
       {tab === 'salaries' && <SalariesTab data={data} />}
+      {tab === 'dues' && <DuesTab data={data} go={go} />}
       {tab === 'tally' && <TallyTab data={data} go={go} />}
       {tab === 'uploads' && <UploadsTab data={data} />}
     </div>
@@ -49,6 +53,8 @@ export function FinancePanel() {
   const raw = params?.get('tab') ?? '';
   const tab: Tab = ([...TABS, ...OLD].some(([t]) => t === raw) ? raw : 'overview') as Tab;
   const fy = Number(params?.get('fy')) || null;
+  const { data: qs } = useQuestions();
+  const waiting = qs?.queries.filter((q) => (q.toId === qs.me ? q.status === 'OPEN' : q.status === 'ANSWERED')).length ?? 0;
   const filter: BankFilter = { month: params?.get('month') ?? '', cat: params?.get('cat') ?? '', dir: params?.get('dir') ?? '', q: params?.get('q') ?? '' };
 
   const url = (t: Tab, q: Record<string, string> = {}) => {
@@ -63,10 +69,11 @@ export function FinancePanel() {
     <div className="space-y-5">
       <div className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg bg-gray-100 p-1 dark:bg-surface-dark-3">
         {TABS.map(([t, label]) => (
-          <button key={t} onClick={() => go(t)} className={cn('whitespace-nowrap rounded-md px-4 py-1.5 text-sm font-medium transition-colors', tab === t ? 'bg-white text-gray-900 shadow-sm dark:bg-surface-dark-2 dark:text-white' : 'text-gray-500 hover:text-gray-700')}>{label}</button>
+          <button key={t} onClick={() => go(t)} className={cn('whitespace-nowrap rounded-md px-4 py-1.5 text-sm font-medium transition-colors', tab === t ? 'bg-white text-gray-900 shadow-sm dark:bg-surface-dark-2 dark:text-white' : 'text-gray-500 hover:text-gray-700')}>{label}{t === 'questions' && waiting > 0 && <span className="ml-1.5 rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">{waiting}</span>}</button>
         ))}
       </div>
       {BOOKS.includes(tab) && <Books tab={tab as BooksTab} fy={fy} go={go} filter={filter} setFilter={setFilter} />}
+      {tab === 'questions' && <QuestionsTab focus={params?.get('q') ?? undefined} />}
       {tab === 'regular' && <RecurringTab />}
       {tab === 'ledger' && <LedgerTab />}
       {tab === 'pnl' && <PnlTab />}

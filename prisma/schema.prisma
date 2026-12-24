@@ -2569,6 +2569,40 @@ model PayrollLine {
 
 // Finance: "a bank line whose narration contains this text belongs to this category". Made when someone changes a
 // line's category; it outlives new statement uploads.
+// A payable that no uploaded file carries (GST from GSTR-3B, TDS on vendors from the TDS working), typed in by a
+// Finance person so it can be compared with what left the bank. One figure per component and month.
+model FinDue {
+  id        String   @id @default(cuid()) @map("_id")
+  component String   // GST | TDS_OTHER
+  month     String   // yyyy-MM
+  amount    Float
+  byName    String
+  updatedAt DateTime @updatedAt
+
+  @@unique([component, month])
+}
+
+// A question on one finance entry (a bank line, a month's due, anything else), put to the person who can explain it.
+// The entry is copied into the question, so the person asked sees that entry and nothing else of Finance.
+model FinQuery {
+  id          String   @id @default(cuid()) @map("_id")
+  about       String   // BANK | DUE | OTHER
+  key         String   // which entry: see keys.ts
+  title       String
+  detail      String?
+  status      String   // OPEN (waiting for the person asked) | ANSWERED | CLOSED
+  askedById   String
+  askedByName String
+  toId        String
+  toName      String
+  thread      Json     // [{ byId, by, at, text }]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([toId, status])
+  @@index([key])
+}
+
 model BankRule {
   id        String   @id @default(cuid()) @map("_id")
   match     String   @unique // upper case text looked for in the narration
