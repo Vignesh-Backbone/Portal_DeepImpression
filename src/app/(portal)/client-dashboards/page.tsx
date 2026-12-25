@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { ArrowUpRight, Eye } from 'lucide-react';
 import { NOT_ON_DASHBOARDS_IDS } from '@/lib/internalClients';
 
-type View = { id: string; name: string; kam: string | null; logins: number; logoUrl: string | null; dashboards: { key: string; label: string; region: string | null }[] };
+type View = { id: string; name: string; kam: string | null; logins: number; logoUrl: string | null; dashboards: { key: string; label: string; region: string | null }[]; reports?: { id: string; title: string; versionId: string }[] };
 
 export default function ClientDashboardsPage() {
   const { data, isLoading } = useQuery({
@@ -42,6 +42,11 @@ export default function ClientDashboardsPage() {
                 {c.dashboards.map((d) => (
                   <a key={d.key} href={`/api/client/dashboard/${d.key}?as=${encodeURIComponent(c.id)}`} target="_blank" rel="noopener" className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-700 hover:border-brand/40 dark:border-white/10 dark:text-violet-200/80">
                     {d.region ? `${d.region} · ` : ''}{d.label} <ArrowUpRight className="h-3 w-3" />
+                  </a>
+                ))}
+                {(c.reports ?? []).map((r) => (
+                  <a key={r.id} href={`/api/client-reports/versions/${encodeURIComponent(r.versionId)}/preview`} target="_blank" rel="noopener" className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-700 hover:border-brand/40 dark:border-white/10 dark:text-violet-200/80">
+                    {r.title} <ArrowUpRight className="h-3 w-3" />
                   </a>
                 ))}
               </div>
