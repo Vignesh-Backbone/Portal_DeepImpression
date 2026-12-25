@@ -3,13 +3,13 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
 import { requireAdmin } from '@/lib/requireAdmin';
-import { istDayKey, addDays } from '@/lib/fun/home';
-import { holidayDayKey, holidayStoredDate } from '@/lib/holidays';
+import { istDayKey } from '@/lib/fun/home';
+import { sharedSpotItems } from '@/lib/spotlightServer';
 import { planDueDate } from '@/lib/monthlyPlanTasks';
 import { istMonth, monthLabel } from '@/lib/budgets/adBudgets';
 import {
   buildManaged, istStartOf, orderSpotlight, packManaged, planItem, unpackManaged,
-  HOLIDAY_LEAD_DAYS, SPOT_KEY, SPOT_MAX_SAVED, SPOT_NOTE_MAX, SPOT_TITLE_MAX, type SpotItem,
+  SPOT_KEY, SPOT_MAX_SAVED, SPOT_NOTE_MAX, SPOT_TITLE_MAX,
 } from '@/lib/spotlight';
 
 /**
@@ -21,16 +21,11 @@ export async function GET() {
   if (error) return error;
 
   const now = new Date();
-  const today = istDayKey(now);
   const isAdmin = user.role === 'ADMIN';
   const due = planDueDate(now);
 
-  const [rows, holidays, plansOpen] = await Promise.all([
-    prisma.funEntry.findMany({ where: { key: SPOT_KEY }, orderBy: { createdAt: 'desc' }, take: SPOT_MAX_SAVED * 2, select: { id: true, text: true } }),
-    prisma.holiday.findMany({
-      where: { date: { gte: holidayStoredDate(today), lte: holidayStoredDate(addDays(today, HOLIDAY_LEAD_DAYS)) } },
-      orderBy: { date: 'asc' }, take: 3, select: { id: true, date: true, name: true, note: true },
-    }),
+  const [items, plansOpen] = await Promise.all([
+    sharedSpotItems(now),
     // The plan tasks are made on the 25th and fall due on the last day of the month (src/lib/monthlyPlanTasks.ts)
     prisma.task.count({
       where: {
@@ -41,13 +36,6 @@ export async function GET() {
     }),
   ]);
 
-  const items: SpotItem[] = [
-    ...rows.flatMap((r) => unpackManaged(r.id, r.text) ?? []),
-    ...holidays.map((h): SpotItem => ({
-      id: `holiday:${h.id}`, kind: 'holiday', title: h.name, at: istStartOf(holidayDayKey(h.date)).toISOString(), allDay: true,
-      note: h.note || 'Company holiday', link: '/holidays',
-    })),
-  ];
   const plan = planItem(plansOpen, due, monthLabel(istMonth(now, 1)), !isAdmin);
   if (plan) items.push(isAdmin ? { ...plan, link: '/tasks/team' } : plan);
 
@@ -61,6 +49,7 @@ const schema = z.object({
   kind: z.enum(['event', 'deadline']).optional(),
   note: z.string().max(SPOT_NOTE_MAX * 2).nullish(),
   link: z.string().max(300).nullish(),
+  clients: z.boolean().optional(),
 });
 
 /** An Admin adds an event or a deadline to the spotlight. */

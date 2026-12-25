@@ -23,6 +23,8 @@ export interface SpotItem {
   link?: string;
   /** Added by an Admin, so an Admin can remove it. */
   managed?: boolean;
+  /** An Admin ticked "also show on client portals": clients see it on their home too. */
+  clients?: boolean;
 }
 
 export const SPOT_KEY = 'spot:event';
@@ -45,7 +47,7 @@ export function cleanLink(link: string | null | undefined): string | undefined {
 }
 
 /** What an Admin typed, turned into an item. `date` is yyyy-MM-dd, `time` is HH:mm in India or empty. */
-export function buildManaged(input: { title: string; date: string; time?: string | null; kind?: string; note?: string | null; link?: string | null }): Omit<SpotItem, 'id'> | null {
+export function buildManaged(input: { title: string; date: string; time?: string | null; kind?: string; note?: string | null; link?: string | null; clients?: boolean | null }): Omit<SpotItem, 'id'> | null {
   const title = input.title.replace(/\s+/g, ' ').trim().slice(0, SPOT_TITLE_MAX);
   if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return null;
   const time = /^\d{2}:\d{2}$/.test(input.time ?? '') ? input.time! : null;
@@ -58,23 +60,25 @@ export function buildManaged(input: { title: string; date: string; time?: string
     ...(note ? { note } : {}),
     ...(cleanLink(input.link) ? { link: cleanLink(input.link) } : {}),
     managed: true,
+    ...(input.clients ? { clients: true } : {}),
   };
 }
 
 export function packManaged(item: Omit<SpotItem, 'id'>): string {
-  return JSON.stringify({ k: item.kind, t: item.title, a: item.at, d: item.allDay ? 1 : 0, n: item.note, l: item.link });
+  return JSON.stringify({ k: item.kind, t: item.title, a: item.at, d: item.allDay ? 1 : 0, n: item.note, l: item.link, c: item.clients ? 1 : 0 });
 }
 
 /** Reads a stored item. Anything unreadable is skipped, never an error on Home. */
 export function unpackManaged(id: string, text: string | null | undefined): SpotItem | null {
   try {
-    const o = JSON.parse(text ?? '') as { k?: unknown; t?: unknown; a?: unknown; d?: unknown; n?: unknown; l?: unknown };
+    const o = JSON.parse(text ?? '') as { k?: unknown; t?: unknown; a?: unknown; d?: unknown; n?: unknown; l?: unknown; c?: unknown };
     if (typeof o.t !== 'string' || typeof o.a !== 'string' || Number.isNaN(Date.parse(o.a))) return null;
     return {
       id, kind: o.k === 'deadline' ? 'deadline' : 'event', title: o.t.slice(0, SPOT_TITLE_MAX), at: new Date(o.a).toISOString(), allDay: o.d === 1,
       ...(typeof o.n === 'string' && o.n ? { note: o.n.slice(0, SPOT_NOTE_MAX) } : {}),
       ...(cleanLink(typeof o.l === 'string' ? o.l : '') ? { link: cleanLink(o.l as string) } : {}),
       managed: true,
+      ...(o.c === 1 ? { clients: true } : {}),
     };
   } catch {
     return null;
@@ -119,4 +123,24 @@ export function planItem(open: number, due: Date, monthName: string, mine: boole
       : `${open} ${open === 1 ? 'brand is' : 'brands are'} still waiting for a SKU-wise plan and forecast.`,
     link: '/tasks?mine=1',
   };
+}
+
+export const GUEST_HOLIDAY_NOTE = 'The Backbone team is off on this day.';
+
+/**
+ * What a client may see of the spotlight: the events and deadlines an Admin marked for clients, and company
+ * holidays (so they know the team is away). Never the plan countdown or anything else meant for staff. Links into
+ * Desk are dropped (a client cannot open them); a holiday's own note may be internal, so it gets a fixed line.
+ */
+export function guestItems(items: SpotItem[]): SpotItem[] {
+  return items
+    .filter((i) => i.kind === 'holiday' || ((i.kind === 'event' || i.kind === 'deadline') && i.managed && i.clients))
+    .map((i) => {
+      const link = i.link && /^https:\/\//i.test(i.link) ? i.link : undefined;
+      return {
+        id: i.id, kind: i.kind, title: i.title, at: i.at, allDay: i.allDay,
+        ...(i.kind === 'holiday' ? { note: GUEST_HOLIDAY_NOTE } : i.note ? { note: i.note } : {}),
+        ...(i.kind !== 'holiday' && link ? { link } : {}),
+      };
+    });
 }

@@ -5,8 +5,9 @@ import type { SpotItem } from '@/lib/spotlight';
 
 export const SPOTLIGHT_KEY = ['spotlight'] as const;
 
-export function useSpotlight() {
+export function useSpotlight(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: SPOTLIGHT_KEY,
     queryFn: async (): Promise<{ items: SpotItem[]; canManage: boolean }> => {
       const res = await fetch('/api/spotlight');
@@ -17,7 +18,7 @@ export function useSpotlight() {
   });
 }
 
-export interface NewSpot { title: string; date: string; time: string; kind: 'event' | 'deadline'; note: string; link: string }
+export interface NewSpot { title: string; date: string; time: string; kind: 'event' | 'deadline'; note: string; link: string; clients: boolean }
 
 export function useAddSpot() {
   const qc = useQueryClient();

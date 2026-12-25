@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awayLabel, buildManaged, cleanLink, daysAway, isLive, orderSpotlight, packManaged, planItem, unpackManaged, type SpotItem } from './spotlight';
+import { awayLabel, buildManaged, cleanLink, daysAway, isLive, orderSpotlight, packManaged, planItem, unpackManaged, guestItems, GUEST_HOLIDAY_NOTE, type SpotItem } from './spotlight';
 
 const ist = (s: string) => new Date(`${s}+05:30`);
 const item = (id: string, at: string, allDay = false): SpotItem => ({ id, kind: 'event', title: id, at: ist(at).toISOString(), allDay });
@@ -69,5 +69,31 @@ describe('plan submission', () => {
     expect(planItem(1, due, 'January 2027', true)?.note).toBe('One of your brands still needs its SKU-wise plan and forecast.');
     expect(planItem(3, due, 'January 2027', false)?.note).toBe('3 brands are still waiting for a SKU-wise plan and forecast.');
     expect(planItem(3, due, 'January 2027', false)?.title).toBe('January 2027 plans are due');
+  });
+});
+
+describe('what clients see', () => {
+  const now = new Date('2026-12-25T06:00:00Z');
+  it('keeps the tick for clients through saving', () => {
+    const built = buildManaged({ title: 'Client meet', date: '2027-01-10', clients: true })!;
+    expect(unpackManaged('a', packManaged(built))?.clients).toBe(true);
+    expect(unpackManaged('b', packManaged(buildManaged({ title: 'Town hall', date: '2027-01-10' })!))?.clients).toBeUndefined();
+  });
+  it('shows only client-marked items and holidays, with no staff links or notes', () => {
+    const items: SpotItem[] = [
+      { id: '1', ...buildManaged({ title: 'Town hall', date: '2027-01-05' })! },
+      { id: '2', ...buildManaged({ title: 'Client meet', date: '2027-01-10', clients: true, link: '/holidays', note: 'Bengaluru' })! },
+      { id: '3', ...buildManaged({ title: 'Webinar', date: '2027-01-12', clients: true, link: 'https://example.com/w' })! },
+      { id: 'holiday:1', kind: 'holiday', title: 'New Year', at: '2026-12-31T18:30:00.000Z', allDay: true, note: 'internal note', link: '/holidays' },
+      planItem(4, new Date('2026-12-31T12:30:00Z'), 'January 2027', false)!,
+    ];
+    const seen = guestItems(orderSpotlight(items, now));
+    expect(seen.map((i) => i.title)).toEqual(['New Year', 'Client meet', 'Webinar']);
+    expect(seen[0]).toMatchObject({ note: GUEST_HOLIDAY_NOTE });
+    expect(seen[0].link).toBeUndefined();
+    expect(seen[1].link).toBeUndefined();
+    expect(seen[1].note).toBe('Bengaluru');
+    expect(seen[2].link).toBe('https://example.com/w');
+    expect(seen.some((i) => i.managed || i.clients)).toBe(false);
   });
 });

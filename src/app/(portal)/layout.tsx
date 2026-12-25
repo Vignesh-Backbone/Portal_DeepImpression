@@ -12,6 +12,7 @@ import { ViewAsBanner, ViewAsInitializer, ViewAsPicker } from '@/components/layo
 import { StagingBanner }           from '@/components/layout/StagingBanner';
 import { ActivityTracker }         from '@/components/attendance/ActivityTracker';
 import { Snowfall }                from '@/components/fun/Snowfall';
+import { SpotlightStrip }          from '@/components/layout/SpotlightStrip';
 
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -30,6 +31,8 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white dark:bg-surface-dark lg:rounded-2xl lg:border lg:border-black/10 lg:shadow-sm dark:lg:border-white/10">
               <TopHeader />
               <main className="custom-scrollbar flex-1 overflow-y-auto px-4 py-5 pb-20 sm:px-6 lg:px-8 lg:py-7 lg:pb-8">
+                {/* What is coming up, as one line on the main pages other than Home */}
+                <SpotlightStrip />
                 <PageTransition>
                   {children}
                 </PageTransition>

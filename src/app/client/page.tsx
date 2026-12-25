@@ -9,7 +9,8 @@ import { loadKamHome } from '@/lib/kamHomeData';
 import { KINDS, dayName, money, summarise, type Kind } from '@/lib/clientWork';
 import { SignOutButton } from './SignOutButton';
 import { Message } from './Frame';
-import { GuestFestive } from '@/components/fun/FestiveBanner';
+import { GuestSpotlight } from '@/components/dashboard/SpotCard';
+import { clientSpotlight } from '@/lib/spotlightServer';
 import { dailyLog, windowStart } from '@/lib/clientDaily';
 import { isClosed } from '@/lib/brandCases';
 import { istToday } from '@/lib/retail/server';
@@ -76,6 +77,7 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
   // Orders page. Vineeth, 24 Dec 2026: "i cant see the PO to payment session in srikrishna Sweets client dashboard".
   const today = istToday();
   const po = client.orders ? clientTotals((await prisma.flipkartPo.findMany({ where: { clientId: client.id }, orderBy: { poDate: 'desc' }, take: 500 })).map((p) => clientRow(factsOf(p), today)).filter((r): r is ClientPoRow => !!r)) : null;
+  const spot = await clientSpotlight(new Date());
   const rupees = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 
   return (
@@ -93,8 +95,8 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
         </div>
       </header>
 
-      {/* Christmas and New Year greeting, 20 December to 7 January */}
-      <div className="mx-auto max-w-5xl px-4 pt-6 empty:hidden sm:px-6"><GuestFestive firstName={first} /></div>
+      {/* The slot at the top: the season's greeting, then events Backbone marked for clients and the days the team is off */}
+      <div className="mx-auto max-w-5xl px-4 pt-6 empty:hidden sm:px-6"><GuestSpotlight firstName={first} items={spot} /></div>
 
       <section className="bg-gradient-to-br from-[#1E1850] via-[#2B246D] to-[#4B3FB5] text-white">
         <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-12">
