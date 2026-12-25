@@ -110,7 +110,8 @@ export function upcoming(dueList: DueComponent[], regular: { name: string; amoun
     if (s.nextRenewal > limit) continue;
     out.push({ kind: 'REGULAR', name: s.name, amount: round2(s.amount), due: s.nextRenewal, overdue: s.nextRenewal < today, estimate: false, note: (s.kind ?? 'Subscription').toLowerCase().replace(/^./, (c) => c.toUpperCase()) });
   }
-  if (salary) {
+  // salaries already listed under Regular payments are that same money: never show the run twice
+  if (salary && !out.some((u) => u.kind === 'REGULAR' && /salar|payroll/i.test(u.name))) {
     const next = nextMonth(salary.month);
     out.push({ kind: 'SALARY', name: `Salaries · ${monthLabel(next)}`, amount: round2(salary.expected), due: `${nextMonth(next)}-01`, overdue: false, estimate: true, note: `About the same as ${monthLabel(salary.month)} (net pay + TDS + PT). The real figure comes with that month's register.` });
   }

@@ -302,6 +302,8 @@ describe('pending to receive and to pay', () => {
       [{ name: 'Office rent', amount: 50000, nextRenewal: '2027-01-05', kind: 'RENT' }, { name: 'Far away', amount: 1, nextRenewal: '2027-06-01', kind: null }],
       { month: '2026-11', expected: 900000, paid: 0 }, '2026-12-25', (m) => m,
     );
+    const withRun = upcoming([], [{ name: 'Team salaries', amount: 950000, nextRenewal: '2026-12-31', kind: 'OTHER' }], { month: '2026-11', expected: 900000, paid: 0 }, '2026-12-25', (m) => m);
+    expect(withRun.map((u) => u.kind)).toEqual(['REGULAR']); // already in Regular payments: not added again as an estimate
     expect(list.map((u) => [u.kind, u.amount, u.due, u.overdue, u.estimate])).toEqual([
       ['TAX', 3200, '2026-11-20', true, false], ['SALARY', 900000, '2027-01-01', false, true], ['REGULAR', 50000, '2027-01-05', false, false],
     ]);
