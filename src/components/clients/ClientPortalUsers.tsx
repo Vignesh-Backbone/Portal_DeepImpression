@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Loader2, Plus, Send, UserCheck } from 'lucide-react';
+import { Copy, ExternalLink, Loader2, Plus, Send, UserCheck, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { FIELD } from '@/components/clients/ClientTimeline';
 
@@ -20,7 +20,8 @@ const day = (v: string | null) => (v ? new Date(v).toLocaleDateString('en-IN', {
 
 /**
  * On a client's page, for admins and the client's KAM (and in My Brands): the people at the client who can sign in to the client portal and see this client's
- * dashboards. A new login has no password; the person chooses one through the invite email.
+ * dashboards. A new login has no password; the person chooses one through the invite email. Once invited, the same
+ * invite (link and how to sign in) can be copied as text, to send on WhatsApp or by hand.
  */
 export function ClientPortalUsers({ clientId, clientName }: { clientId: string; clientName: string }) {
   const qc = useQueryClient();
@@ -50,6 +51,17 @@ export function ClientPortalUsers({ clientId, clientName }: { clientId: string; 
   const patch = useMutation({
     mutationFn: (v: { id: string; body: { isActive?: boolean; sendInvite?: true; regions?: string[] } }) => call<unknown>(`${base}/${v.id}`, 'PATCH', v.body),
     onSuccess: (_d, v) => { done(); toast.success(v.body.sendInvite ? 'Invite sent.' : v.body.regions ? 'Countries saved.' : 'Saved.'); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  // the copied invite stays on screen under its row: the clipboard can refuse after the wait for the link
+  const [invite, setInvite] = useState<{ id: string; message: string } | null>(null);
+  const toClipboard = async (text: string) => {
+    try { await navigator.clipboard.writeText(text); toast.success('Invite copied. Paste it into WhatsApp or an email.'); }
+    catch { toast.message('The invite is ready below. Select it and copy.'); }
+  };
+  const copy = useMutation({
+    mutationFn: (id: string) => call<{ message: string }>(`${base}/${id}`, 'PATCH', { copyInvite: true }).then((r) => ({ id, message: r.message })),
+    onSuccess: (r) => { setInvite(r); void toClipboard(r.message); },
     onError: (e: Error) => toast.error(e.message),
   });
 
@@ -109,7 +121,8 @@ export function ClientPortalUsers({ clientId, clientName }: { clientId: string; 
       ) : (
         <ul className="divide-y divide-gray-100 dark:divide-violet-900/30">
           {data.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <li key={r.id} className="py-3">
+             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-sm font-medium text-gray-900 dark:text-white">{r.name} <span className="font-normal text-gray-500">· {r.email}</span>
                   {countries.length > 1 && <span className="ml-2 rounded bg-brand/10 px-1.5 py-0.5 text-[11px] font-normal text-brand">{r.regions.length ? `${r.regions.join(' · ')} only` : countries.join(' + ')}</span>}
@@ -124,6 +137,11 @@ export function ClientPortalUsers({ clientId, clientName }: { clientId: string; 
                     <Send className="w-3.5 h-3.5" /> {r.invitedAt ? 'Send invite again' : 'Send invite'}
                   </button>
                 )}
+                {r.isActive && r.invitedAt && !r.hasPassword && (
+                  <button onClick={() => copy.mutate(r.id)} disabled={copy.isPending} title="Copy the invite link with sign-in steps, to send it yourself" className="flex items-center gap-1 text-sm text-brand hover:underline disabled:opacity-50">
+                    {copy.isPending && copy.variables === r.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Copy className="w-3.5 h-3.5" />} Copy invite link
+                  </button>
+                )}
                 {countries.length > 1 && (
                   <select aria-label={`Dashboards ${r.name} sees`} value={r.regions.length === 1 ? r.regions[0] : ''} disabled={patch.isPending}
                     onChange={(e) => patch.mutate({ id: r.id, body: { regions: e.target.value ? [e.target.value] : countries } })}
@@ -136,6 +154,21 @@ export function ClientPortalUsers({ clientId, clientName }: { clientId: string; 
                   {r.isActive ? 'Switch off' : 'Switch on'}
                 </button>
               </div>
+             </div>
+              {invite?.id === r.id && (
+                <div className="mt-3 rounded-xl border border-brand/30 bg-brand/5 p-3">
+                  <div className="mb-2 flex items-center justify-between gap-3">
+                    <p className="text-xs text-gray-600 dark:text-violet-200/70">Invite for {r.name}. Send it only to them: whoever opens the link chooses the password. Good for 72 hours.</p>
+                    <button onClick={() => setInvite(null)} aria-label="Close" className="text-gray-400 hover:text-gray-700 dark:hover:text-white"><X className="w-4 h-4" /></button>
+                  </div>
+                  <textarea readOnly value={invite.message} rows={9} onFocus={(e) => e.currentTarget.select()} className={`${FIELD} font-mono text-xs`} />
+                  <div className="mt-2 flex justify-end">
+                    <button onClick={() => toClipboard(invite.message)} className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-brand text-white rounded-lg hover:bg-brand-hover">
+                      <Copy className="w-3.5 h-3.5" /> Copy again
+                    </button>
+                  </div>
+                </div>
+              )}
             </li>
           ))}
         </ul>

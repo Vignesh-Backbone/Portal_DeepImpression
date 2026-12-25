@@ -3,14 +3,14 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/lib/requireAuth';
 import { createAuditLog } from '@/lib/audit';
-import { sendClientInvite } from '@/lib/clientPortal/invite';
+import { copyClientInvite, sendClientInvite } from '@/lib/clientPortal/invite';
 import { clientNames } from '@/lib/commandCentreScope';
 import { regionsOf } from '@/lib/clientPortal/dashboards';
 import { mayManageClientLogins } from '@/lib/clientPortal/manage';
 
-const body = z.object({ isActive: z.boolean().optional(), sendInvite: z.literal(true).optional(), regions: z.array(z.string().trim().min(1).max(40)).max(10).optional() });
+const body = z.object({ isActive: z.boolean().optional(), sendInvite: z.literal(true).optional(), copyInvite: z.literal(true).optional(), regions: z.array(z.string().trim().min(1).max(40)).max(10).optional() });
 
-/** Switch a client login off or on, or email its "choose your password" link again. Admins, Arun and the brand's KAM. */
+/** Switch a client login off or on, email its "choose your password" link again, or get that invite as text to paste. Admins, Arun and the brand's KAM. */
 export async function PATCH(req: NextRequest, props: { params: Promise<{ id: string; userId: string }> }) {
   const { id, userId } = await props.params;
   const { user, error } = await requireAuth();
@@ -18,7 +18,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
   if (!(await mayManageClientLogins(user, id))) return NextResponse.json({ error: 'Only an admin or this brand\'s KAM can manage its logins.' }, { status: 403 });
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Nothing to change.' }, { status: 400 });
-  const row = await prisma.clientUser.findFirst({ where: { id: userId, clientId: id }, select: { id: true, email: true, isActive: true, regions: true } });
+  const row = await prisma.clientUser.findFirst({ where: { id: userId, clientId: id }, select: { id: true, email: true, isActive: true, regions: true, invitedAt: true, passwordHash: true } });
   if (!row) return NextResponse.json({ error: 'Client login not found' }, { status: 404 });
 
   if (parsed.data.regions) {
@@ -38,6 +38,14 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
     if (parsed.data.isActive === false || (!row.isActive && parsed.data.isActive !== true)) return NextResponse.json({ error: 'Switch this login on before sending an invite.' }, { status: 400 });
     try { await sendClientInvite(row.id, req); } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 502 }); }
     await createAuditLog(user.id, 'CLIENT_LOGIN_INVITED', id, 'Client', { email: { before: null, after: row.email } });
+  }
+  if (parsed.data.copyInvite) {
+    if (parsed.data.isActive === false || (!row.isActive && parsed.data.isActive !== true)) return NextResponse.json({ error: 'Switch this login on before sharing an invite.' }, { status: 400 });
+    if (!row.invitedAt && !parsed.data.sendInvite) return NextResponse.json({ error: 'Send the invite first, then copy the link.' }, { status: 400 });
+    if (row.passwordHash) return NextResponse.json({ error: 'This person has already chosen a password. If they forgot it, they can use "Forgot password" on the sign-in page.' }, { status: 400 });
+    const message = await copyClientInvite(row.id, req);
+    await createAuditLog(user.id, 'CLIENT_LOGIN_INVITE_COPIED', id, 'Client', { email: { before: null, after: row.email } });
+    return NextResponse.json({ data: { ok: true, message } });
   }
   return NextResponse.json({ data: { ok: true } });
 }

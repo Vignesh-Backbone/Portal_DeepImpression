@@ -96,9 +96,12 @@ export async function completeReset(token: string, newPassword: string, now = ne
 /** How long the first "set your password" link sent to a new client login stays good. */
 export const CLIENT_INVITE_TTL_MS = 72 * 3600_000;
 
-/** A one-time link for a client login to choose its first password. Any earlier unused link stops working. */
-export async function clientInviteToken(clientUserId: string, now = new Date()): Promise<string> {
-  await prisma.passwordResetToken.updateMany({ where: { userId: clientUserId, usedAt: { isSet: false } }, data: { usedAt: now } });
+/**
+ * A one-time link for a client login to choose its first password. Any earlier unused link stops working, unless
+ * `keepEarlier` (the copied link: the one already emailed must go on working). Choosing a password cancels them all.
+ */
+export async function clientInviteToken(clientUserId: string, now = new Date(), keepEarlier = false): Promise<string> {
+  if (!keepEarlier) await prisma.passwordResetToken.updateMany({ where: { userId: clientUserId, usedAt: { isSet: false } }, data: { usedAt: now } });
   const token = newToken();
   await prisma.passwordResetToken.create({ data: { id: hashToken(token), userId: clientUserId, ip: null, expiresAt: new Date(now.getTime() + CLIENT_INVITE_TTL_MS) } });
   return token;
