@@ -9,6 +9,7 @@ import { loadKamHome } from '@/lib/kamHomeData';
 import { KINDS, dayName, money, summarise, type Kind } from '@/lib/clientWork';
 import { SignOutButton } from './SignOutButton';
 import { Message } from './Frame';
+import { GuestFestive } from '@/components/fun/FestiveBanner';
 import { dailyLog, windowStart } from '@/lib/clientDaily';
 import { isClosed } from '@/lib/brandCases';
 import { istToday } from '@/lib/retail/server';
@@ -91,6 +92,9 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
           <div className="flex items-center gap-3">{!viewer.preview && <span className="hidden text-sm text-gray-500 sm:inline">{viewer.name}</span>}{!viewer.preview && <SignOutButton />}</div>
         </div>
       </header>
+
+      {/* Christmas and New Year greeting, 20 December to 7 January */}
+      <div className="mx-auto max-w-5xl px-4 pt-6 empty:hidden sm:px-6"><GuestFestive firstName={first} /></div>
 
       <section className="bg-gradient-to-br from-[#1E1850] via-[#2B246D] to-[#4B3FB5] text-white">
         <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-12">

@@ -27,7 +27,7 @@ import { PixelCard, StreakCard, ThisOrThatCard, BirthdayCountdownCard } from '@/
 import { useFunHome } from '@/hooks/useFunHome';
 import { WrappedReadyBanner } from '@/components/fun/Wrapped';
 import { DeparturesBoard } from '@/components/fun/Flights';
-import { FestiveBanner } from '@/components/fun/FestiveBanner';
+import { HomeSpotlight } from '@/components/dashboard/HomeSpotlight';
 import { WeeklyAttendanceBar } from '@/components/dashboard/WeeklyAttendanceBar';
 import { TeamPresenceList, TeamPresenceListSkeleton } from '@/components/dashboard/TeamPresenceList';
 import { UpcomingLeaves, UpcomingLeavesSkeleton } from '@/components/dashboard/UpcomingLeaves';
@@ -98,9 +98,9 @@ export default function DashboardPage() {
   return (
     <motion.div initial="hidden" animate="visible" className="mx-auto flex max-w-screen-xl flex-col gap-4 pb-10">
       {/* The spotlight: pinned first on Home. Whatever the team should be looking forward to goes here:
-          today the year-end block (Christmas, countdown to the new year, resolutions, ideas for Backbone);
-          next, event calendars and countdowns such as plan submission. Empty outside those times. */}
-      <motion.div custom={0} variants={fadeIn} className="empty:hidden"><FestiveBanner firstName={firstName} /></motion.div>
+          the year-end block in its season, then events and deadlines an Admin adds, the next holiday and the
+          plan submission countdown, nearest first. Empty when nothing is coming. */}
+      <motion.div custom={0} variants={fadeIn} className="empty:hidden"><HomeSpotlight firstName={firstName} /></motion.div>
 
       {/* Swipe-to-clock-in, only until you've clocked in today */}
       <motion.div custom={0} variants={fadeIn} className="empty:hidden"><ClockInStrip /></motion.div>

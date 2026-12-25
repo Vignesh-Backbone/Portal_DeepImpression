@@ -11,7 +11,7 @@ import { useNewYear } from '@/hooks/useNewYear';
 const LIGHTS = ['#F87171', '#FBBF24', '#34D399', '#60A5FA', '#F472B6'];
 
 /** One countdown tile: the number slides up when it changes. */
-function Tile({ value, label }: { value: number; label: string }) {
+export function Tile({ value, label }: { value: number; label: string }) {
   const text = String(value).padStart(2, '0');
   return (
     <div className="flex w-[62px] flex-col items-center rounded-xl border border-white/15 bg-white/10 px-2 py-2 backdrop-blur-sm sm:w-[72px]">
@@ -92,15 +92,23 @@ export function FestiveBanner({ firstName, page = false }: { firstName: string; 
     );
   }
 
+  return <FestiveHero firstName={firstName} now={now} festive={festive} year={year} page={page} mineCount={mineCount} written={data?.written ?? 0} teamSize={data?.teamSize ?? 0} />;
+}
+
+/** The year-end card itself. `guest` is the version a client sees: the greeting and the countdown, nothing to fill in. */
+export function FestiveHero({ firstName, now, festive, year, page = false, guest = false, mineCount = 0, written = 0, teamSize = 0 }: {
+  firstName: string; now: Date; festive: Festive | null; year: number; page?: boolean; guest?: boolean; mineCount?: number; written?: number; teamSize?: number;
+}) {
   const phase = festive?.phase ?? 'afterglow';
   const left = countdownParts((festive?.newYearAt.getTime() ?? 0) - now.getTime());
   const counting = phase === 'christmas' || phase === 'countdown';
-  const eyebrow = phase === 'christmas' ? 'Christmas at Backbone' : counting ? 'Year end at Backbone' : `Backbone · ${year}`;
+  const eyebrow = guest ? (phase === 'newyear' ? 'From all of us at Backbone' : "Season's greetings from Backbone") : phase === 'christmas' ? 'Christmas at Backbone' : counting ? 'Year end at Backbone' : `Backbone · ${year}`;
   const title = phase === 'christmas' ? `Merry Christmas, ${firstName} 🎄`
     : phase === 'countdown' ? `${year} is almost here, ${firstName}`
     : phase === 'newyear' ? `Happy New Year, ${firstName} 🎉`
     : `Your ${year}, ${firstName}`;
   const line = counting ? `${year} begins in`
+    : guest ? `Here's to a bigger ${year} for your brand.`
     : `Day ${dayOfYear(now)} of ${year}. ${mineCount ? 'Keep your resolutions in sight.' : 'Write down what you want from it.'}`;
 
   return (
@@ -135,7 +143,7 @@ export function FestiveBanner({ firstName, page = false }: { firstName: string; 
           <h2 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h2>
           <p className="mt-2 text-sm text-white/80">{line}</p>
 
-          {!page && (
+          {!page && !guest && (
             <div className="mt-4 flex flex-wrap gap-2">
               <Link href="/new-year#resolutions" className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-semibold text-brand transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.98]">
                 <PenLine className="size-4" /> {mineCount ? `My resolutions · ${mineCount}` : `Write my ${year} resolutions`}
@@ -145,8 +153,8 @@ export function FestiveBanner({ firstName, page = false }: { firstName: string; 
               </Link>
             </div>
           )}
-          {data && data.written > 0 && (
-            <p className="mt-3 text-xs text-white/60">{data.written} of {data.teamSize} teammates have written their resolutions.</p>
+          {!guest && written > 0 && (
+            <p className="mt-3 text-xs text-white/60">{written} of {teamSize} teammates have written their resolutions.</p>
           )}
         </div>
 
@@ -161,4 +169,23 @@ export function FestiveBanner({ firstName, page = false }: { firstName: string; 
       </div>
     </section>
   );
+}
+
+/** The clock, ticking. Null until the page has mounted, so the server and the browser draw the same first frame. */
+export function useNow(everyMs = 1000): Date | null {
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    setNow(new Date());
+    const t = setInterval(() => setNow(new Date()), everyMs);
+    return () => clearInterval(t);
+  }, [everyMs]);
+  return now;
+}
+
+/** The client portal's greeting: Christmas, the countdown and the first week of the year. No staff features. */
+export function GuestFestive({ firstName }: { firstName: string }) {
+  const now = useNow();
+  const festive = now ? festiveState(now) : null;
+  if (!now || !festive || festive.phase === 'afterglow') return null;
+  return <FestiveHero firstName={firstName} now={now} festive={festive} year={festive.year} guest />;
 }
