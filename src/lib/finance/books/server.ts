@@ -19,6 +19,7 @@ import { dues } from './dues';
 import { cashflow } from './cashflow';
 import { dropRepeats, sameAccount } from './once';
 import { settle, upcoming, type Bill } from './pending';
+import { position } from './position';
 import { isCovered } from '../pnl/docs';
 import { STATUTORY, TRANSFER } from './categories';
 import { accounts, breakdown, monthly, salaryChecks, tallySummary, type Line } from './summary';
@@ -113,15 +114,25 @@ export async function loadBooks(fyParam?: number) {
   const nextPaid = nextRun ? all.some((l) => l.category === 'Salaries' && l.withdrawal > 0 && l.date >= `${nextRun}-27`) : true;
   const monthLabel = (m: string) => new Date(`${m}-01T12:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
+  const flow = cashflow(all, months);
+  const tally = tallySummary(vouchers, months);
+  const receive = settle(bills('SALES', 'CREDIT_NOTE'), all.filter((l) => l.deposit > 0 && l.category === 'Client receipts').map((l) => money(l, l.deposit)), today);
+  const toCome = upcoming(dueList, regular, lastCheck && nextRun && nextRun <= today.slice(0, 7) && !nextPaid ? { month: lastCheck.month, expected: lastCheck.expected, paid: 0 } : null, today, monthLabel);
+  const bankThrough = all.reduce((d, l) => (l.date > d ? l.date : d), '');
+
   return {
     fy, fyLabel: fyLabel(fy), fys, months, today,
+    position: position({
+      balance: accounts(forMaths).reduce((n, a) => n + (a.closing ?? 0), 0), asOf: bankThrough || null, today, months, dues: dueList,
+      tally: tally.months, tallyThrough: lastVch?.date ?? null, upcoming: toCome, toReceive: receive.total, heldByMonth: receive.heldByMonth, monthLabel,
+    }),
     repeats: { dropped: once.dropped, accounts: once.accounts },
-    cashflow: cashflow(all, months),
+    cashflow: flow,
     pending: {
-      receive: settle(bills('SALES', 'CREDIT_NOTE'), all.filter((l) => l.deposit > 0 && l.category === 'Client receipts').map((l) => money(l, l.deposit)), today),
+      receive,
       pay: settle(bills('PURCHASE', 'DEBIT_NOTE'), all.filter((l) => l.withdrawal > 0 && !notVendor.has(l.category)).map((l) => money(l, l.withdrawal)), today),
-      upcoming: upcoming(dueList, regular, lastCheck && nextRun && nextRun <= today.slice(0, 7) && !nextPaid ? { month: lastCheck.month, expected: lastCheck.expected, paid: 0 } : null, today, monthLabel),
-      tallyFrom: firstVch?.date ?? null, tallyThrough: lastVch?.date ?? null, bankThrough: all.reduce((d, l) => (l.date > d ? l.date : d), ''),
+      upcoming: toCome,
+      tallyFrom: firstVch?.date ?? null, tallyThrough: lastVch?.date ?? null, bankThrough,
     },
     accounts: accounts(forMaths),
     lines,
@@ -129,7 +140,7 @@ export async function loadBooks(fyParam?: number) {
     breakdown: breakdown(lines),
     salaries: { months: checks, registers },
     dues: dueList,
-    tally: { from: firstVch?.date ?? null, through: lastVch?.date ?? null, ...tallySummary(vouchers, months) },
+    tally: { from: firstVch?.date ?? null, through: lastVch?.date ?? null, ...tally },
     rules: rules.map((r) => ({ id: r.id, match: r.match, category: r.category, by: r.byName })),
     categories: [...new Set([...CATEGORIES, ...rules.map((r) => r.category)])],
     uploads: uploads.map(uploadRow),

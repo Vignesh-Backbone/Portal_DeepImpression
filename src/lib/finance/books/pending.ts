@@ -12,9 +12,9 @@ import type { DueComponent } from './dues';
 export interface Bill { party: string; date: string; amount: number; no: string | null; source: 'TALLY' | 'MAIL' }
 export interface Money { date: string; amount: number; party: string; narration: string }
 export type BillState = 'OPEN' | 'PART' | 'PAID';
-export interface BillRow extends Bill { settled: number; settledOn: string | null; left: number; state: BillState; days: number; exact: boolean }
+export interface BillRow extends Bill { settled: number; settledOn: string | null; left: number; state: BillState; days: number; exact: boolean; heldBack: number }
 export interface PartyRow { party: string; bills: BillRow[]; billed: number; settled: number; left: number; oldest: number }
-export interface Side { parties: PartyRow[]; total: number; billed: number; count: number; ageing: [number, number, number, number]; from: string | null }
+export interface Side { parties: PartyRow[]; total: number; billed: number; count: number; ageing: [number, number, number, number]; from: string | null; heldBack: number; heldByMonth: Record<string, number> }
 export interface Upcoming { kind: 'TAX' | 'REGULAR' | 'SALARY'; name: string; amount: number; due: string | null; note: string; overdue: boolean; estimate: boolean; key?: string }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -39,14 +39,14 @@ function amounts(total: number): number[] {
 /** Matches bills to the money that settled them. Exact amounts first (one payment, one bill), then what is left, oldest bill first. */
 export function settle(bills: Bill[], money: Money[], today: string): Side {
   const rows: BillRow[] = [...bills].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
-    .map((b) => ({ ...b, settled: 0, settledOn: null, left: round2(b.amount), state: 'OPEN' as BillState, days: Math.max(0, days(b.date, today)), exact: false }));
+    .map((b) => ({ ...b, settled: 0, settledOn: null, left: round2(b.amount), state: 'OPEN' as BillState, days: Math.max(0, days(b.date, today)), exact: false, heldBack: 0 }));
   const pays = [...money].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).map((m) => ({ ...m, left: m.amount }));
 
   for (const r of rows) {
     if (r.amount <= 0) continue;
     const want = amounts(r.amount);
     const hit = pays.find((p) => p.left === p.amount && p.date >= r.date && sameParty(p.party, r.party) && want.some((w) => Math.abs(w - p.amount) <= 2));
-    if (hit) { hit.left = 0; r.settled = round2(r.amount); r.left = 0; r.settledOn = hit.date; r.state = 'PAID'; r.exact = true; }
+    if (hit) { hit.left = 0; r.settled = round2(hit.amount); r.left = 0; r.settledOn = hit.date; r.state = 'PAID'; r.exact = true; r.heldBack = round2(Math.max(0, r.amount - hit.amount)); }
   }
   for (const r of rows) {
     if (r.state === 'PAID' || r.amount <= 0) continue;
@@ -57,7 +57,7 @@ export function settle(bills: Bill[], money: Money[], today: string): Side {
       if (r.left <= 0) break;
     }
     // within 10% and ₹-level short is the TDS the payer held back
-    if (r.settled > 0 && r.left <= r.amount * 0.1 + 2) { r.left = 0; r.state = 'PAID'; } else if (r.settled > 0) r.state = 'PART';
+    if (r.settled > 0 && r.left <= r.amount * 0.1 + 2) { r.heldBack = r.left; r.left = 0; r.state = 'PAID'; } else if (r.settled > 0) r.state = 'PART';
   }
 
   // credit and debit notes (negative bills) reduce what that party owes, oldest open bill first
@@ -78,13 +78,16 @@ export function settle(bills: Bill[], money: Money[], today: string): Side {
     if (r.amount <= 0) continue;
     let p = parties.find((x) => sameParty(x.party, r.party));
     if (!p) { p = { party: r.party, bills: [], billed: 0, settled: 0, left: 0, oldest: 0 }; parties.push(p); }
-    p.bills.push(r); p.billed = round2(p.billed + r.amount); p.left = round2(p.left + r.left); p.settled = round2(p.billed - p.left);
+    p.bills.push(r); p.billed = round2(p.billed + r.amount); p.left = round2(p.left + r.left); p.settled = round2(p.settled + r.settled);
     if (r.left > 0) p.oldest = Math.max(p.oldest, r.days);
   }
   parties.sort((a, b) => b.left - a.left || b.billed - a.billed);
   const open = rows.filter((r) => r.left > 0);
   const bucket = (lo: number, hi: number) => round2(open.filter((r) => r.days >= lo && r.days <= hi).reduce((n, r) => n + r.left, 0));
+  const heldByMonth: Record<string, number> = {};
+  for (const r of rows) if (r.heldBack > 0) heldByMonth[r.date.slice(0, 7)] = round2((heldByMonth[r.date.slice(0, 7)] ?? 0) + r.heldBack);
   return {
+    heldBack: round2(rows.reduce((n, r) => n + r.heldBack, 0)), heldByMonth,
     parties, total: round2(open.reduce((n, r) => n + r.left, 0)), billed: round2(rows.filter((r) => r.amount > 0).reduce((n, r) => n + r.amount, 0)), count: open.length,
     ageing: [bucket(0, 30), bucket(31, 60), bucket(61, 90), bucket(91, 1e9)], from: rows[0]?.date ?? null,
   };

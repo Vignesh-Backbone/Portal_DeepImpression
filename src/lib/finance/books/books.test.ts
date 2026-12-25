@@ -12,6 +12,7 @@ import type { PayLine } from './payroll';
 import { dropRepeats, sameAccount } from './once';
 import { cashflow } from './cashflow';
 import { sameParty, settle, upcoming } from './pending';
+import { gstIn, position } from './position';
 
 // Everything here is made up: no real client, employee or bank data.
 const csv = (text: string): Rows => readSheets(new TextEncoder().encode(text))[0].rows;
@@ -307,5 +308,58 @@ describe('pending to receive and to pay', () => {
     expect(list.map((u) => [u.kind, u.amount, u.due, u.overdue, u.estimate])).toEqual([
       ['TAX', 3200, '2026-11-20', true, false], ['SALARY', 900000, '2027-01-01', false, true], ['REGULAR', 50000, '2027-01-05', false, false],
     ]);
+  });
+});
+
+describe('cash available for day to day', () => {
+  const row = (month: string, due: number | null, paid: number, status: string) => ({ month, key: `due:X:${month}`, due, parts: [], typedBy: null, paid, payments: [], gap: null, status });
+  const comp = (key: string, name: string, rows: ReturnType<typeof row>[], bank = true) => ({ key, name, how: '', source: 'REGISTER', bank, earlier: [], due: 0, paid: 0, open: 0, rows }) as never;
+  const months = ['2026-10', '2026-11', '2026-12'];
+  const p = position({
+    balance: 500000, asOf: '2026-12-23', today: '2026-12-25', months,
+    dues: [
+      comp('PF', 'Provident fund', [row('2026-10', 40000, 40000, 'MATCHED'), row('2026-11', 42000, 42000, 'MATCHED'), row('2026-12', null, 0, 'NO_FIGURE')]),
+      comp('GST', 'GST', [row('2026-10', null, 150000, 'NO_FIGURE'), row('2026-11', 90000, 0, 'NOT_SEEN'), row('2026-12', null, 0, 'NO_FIGURE')]),
+      comp('TDS_OTHER', 'TDS on vendors', [row('2026-10', null, 20000, 'NO_FIGURE'), row('2026-11', null, 30000, 'NO_FIGURE'), row('2026-12', null, 0, 'NO_FIGURE')]),
+      comp('TDS_SALARY', 'TDS on salaries', [row('2026-11', 35000, 0, 'MATCHED')], false),
+    ],
+    tally: [{ month: '2026-10', sales: 0, purchases: 0 }, { month: '2026-11', sales: 0, purchases: 0 }, { month: '2026-12', sales: 1180000, purchases: 118000 }], tallyThrough: '2026-12-21',
+    upcoming: [
+      { kind: 'TAX', name: 'GST · November 2026', amount: 90000, due: '2026-12-20', note: 'No payment seen in the bank', overdue: true, estimate: false },
+      { kind: 'REGULAR', name: 'Office rent', amount: 50000, due: '2026-12-31', note: 'Rent', overdue: false, estimate: false },
+    ],
+    toReceive: 300000, heldByMonth: { '2026-12': 2000 }, monthLabel: (m) => m,
+  });
+
+  it('keeps aside what the documents say is owed, and estimates the month not closed yet', () => {
+    expect(gstIn(118000)).toBe(18000);
+    expect(p.aside.map((a) => [a.name, a.amount, a.basis, a.due])).toEqual([
+      ['GST · November 2026', 90000, 'ACTUAL', '2026-12-20'],          // typed-in return figure, not paid
+      ['TDS on vendors · 2026-12', 25000, 'ESTIMATE', '2027-01-07'], // average of the two months paid
+      ['Provident fund · 2026-12', 42000, 'ESTIMATE', '2027-01-15'], // same as the last register
+      ['GST · 2026-12', 162000, 'ESTIMATE', '2027-01-20'],        // 18% inside sales less 18% inside purchases
+    ]);
+    expect(p.asideTotal).toBe(319000);
+    expect(p.free).toBe(181000);
+  });
+
+  it('then shows what is due out and expected in, without touching the free figure', () => {
+    expect(p).toMatchObject({ outTotal: 50000, afterOut: 131000, expectedIn: 300000, afterAll: 431000 });
+  });
+
+  it('lays GST, TDS and PF by the month they belong to, and always shows the rows that need a figure', () => {
+    const by = Object.fromEntries(p.taxes.map((r) => [r.name, r.values]));
+    expect(p.taxMonths).toEqual(months);
+    expect(by['GST paid']).toEqual([150000, null, null]);
+    expect(by['GST payable, as per the return']).toEqual([null, 90000, null]);
+    expect(by['GST inside our invoices']).toEqual([null, null, 180000]);
+    expect(by['TDS clients held back on our invoices']).toEqual([null, null, 2000]);
+    expect(by['TDS we took off salaries']).toEqual([null, 35000, null]);
+  });
+
+  it('records the TDS a client held back when an invoice is settled short', () => {
+    const side = settle([{ party: 'Acme Naturals Pvt Ltd', date: '2026-12-01', amount: 118000, no: 'A1', source: 'TALLY' }], [{ party: 'ACME NATURALS', date: '2026-12-10', amount: 116000, narration: '' }], '2026-12-25');
+    expect(side).toMatchObject({ heldBack: 2000, heldByMonth: { '2026-12': 2000 }, total: 0 });
+    expect(side.parties[0]).toMatchObject({ billed: 118000, settled: 116000, left: 0 });
   });
 });
