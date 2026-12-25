@@ -97,15 +97,17 @@ export default function DashboardPage() {
 
   return (
     <motion.div initial="hidden" animate="visible" className="mx-auto flex max-w-screen-xl flex-col gap-4 pb-10">
+      {/* The spotlight: pinned first on Home. Whatever the team should be looking forward to goes here:
+          today the year-end block (Christmas, countdown to the new year, resolutions, ideas for Backbone);
+          next, event calendars and countdowns such as plan submission. Empty outside those times. */}
+      <motion.div custom={0} variants={fadeIn} className="empty:hidden"><FestiveBanner firstName={firstName} /></motion.div>
+
       {/* Swipe-to-clock-in, only until you've clocked in today */}
       <motion.div custom={0} variants={fadeIn} className="empty:hidden"><ClockInStrip /></motion.div>
 
       {/* On someone's birthday, their photo leads the page */}
       {/* Top performers first: the first thing everyone sees when they open Desk */}
       <motion.div custom={0} variants={fadeIn}><TopPerformers /></motion.div>
-
-      {/* Year end: Christmas, the countdown to the new year, resolutions and ideas for Backbone (20 Dec to 31 Jan) */}
-      <motion.div custom={0} variants={fadeIn} className="empty:hidden"><FestiveBanner firstName={firstName} /></motion.div>
 
       <motion.div custom={0} variants={fadeIn} className="empty:hidden"><BirthdaySpotlight people={fun?.birthdays.today} /></motion.div>
 
