@@ -181,7 +181,7 @@ export function CompanyTab() {
           {/* GSTIN */}
           <div>
             <label className="text-xs font-medium text-gray-500 dark:text-violet-300/55 uppercase tracking-wider mb-1 block">GSTIN</label>
-            <input value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} placeholder="33AXGPV9637F2Z0" maxLength={15} className={`${IC} font-mono`} />
+            <input value={gstin} onChange={(e) => setGstin(e.target.value.toUpperCase())} placeholder="29AANCB9862B1ZA" maxLength={15} className={`${IC} font-mono`} />
           </div>
 
           {/* Office address */}

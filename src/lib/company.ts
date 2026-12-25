@@ -1,20 +1,20 @@
 import { prisma } from '@/lib/prisma';
 
 /**
- * The company's official details, taken from the GST registration certificate (REG-06, issued 06/10/2026) and the
- * Google Business listing. They fill in any detail an admin has not typed into Settings, and are never used to
+ * The company's official details: BBONE Global Marketing Solutions Pvt Ltd, a private limited company registered in
+ * Karnataka (name and state confirmed by Vineeth, 25 Dec 2026; GSTIN and registered office as held in Company settings
+ * and on the client agreements). They fill in any detail an admin has not typed into Settings, and are never used to
  * overwrite something an admin entered.
  */
 export const COMPANY_DEFAULTS = {
-  legalName:       'Backbone',
-  proprietor:      'Balakrishnan Vignesh',
-  gstin:           '33AXGPV9637F2Z0',
-  // Principal place of business on the GST certificate
-  address:         'D No. 13A1, SF No. 521, P.S. Palayam, Palladam, Tiruppur, Tamil Nadu 641664',
+  legalName:       'BBONE Global Marketing Solutions Pvt Ltd',
+  gstin:           '29AANCB9862B1ZA',
+  // Registered office
+  address:         'No.161, Ground Floor, Puttaiah Compound, 80 Ft Road, Ashwath Nagar, Bengaluru, Karnataka 560094',
   // Where the team works (Google Business listing)
   officeAddress:   'Door No. 119, Kovai Thirunagar, Kalapatti Main Road, Civil Aerodrome Post, Nehru Nagar West, Coimbatore, Tamil Nadu 641014',
-  phone:           '+91 97156 42022',
-  website:         '',
+  phone:           '+91 99472 90006',
+  website:         'https://backboneindia.com/',
 } as const;
 
 export interface CompanyDetails {

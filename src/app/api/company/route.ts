@@ -10,7 +10,7 @@ const updateSchema = z.object({
   address:       z.string().max(300).optional().nullable(),
   payslipFooter: z.string().max(200).optional().nullable(),
   legalName:     z.string().max(120).optional().nullable(),
-  gstin:         z.string().trim().toUpperCase().regex(/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, 'That is not a valid GSTIN (15 characters, like 33AXGPV9637F2Z0)').or(z.literal('')).optional().nullable(),
+  gstin:         z.string().trim().toUpperCase().regex(/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, 'That is not a valid GSTIN (15 characters, like 29AANCB9862B1ZA)').or(z.literal('')).optional().nullable(),
   officeAddress: z.string().max(300).optional().nullable(),
   phone:         z.string().max(30).optional().nullable(),
   website:       z.string().url().max(200).or(z.literal('')).optional().nullable(),

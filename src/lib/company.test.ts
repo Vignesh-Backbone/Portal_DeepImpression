@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { COMPANY_DEFAULTS, withCompanyDefaults } from './company';
 
 describe('company details', () => {
-  it('fills every blank detail from the GST certificate and Google listing', () => {
+  it('fills every blank detail with the official company details', () => {
     const c = withCompanyDefaults({ name: 'Backbone', address: null, gstin: '  ' });
-    expect(c.legalName).toBe('Backbone');
-    expect(c.gstin).toBe('33AXGPV9637F2Z0');
-    expect(c.address).toContain('Palladam');
-    expect(c.address).toContain('641664');
+    expect(c.legalName).toBe('BBONE Global Marketing Solutions Pvt Ltd');
+    expect(c.gstin).toBe('29AANCB9862B1ZA');
+    expect(c.address).toContain('Bengaluru');
+    expect(c.address).toContain('560094');
     expect(c.officeAddress).toContain('Coimbatore');
     expect(c.officeAddress).toContain('641014');
   });
@@ -20,6 +20,6 @@ describe('company details', () => {
   });
   it('keeps the GSTIN in a valid format', () => {
     expect(COMPANY_DEFAULTS.gstin).toMatch(/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/);
-    expect(COMPANY_DEFAULTS.gstin.startsWith('33')).toBe(true); // 33 = Tamil Nadu
+    expect(COMPANY_DEFAULTS.gstin.startsWith('29')).toBe(true); // 29 = Karnataka
   });
 });
