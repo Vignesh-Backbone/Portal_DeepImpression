@@ -5,6 +5,8 @@ import { readSheets } from '@/lib/finance/pnl/sheet';
 import { parseDayBook, type DayBook } from '@/lib/finance/pnl/daybook';
 import { parseBankStatement, type BankStatement } from '@/lib/finance/pnl/bank';
 import { readUpload, requirePnl, requireUploader } from '@/lib/finance/pnl/server';
+import { resolveAccount } from '@/lib/finance/books/server';
+import { accountOf } from '@/lib/finance/books/statement';
 
 /** First sheet that reads cleanly with the given reader. */
 function firstThatReads<T>(sheets: ReturnType<typeof readSheets>, read: (rows: (typeof sheets)[number]['rows']) => T): T {
@@ -25,7 +27,7 @@ export async function POST(req: Request) {
   const up = await readUpload(req);
   if ('error' in up) return up.error;
   const kind = String(up.form.get('kind') ?? '');
-  const account = String(up.form.get('account') ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  let account = String(up.form.get('account') ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
   if (kind !== 'TALLY' && kind !== 'BANK') return NextResponse.json({ error: 'Say whether this is a Tally Day Book or a bank statement.' }, { status: 400 });
   if (!user.kinds.includes(kind)) return NextResponse.json({ error: `You are not set up to upload ${kind === 'TALLY' ? 'the Tally Day Book' : 'bank statements'}. Ask an admin.` }, { status: 403 });
   if (kind === 'BANK' && !account) return NextResponse.json({ error: 'Name the bank account this statement is for, e.g. "HDFC Current".' }, { status: 400 });
@@ -46,6 +48,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ data: { rows: d.vouchers.length, replaced: del.count, from: d.from, to: d.to, skipped: d.skipped } });
     }
     const s: BankStatement = firstThatReads(sheets, parseBankStatement);
+    // the same account under another name is still the same account: go by the lines, not by what was typed
+    const named = sheets.map((sh) => accountOf(sh.rows)).find(Boolean) ?? null;
+    account = (await resolveAccount(s, named, account)) ?? account;
     const upload = await prisma.finUpload.create({ data: { kind, account, fileName: up.name, rows: s.txns.length, from: s.from, to: s.to, uploadedById: user.id, uploadedByName: user.name } });
     const [del] = await prisma.$transaction([
       prisma.bankTxn.deleteMany({ where: { account, date: { gte: s.from, lte: s.to } } }),

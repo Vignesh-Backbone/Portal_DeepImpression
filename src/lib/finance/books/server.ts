@@ -16,6 +16,11 @@ import { CATEGORIES, categorise, type Rule } from './categories';
 import { looksLikeRegister, monthFromFileName, monthTotals, parseSalaryRegister, shape, type Pair, type PayLine } from './payroll';
 import { accountOf, statementCheck } from './statement';
 import { dues } from './dues';
+import { cashflow } from './cashflow';
+import { dropRepeats, sameAccount } from './once';
+import { settle, upcoming, type Bill } from './pending';
+import { isCovered } from '../pnl/docs';
+import { STATUTORY, TRANSFER } from './categories';
 import { accounts, breakdown, monthly, salaryChecks, tallySummary, type Line } from './summary';
 
 export interface BooksUser { id: string; name: string }
@@ -49,7 +54,7 @@ const pairs = (v: unknown): Pair[] =>
 
 export async function loadBooks(fyParam?: number) {
   const today = istDayKey();
-  const [bank, rules, payMonths, firstVch, lastVch, uploads] = await Promise.all([
+  const [bankAll, rules, payMonths, firstVch, lastVch, uploads] = await Promise.all([
     prisma.bankTxn.findMany({ select: { id: true, account: true, date: true, seq: true, narration: true, ref: true, withdrawal: true, deposit: true, balance: true } }),
     prisma.bankRule.findMany({ orderBy: { createdAt: 'desc' } }),
     prisma.payrollLine.findMany({ distinct: ['month'], select: { month: true } }),
@@ -58,6 +63,10 @@ export async function loadBooks(fyParam?: number) {
     prisma.finUpload.findMany({ where: { kind: { in: ['BANK', 'TALLY', 'PAYROLL'] } }, orderBy: { createdAt: 'desc' }, take: 80 }),
   ]);
 
+  // a line that sits under two account names is counted once
+  const once = dropRepeats(bankAll);
+  const bank = once.lines;
+
   // the financial years that have anything in them, and the one to show
   const days = [...bank.map((b) => b.date), ...payMonths.map((p) => `${p.month}-01`), ...(firstVch ? [firstVch.date] : []), ...(lastVch ? [lastVch.date] : [])];
   const fys = [...new Set([...days.map(fyOf), fyOf(today)])].sort();
@@ -65,10 +74,13 @@ export async function loadBooks(fyParam?: number) {
   const months = fyMonths(fy);
   const inFy = (d: string) => d >= `${months[0]}-01` && d <= `${months[11]}-31`;
 
-  const [pay, vouchers, typed] = await Promise.all([
+  const [pay, vouchers, typed, docs, tallyFiles, regular] = await Promise.all([
     prisma.payrollLine.findMany({ where: { month: { in: months } }, orderBy: [{ month: 'asc' }, { name: 'asc' }] }),
-    prisma.tallyVoucher.findMany({ where: { date: { gte: `${months[0]}-01`, lte: `${months[11]}-31` } }, select: { date: true, kind: true, party: true, amount: true } }),
+    prisma.tallyVoucher.findMany({ where: { date: { gte: `${months[0]}-01`, lte: `${months[11]}-31` } }, select: { date: true, kind: true, party: true, amount: true, vchNo: true } }),
     prisma.finDue.findMany({ where: { month: { in: months } } }),
+    prisma.finDoc.findMany({ where: { ignored: false, date: { gte: `${months[0]}-01`, lte: `${months[11]}-31` } }, select: { kind: true, date: true, party: true, amount: true, docNo: true } }),
+    prisma.finUpload.findMany({ where: { kind: 'TALLY' }, select: { from: true, to: true } }),
+    prisma.subscription.findMany({ where: { status: 'ACTIVE' }, select: { name: true, amount: true, nextRenewal: true, kind: true } }),
   ]);
 
   const ruleList: Rule[] = rules.map((r) => ({ match: r.match, category: r.category }));
@@ -83,14 +95,40 @@ export async function loadBooks(fyParam?: number) {
   }
   const totals = Object.entries(registers).map(([m, ls]) => monthTotals(m, ls));
 
+  const dueList = dues(registers, all, months, typed.map((t) => ({ component: t.component, month: t.month, amount: t.amount, byName: t.byName })), today);
+
+  // invoices and bills: Tally is the record; an invoice seen in mail counts only for dates no Day Book covers
+  const ranges = tallyFiles.flatMap((t) => (t.from && t.to ? [{ from: t.from, to: t.to }] : []));
+  const bills = (plus: string, minus: string): Bill[] => [
+    ...vouchers.filter((v) => v.kind === plus || v.kind === minus).map((v) => ({ party: v.party, date: v.date, amount: v.kind === plus ? v.amount : -v.amount, no: v.vchNo, source: 'TALLY' as const })),
+    ...docs.filter((d) => d.kind === plus && !isCovered(d.date, ranges)).map((d) => ({ party: d.party, date: d.date, amount: d.amount, no: d.docNo, source: 'MAIL' as const })),
+  ];
+  const notVendor = new Set(['Salaries', 'Bank charges', TRANSFER, ...STATUTORY]);
+  const money = (l: (typeof all)[number], amount: number) => ({ date: l.date, amount, party: l.party, narration: l.narration });
+  const lastPay = [...totals].sort((a, b) => (a.month < b.month ? 1 : -1))[0];
+  const checks = salaryChecks(totals, forMaths);
+  const lastCheck = lastPay ? checks.find((c) => c.month === lastPay.month) : undefined;
+  const nextRun = lastCheck ? (() => { const [y, m] = lastCheck.month.split('-').map(Number); return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7); })() : null;
+  // the next run is still to pay while no salary transfer shows from the last days of that month
+  const nextPaid = nextRun ? all.some((l) => l.category === 'Salaries' && l.withdrawal > 0 && l.date >= `${nextRun}-27`) : true;
+  const monthLabel = (m: string) => new Date(`${m}-01T12:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
   return {
     fy, fyLabel: fyLabel(fy), fys, months, today,
+    repeats: { dropped: once.dropped, accounts: once.accounts },
+    cashflow: cashflow(all, months),
+    pending: {
+      receive: settle(bills('SALES', 'CREDIT_NOTE'), all.filter((l) => l.deposit > 0 && l.category === 'Client receipts').map((l) => money(l, l.deposit)), today),
+      pay: settle(bills('PURCHASE', 'DEBIT_NOTE'), all.filter((l) => l.withdrawal > 0 && !notVendor.has(l.category)).map((l) => money(l, l.withdrawal)), today),
+      upcoming: upcoming(dueList, regular, lastCheck && nextRun && nextRun <= today.slice(0, 7) && !nextPaid ? { month: lastCheck.month, expected: lastCheck.expected, paid: 0 } : null, today, monthLabel),
+      tallyFrom: firstVch?.date ?? null, tallyThrough: lastVch?.date ?? null, bankThrough: all.reduce((d, l) => (l.date > d ? l.date : d), ''),
+    },
     accounts: accounts(forMaths),
     lines,
     monthly: monthly(forMaths, months),
     breakdown: breakdown(lines),
-    salaries: { months: salaryChecks(totals, forMaths), registers },
-    dues: dues(registers, all, months, typed.map((t) => ({ component: t.component, month: t.month, amount: t.amount, byName: t.byName })), today),
+    salaries: { months: checks, registers },
+    dues: dueList,
     tally: { from: firstVch?.date ?? null, through: lastVch?.date ?? null, ...tallySummary(vouchers, months) },
     rules: rules.map((r) => ({ id: r.id, match: r.match, category: r.category, by: r.byName })),
     categories: [...new Set([...CATEGORIES, ...rules.map((r) => r.category)])],
@@ -135,14 +173,24 @@ async function keepFile(uploadId: string, kind: string, name: string, bytes: Uin
   } catch (e) { console.error('finance upload: file not kept', (e as Error).message); return false; }
 }
 
-/** If these very lines are already in the Desk under some account name, that is the account (whatever it was called). */
-async function knownAccount(s: BankStatement): Promise<string | null> {
-  for (const t of [s.txns[0], s.txns[s.txns.length - 1]]) {
-    if (t.balance == null) continue;
-    const hit = await prisma.bankTxn.findFirst({ where: { date: t.date, balance: t.balance, withdrawal: t.withdrawal, deposit: t.deposit }, select: { account: true } });
-    if (hit) return hit.account;
+/**
+ * The account a statement belongs to. If its lines are already in the Desk under some name, it is that account,
+ * whatever anyone called it: the lines are compared, not the names. When the file itself names the account
+ * ("HDFC ••0464") and the Desk had it under another name ("HDFC"), the Desk's lines take the file's name, so one
+ * account never lives under two names and a line is never counted twice.
+ */
+export async function resolveAccount(s: BankStatement, fromFile: string | null, typed: string): Promise<string | null> {
+  const existing = await prisma.bankTxn.findMany({ where: { date: { gte: s.from, lte: s.to } }, select: { account: true, date: true, withdrawal: true, deposit: true, balance: true } });
+  const known = sameAccount(existing, s.txns);
+  if (!known) return typed || fromFile;
+  if (fromFile && fromFile !== known) {
+    await prisma.$transaction([
+      prisma.bankTxn.updateMany({ where: { account: known }, data: { account: fromFile } }),
+      prisma.finUpload.updateMany({ where: { kind: 'BANK', account: known }, data: { account: fromFile } }),
+    ]);
+    return fromFile;
   }
-  return null;
+  return known;
 }
 
 /**
@@ -183,7 +231,7 @@ export async function takeUpload(user: BooksUser, file: { name: string; bytes: U
   }
 
   const s = read.statement;
-  const account = (said.account ?? '').replace(/\s+/g, ' ').trim().slice(0, 60) || (await knownAccount(s)) || accountOf(read.rows);
+  const account = await resolveAccount(s, accountOf(read.rows), (said.account ?? '').replace(/\s+/g, ' ').trim().slice(0, 60));
   if (!account) throw new NeedsAnswer('account', 'Which bank account is this statement for? The file does not say. Give it a short name, like "HDFC Current".');
   const check = statementCheck(read.rows, s);
   if (check && !check.ok) throw new Error(`This statement could not be read fully: the lines do not add up to the bank's own summary (opening ₹${check.opening}, closing ₹${check.closing}). Nothing was saved. Download the statement again as Excel and upload that.`);

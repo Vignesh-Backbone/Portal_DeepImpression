@@ -9,6 +9,9 @@ import { accounts, breakdown, monthly, salaryChecks, tallySummary, type Line } f
 import { dues, epfoCharges } from './dues';
 import { afterReply, bankKey, dueQuestion } from './keys';
 import type { PayLine } from './payroll';
+import { dropRepeats, sameAccount } from './once';
+import { cashflow } from './cashflow';
+import { sameParty, settle, upcoming } from './pending';
 
 // Everything here is made up: no real client, employee or bank data.
 const csv = (text: string): Rows => readSheets(new TextEncoder().encode(text))[0].rows;
@@ -223,5 +226,84 @@ describe('payable against paid', () => {
     expect(bankKey({ ...l, ref: null })).toContain('NEFT DR X');
     expect(afterReply({ toId: 'a', status: 'OPEN' }, 'a')).toBe('ANSWERED');
     expect(afterReply({ toId: 'a', status: 'ANSWERED' }, 'b')).toBe('OPEN');
+  });
+});
+
+
+describe('counting each bank line once', () => {
+  const l = (account: string, date: string, withdrawal: number, deposit: number, balance: number | null) => ({ account, date, withdrawal, deposit, balance });
+  const old = [l('HDFC', '2026-11-01', 100, 0, 900), l('HDFC', '2026-11-02', 0, 500, 1400), l('HDFC', '2026-11-03', 200, 0, 1200)];
+  const fresh = [{ date: '2026-10-31', withdrawal: 0, deposit: 1000, balance: 1000 }, ...old.map(({ account: _a, ...x }) => x), { date: '2026-11-04', withdrawal: 50, deposit: 0, balance: 1150 }];
+
+  it('knows a statement is an account already in the Desk, whatever it was called, even when neither end matches', () => {
+    expect(sameAccount(old, fresh)).toBe('HDFC');
+    expect(sameAccount([l('ICICI', '2026-11-01', 100, 0, 5000)], fresh)).toBeNull(); // same amount, another balance: another account
+    expect(sameAccount([...old.slice(0, 1), l('HDFC', '2026-11-09', 1, 0, 7)], fresh)).toBeNull(); // one shared line of two is not enough
+    expect(sameAccount(old.slice(0, 2), fresh)).toBe('HDFC'); // every line that account has in those dates
+  });
+
+  it('keeps a line that sits under two account names once, under the fuller account', () => {
+    const both = [...old, ...fresh.map((x) => ({ ...x, account: 'HDFC ••1234' }))];
+    const r = dropRepeats(both);
+    expect(r).toMatchObject({ dropped: 3, accounts: ['HDFC'] });
+    expect(r.lines.every((x) => x.account === 'HDFC ••1234')).toBe(true);
+    expect(dropRepeats([l('A', '2026-11-01', 100, 0, null), l('B', '2026-11-01', 100, 0, null)]).dropped).toBe(0); // no balance: cannot be sure
+  });
+});
+
+describe('cash flow statement', () => {
+  const b = (date: string, seq: number, withdrawal: number, deposit: number, balance: number, category: string) => ({ account: 'HDFC', date, seq, withdrawal, deposit, balance, category });
+  const lines = [
+    b('2026-04-02', 1, 0, 5000, 15000, 'Client receipts'), b('2026-04-10', 2, 3000, 0, 12000, 'Salaries'), b('2026-04-20', 3, 1000, 0, 11000, 'GST'),
+    b('2026-05-03', 4, 0, 2000, 13000, 'Loans & owner funds'), b('2026-05-09', 5, 500, 0, 12500, 'Rent'), b('2026-05-10', 6, 700, 0, 11800, 'Own account transfer'),
+  ];
+
+  it('opens, moves and closes each month, and ties to the bank', () => {
+    const c = cashflow(lines, ['2026-04', '2026-05', '2026-06']);
+    expect(c.months).toEqual(['2026-04', '2026-05']);
+    expect(c.opening).toEqual([10000, 11000]);
+    expect(c.closing).toEqual([11000, 11800]);
+    expect(c.sections.map((s) => [s.key, s.values])).toEqual([['IN', [5000, 0]], ['PEOPLE', [-3000, 0]], ['TAXES', [-1000, 0]], ['RUNNING', [0, -500]], ['FUNDING', [0, 2000]]]);
+    expect(c.operations).toEqual([1000, -500]);
+    expect(c.net).toEqual([1000, 1500]);
+    expect(c.unexplained).toEqual([0, -700]); // the transfer to another own account, whose statement is not uploaded
+  });
+});
+
+describe('pending to receive and to pay', () => {
+  const bill = (party: string, date: string, amount: number, no: string | null = null) => ({ party, date, amount, no, source: 'TALLY' as const });
+  const got = (party: string, date: string, amount: number) => ({ party, date, amount, narration: party });
+
+  it('reads a bank name cut short as the same party', () => {
+    expect(sameParty('Acme Naturals Private Limited', 'ACME NATURALS PRIV')).toBe(true);
+    expect(sameParty('Acme Naturals Pvt Ltd', 'Acme Foods Pvt Ltd')).toBe(false);
+    expect(sameParty('Brita India Pvt Ltd', 'Brita')).toBe(true);
+    expect(sameParty('Sri Krishna Sweets', 'Sri Lakshmi Stores')).toBe(false);
+  });
+
+  it('matches one receipt to one invoice, allows for TDS, and never uses a receipt from before the invoice', () => {
+    const side = settle(
+      [bill('Acme Naturals Pvt Ltd', '2026-12-01', 118000, 'A1'), bill('Acme Naturals Pvt Ltd', '2026-12-05', 118000, 'A2'), bill('Zed Traders', '2026-12-03', 59000, 'Z1'), bill('Zed Traders', '2026-12-04', -9000)],
+      [got('ACME NATURALS PRIV', '2026-12-10', 116000), got('ACME NATURALS PRIV', '2026-11-20', 118000), got('ZED TRADERS', '2026-12-12', 20000)],
+      '2026-12-25',
+    );
+    const acme = side.parties.find((p) => p.party.startsWith('Acme'))!;
+    expect(acme.bills.map((x) => [x.no, x.state, x.left])).toEqual([['A1', 'PAID', 0], ['A2', 'OPEN', 118000]]); // ₹1,16,000 = the invoice less 2% TDS on ₹1,00,000
+    const zed = side.parties.find((p) => p.party === 'Zed Traders')!;
+    expect(zed.bills[0]).toMatchObject({ state: 'PART', settled: 20000, left: 30000 }); // ₹59,000 − ₹20,000 received − ₹9,000 credit note
+    expect(side.total).toBe(148000);
+    expect(side.ageing).toEqual([148000, 0, 0, 0]);
+  });
+
+  it('lists taxes not yet paid, regular payments soon, and the next salary run as an estimate', () => {
+    const row = (month: string, due: number, paid: number, status: string) => ({ month, key: `due:PT:${month}`, due, parts: [], typedBy: null, paid, payments: [], gap: paid - due, status });
+    const list = upcoming(
+      [{ key: 'PT', name: 'Professional tax', how: '', source: 'REGISTER', bank: true, earlier: [], due: 0, paid: 0, open: 1, rows: [row('2026-10', 3200, 0, 'NOT_SEEN'), row('2026-11', 3000, 3000, 'MATCHED')] } as never],
+      [{ name: 'Office rent', amount: 50000, nextRenewal: '2027-01-05', kind: 'RENT' }, { name: 'Far away', amount: 1, nextRenewal: '2027-06-01', kind: null }],
+      { month: '2026-11', expected: 900000, paid: 0 }, '2026-12-25', (m) => m,
+    );
+    expect(list.map((u) => [u.kind, u.amount, u.due, u.overdue, u.estimate])).toEqual([
+      ['TAX', 3200, '2026-11-20', true, false], ['SALARY', 900000, '2027-01-01', false, true], ['REGULAR', 50000, '2027-01-05', false, false],
+    ]);
   });
 });
