@@ -2610,3 +2610,72 @@ model BankRule {
   byName    String
   createdAt DateTime @default(now())
 }
+
+// ── Client reports ────────────────────────────────────────────────────────────
+// A brand's dashboard (one HTML file plus its Excel workbooks), uploaded as versions. The brand opens it through one
+// fixed private link: /r/<token>. Only the token's SHA-256 is used to find the report; the token itself is kept
+// encrypted so the link can be shown again to the people who manage it. The password is stored hashed (bcrypt).
+model ClientReport {
+  id               String    @id @default(cuid()) @map("_id")
+  clientId         String
+  title            String
+  brand            String?
+  status           String    @default("ACTIVE") // ACTIVE | ARCHIVED
+  currentVersionId String?   // the published version: the only one the brand ever sees
+  tokenHash        String    @unique
+  tokenEnc         String
+  passwordHash     String?   // null = no password asked
+  linkOff          Boolean   @default(false)
+  expiresAt        DateTime?
+  lastOpenedAt     DateTime?
+  openCount        Int       @default(0)
+  createdById      String
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([clientId])
+}
+
+model ClientReportVersion {
+  id            String    @id @default(cuid()) @map("_id")
+  reportId      String
+  number        Int
+  status        String    @default("UPLOADING") // UPLOADING | DRAFT (ready; published is ClientReport.currentVersionId)
+  dataUpTo      String?   // "2026-11"
+  uploadedById  String
+  createdAt     DateTime  @default(now())
+  publishedAt   DateTime? // the last time it was made the published version
+  publishedById String?
+
+  @@index([reportId])
+}
+
+// One file of a version. It arrives in pieces through a short-lived upload address (only the address's hash is kept).
+model ClientReportFile {
+  id              String   @id @default(cuid()) @map("_id")
+  versionId       String
+  reportId        String
+  kind            String   // html | xlsx
+  name            String
+  size            Int      // what the uploader said it would be; checked when the upload is finished
+  received        Int      @default(0)
+  status          String   @default("UPLOADING") // UPLOADING | READY
+  storeKind       String?  // drive | db
+  storeId         String?  // the Drive file id (drive); the pieces stay in ClientReportPiece (db)
+  uploadTokenHash String   @unique
+  uploadExpiresAt DateTime
+  createdAt       DateTime @default(now())
+
+  @@index([versionId])
+}
+
+// A piece of a file being uploaded (each request is kept under Vercel's 4.5 MB limit). On the live site the pieces are
+// joined, moved to the private Google Drive folder and removed; on staging, which never writes to Drive, they stay here.
+model ClientReportPiece {
+  id     String @id @default(cuid()) @map("_id")
+  fileId String
+  n      Int
+  data   Bytes
+
+  @@index([fileId, n])
+}

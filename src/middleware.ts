@@ -25,7 +25,9 @@ export default auth((req: NextRequest & { auth: unknown }) => {
   const publicPage = pathname === '/login' || pathname === '/forgot-password' || pathname === '/reset-password' || pathname.startsWith('/reports/shared/') || pathname.startsWith('/.well-known/')
     // the app shell (install + alerts) and the client approval pages are public on purpose
     || pathname === '/sw.js' || pathname === '/offline.html' || pathname === '/manifest.webmanifest' || pathname.startsWith('/icons/')
-    || pathname.startsWith('/approve/');
+    || pathname.startsWith('/approve/')
+    // a brand's private report link: it has its own password, never a Desk sign-in
+    || pathname.startsWith('/r/');
   // A client login may open the client side and nothing else. (Staff APIs would refuse it anyway: they look the
   // person up in the staff table. This just sends the browser to the right place.)
   const isClient = !!(req.auth as { client?: { id?: string } } | null)?.client?.id;

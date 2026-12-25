@@ -901,6 +901,73 @@ server.tool(
   },
 );
 
+// ── Client reports (a brand's private dashboard: one HTML file + its Excel workbooks) ─────────────────────────
+
+server.tool(
+  'list_reports',
+  'List one client\'s reports (private dashboards such as "Amazon P&L") with their versions, which version is published, and how '
+  + 'the client link stands (on, off, expired, last opened, times opened). The link address itself only comes back for an admin or '
+  + 'the client\'s account lead. Reports are switched on client by client; a client without them answers enabled: false.',
+  { clientId: z.string().describe('Client id (from list_clients)') },
+  async ({ clientId }) => { try { return ok(await desk.get(`/api/clients/${clientId}/reports`)); } catch (e) { return err(e); } },
+);
+
+server.tool(
+  'create_report_upload',
+  'Start a new DRAFT version of a client report. Returns a draft versionId and one short-lived upload address per file (about 15 '
+  + 'minutes). The files are NOT sent through this tool: send each one straight to its address, exactly as it is on disk, e.g. '
+  + 'curl -sS -X PUT -H "Content-Type: application/octet-stream" --data-binary @"file.xlsx" "<uploadUrl>?part=1". A file larger than '
+  + 'maxBytesPerRequest goes in parts of exactly that many bytes (the last one smaller), ?part=1, ?part=2, ... Then call '
+  + 'finish_report_upload. A version is exactly one .html file plus any .xlsx workbooks it links to by file name; nothing else is '
+  + 'accepted. Give reportId for an existing report, or title to use the report with that title (it is created if the client has '
+  + 'none by that name). The client keeps seeing the published version until publish_report_version.',
+  {
+    clientId: z.string().describe('Client id (from list_clients)'),
+    reportId: z.string().optional().describe('Report id from list_reports'),
+    title:    z.string().max(120).optional().describe('Report title, e.g. "Amazon P&L" (used when reportId is not given)'),
+    dataUpTo: z.string().regex(/^\d{4}-\d{2}$/).optional().describe('The last month of data in this version, YYYY-MM'),
+    files:    z.array(z.object({ name: z.string().describe('File name ending in .html or .xlsx'), size: z.number().int().positive().describe('Exact size in bytes') })).min(1).max(13),
+  },
+  async ({ clientId, reportId, title, dataUpTo, files }) => {
+    try {
+      let id = reportId;
+      if (!id) {
+        if (!title?.trim()) return err('Give reportId (from list_reports) or a title.');
+        const list = await desk.get<{ enabled: boolean; reports: { id: string; title: string; archived: boolean }[] }>(`/api/clients/${clientId}/reports`);
+        if (!list.enabled) return err('Reports are not switched on for this client.');
+        const want = title.trim().toLowerCase();
+        id = list.reports.find((r) => !r.archived && r.title.trim().toLowerCase() === want)?.id
+          ?? (await desk.post<{ id: string }>(`/api/clients/${clientId}/reports`, { title: title.trim() })).id;
+      }
+      return ok({ reportId: id, ...(await desk.post<Record<string, unknown>>(`/api/client-reports/${id}/uploads`, { files, dataUpTo })) });
+    } catch (e) { return err(e); }
+  },
+);
+
+server.tool(
+  'finish_report_upload',
+  'After every file of a draft version has been sent to its upload address: checks the files arrived whole and really are .html / '
+  + '.xlsx, stores them privately, and returns a preview link (it opens for signed-in Desk staff). The version stays a draft.',
+  { versionId: z.string().describe('versionId from create_report_upload') },
+  async ({ versionId }) => { try { return ok(await desk.post(`/api/client-reports/versions/${versionId}/finish`, {})); } catch (e) { return err(e); } },
+);
+
+server.tool(
+  'publish_report_version',
+  'Make a version the one the client sees at their private link (the link itself does not change). Publishing an older version is '
+  + 'how to go back. Only an admin or the client\'s account lead may do this. Ask the person before calling it.',
+  { versionId: z.string().describe('A version id from list_reports or create_report_upload') },
+  async ({ versionId }) => { try { return ok(await desk.post(`/api/client-reports/versions/${versionId}/publish`, {})); } catch (e) { return err(e); } },
+);
+
+server.tool(
+  'get_report_link',
+  'The client\'s private link for a report and how it stands (on, off, expired, password required, last opened). Never returns the '
+  + 'password: it is only stored hashed, and a new one is set in Desk on the client\'s Reports tab. Only an admin or the account lead.',
+  { reportId: z.string().describe('Report id from list_reports') },
+  async ({ reportId }) => { try { return ok(await desk.get(`/api/client-reports/${reportId}/link`)); } catch (e) { return err(e); } },
+);
+
 // ── Entry point ───────────────────────────────────────────────────────────────
 
 const transport = new StdioServerTransport();

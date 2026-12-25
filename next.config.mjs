@@ -21,6 +21,16 @@ const consentHeaders = [
   { key: 'Content-Security-Policy', value: `frame-ancestors 'none'; base-uri 'self'; form-action 'self' ${oauthFormTargets}${process.env.OAUTH_ALLOW_LOCALHOST === 'true' ? ' http://localhost:* http://127.0.0.1:*' : ''}; object-src 'none'` },
 ];
 
+// A brand's report dashboard (/r/<token>/v/<stamp>/...) is a page with scripts in it that Desk did not write, so it is
+// sandboxed: without allow-same-origin it gets an origin of its own and cannot read Desk's cookies or act as anyone signed
+// in. It has to be set HERE: a header from this file replaces the same header set by a route. Keep the text the same as
+// SANDBOX_CSP in src/lib/clientReports/rules.ts (a test checks it).
+const reportSandboxHeaders = [
+  { key: 'Content-Security-Policy', value: "sandbox allow-scripts allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox; frame-ancestors 'none'; object-src 'none'" },
+  { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive, nosnippet' },
+];
+const reportLinkHeaders = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive, nosnippet' }];
+
 const nextConfig = {
   output: "standalone",
   poweredByHeader: false,
@@ -40,6 +50,8 @@ const nextConfig = {
     return [
       { source: '/:path*', headers: securityHeaders },
       { source: '/oauth/authorize', headers: consentHeaders },
+      { source: '/r/:token', headers: reportLinkHeaders },
+      { source: '/r/:token/v/:pass/:name', headers: reportSandboxHeaders },
     ];
   },
   transpilePackages: [
