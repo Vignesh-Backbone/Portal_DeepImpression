@@ -15,6 +15,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { IdCardDock } from '@/components/layout/IdCardDock';
 import { CommandPalette } from '@/components/layout/CommandPalette';
 import { FlightChip } from '@/components/fun/Flights';
+import { SnowToggle } from '@/components/fun/Snowfall';
 import { useTaskPanelStore } from '@/store/useTaskPanelStore';
 import { useDashboardOverview } from '@/hooks/useDashboard';
 
@@ -47,6 +48,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/communication':     'Workspace',
   '/approvals':         'Approvals',
   '/birthdays':         'Birthdays',
+  '/new-year':          'New Year',
   '/vault':             'Passwords',
   '/settings':          'Settings',
   '/notifications':     'Notifications',
@@ -260,6 +262,7 @@ export function TopHeader() {
         {/* Next meeting as a boarding chip (only when Google Calendar is connected) */}
         <FlightChip />
 
+        <SnowToggle />
         <ThemeToggle />
 
         {/* Notification bell */}

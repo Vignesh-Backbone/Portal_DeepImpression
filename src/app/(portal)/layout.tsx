@@ -11,6 +11,7 @@ import { PageTransition }          from '@/components/shared/PageTransition';
 import { ViewAsBanner, ViewAsInitializer, ViewAsPicker } from '@/components/layout/ViewAsBanner';
 import { StagingBanner }           from '@/components/layout/StagingBanner';
 import { ActivityTracker }         from '@/components/attendance/ActivityTracker';
+import { Snowfall }                from '@/components/fun/Snowfall';
 
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -40,6 +41,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
         <GlobalTaskPanel />
         <ActivityTracker />
         <Beebi />
+        <Snowfall />
       </QueryProvider>
     </SessionProvider>
   );

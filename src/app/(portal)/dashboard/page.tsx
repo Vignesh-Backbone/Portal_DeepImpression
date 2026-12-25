@@ -27,6 +27,7 @@ import { PixelCard, StreakCard, ThisOrThatCard, BirthdayCountdownCard } from '@/
 import { useFunHome } from '@/hooks/useFunHome';
 import { WrappedReadyBanner } from '@/components/fun/Wrapped';
 import { DeparturesBoard } from '@/components/fun/Flights';
+import { FestiveBanner } from '@/components/fun/FestiveBanner';
 import { WeeklyAttendanceBar } from '@/components/dashboard/WeeklyAttendanceBar';
 import { TeamPresenceList, TeamPresenceListSkeleton } from '@/components/dashboard/TeamPresenceList';
 import { UpcomingLeaves, UpcomingLeavesSkeleton } from '@/components/dashboard/UpcomingLeaves';
@@ -102,6 +103,9 @@ export default function DashboardPage() {
       {/* On someone's birthday, their photo leads the page */}
       {/* Top performers first: the first thing everyone sees when they open Desk */}
       <motion.div custom={0} variants={fadeIn}><TopPerformers /></motion.div>
+
+      {/* Year end: Christmas, the countdown to the new year, resolutions and ideas for Backbone (20 Dec to 31 Jan) */}
+      <motion.div custom={0} variants={fadeIn} className="empty:hidden"><FestiveBanner firstName={firstName} /></motion.div>
 
       <motion.div custom={0} variants={fadeIn} className="empty:hidden"><BirthdaySpotlight people={fun?.birthdays.today} /></motion.div>
 
