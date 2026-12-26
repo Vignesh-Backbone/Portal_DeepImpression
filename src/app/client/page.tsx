@@ -48,7 +48,7 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
   const logo = client.logoUrl && (client.logoUrl.startsWith('/') || client.logoUrl.startsWith('https://')) ? client.logoUrl : null;
   if (client.reportsOnly) {
     // Reports only (Bharat Roots): the published P&L and nothing else. None of the other figures are even loaded.
-    const [reports, manager] = await Promise.all([publishedReportsOf(client), prisma.client.findUnique({ where: { id: client.id }, select: { accountLead: { select: { name: true } } } })]);
+    const [reports, manager, spot] = await Promise.all([publishedReportsOf(client), prisma.client.findUnique({ where: { id: client.id }, select: { accountLead: { select: { name: true } } } }), clientSpotlight(new Date())]);
     const who = viewer.preview ? client.name : viewer.name.split(' ')[0] || client.name;
     const month = (m: string | null) => m ? new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : null;
     return (
@@ -65,6 +65,8 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
             <div className="flex items-center gap-3">{!viewer.preview && <span className="hidden text-sm text-gray-500 sm:inline">{viewer.name}</span>}{!viewer.preview && <SignOutButton />}</div>
           </div>
         </header>
+        {/* the same greeting card every client sees: the year-end wish and countdown, and days the team is off */}
+        <div className="mx-auto max-w-5xl px-4 pt-6 empty:hidden sm:px-6"><GuestSpotlight firstName={who} items={spot} /></div>
         <section className="bg-gradient-to-br from-[#1E1850] via-[#2B246D] to-[#4B3FB5] text-white">
           <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-12">
             <p className="text-sm text-indigo-200">{hello()}, {who}</p>
