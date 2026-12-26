@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { describe, expect, it } from 'vitest';
 import {
   FILE_MAX, SANDBOX_CSP, accessOk, cleanMonth, cleanName, linkState, looksLikeHtml, looksLikeXlsx, newPassword, newToken, planUpload,
-  readView, reportsEnabled, signAccess, signView, TOKEN_RE,
+  readView, reportsEnabled, reportsOnly, cleanCosts, signAccess, signView, TOKEN_RE,
 } from './rules';
 
 describe('which clients have Reports', () => {
@@ -73,7 +73,7 @@ describe('signed stamps', () => {
   const t0 = Date.parse('2026-12-25T10:00:00Z');
   it('a view stamp opens its own version, for a short time, and cannot be altered', () => {
     const pass = signView('cmversionaaaaaaaaaaaaaaa', false, 's3cret', t0);
-    expect(readView(pass, 's3cret', t0 + 60_000)).toEqual({ versionId: 'cmversionaaaaaaaaaaaaaaa', preview: false, expired: false });
+    expect(readView(pass, 's3cret', t0 + 60_000)).toEqual({ versionId: 'cmversionaaaaaaaaaaaaaaa', preview: false, expired: false, until: Math.floor(t0 / 1000 + 15 * 60) * 1000 });
     expect(readView(pass, 's3cret', t0 + 16 * 60_000)?.expired).toBe(true);
     expect(readView(pass.replace('cmversiona', 'cmversionb'), 's3cret', t0)).toBeNull(); // another version (another client's)
     expect(readView(pass.replace('.c.', '.p.'), 's3cret', t0)).toBeNull();
@@ -97,5 +97,35 @@ describe('signed stamps', () => {
     expect(SANDBOX_CSP).not.toContain('allow-same-origin');
     // next.config.mjs is where the header is really set (it replaces a route's own), so the two must say the same
     expect(readFileSync('next.config.mjs', 'utf8')).toContain(`value: "${SANDBOX_CSP}"`);
+  });
+});
+
+describe('reportsOnly', () => {
+  it('is Bharat Roots unless the setting names others', () => {
+    expect(reportsOnly('Bharat Roots', undefined)).toBe(true);
+    expect(reportsOnly('bharat-roots', '')).toBe(true);
+    expect(reportsOnly('Boat', undefined)).toBe(false);
+    expect(reportsOnly('Boat', 'Boat, Fulva')).toBe(true);
+    expect(reportsOnly('Bharat Roots', 'Boat')).toBe(false);
+    expect(reportsOnly('', undefined)).toBe(false);
+  });
+});
+
+describe('cleanCosts', () => {
+  it('keeps named heads with a month and an amount', () => {
+    expect(cleanCosts({ heads: [{ name: '  Office   rent ', amounts: { '2026-11': 12000.129, '2026-10': 0 } }] })).toEqual({ heads: [{ name: 'Office rent', amounts: { '2026-11': 12000.13 } }] });
+    expect(cleanCosts({ heads: [] })).toEqual({ heads: [] });
+  });
+  it('refuses anything else', () => {
+    expect(cleanCosts(null)).toBeNull();
+    expect(cleanCosts({ heads: [{ name: '', amounts: {} }] })).toBeNull();
+    expect(cleanCosts({ heads: [{ name: 'Rent', amounts: {} }, { name: 'rent', amounts: {} }] })).toBeNull();
+    expect(cleanCosts({ heads: [{ name: 'Rent', amounts: { 'Nov': 5 } }] })).toBeNull();
+    expect(cleanCosts({ heads: [{ name: 'Rent', amounts: { '2026-11': -5 } }] })).toBeNull();
+    expect(cleanCosts({ heads: [{ name: 'Rent', amounts: { '2026-11': '5' } }] })).toBeNull();
+    expect(cleanCosts({ heads: Array.from({ length: 41 }, (_, i) => ({ name: `H${i}`, amounts: {} })) })).toBeNull();
+  });
+  it('takes markup out of a name', () => {
+    expect(cleanCosts({ heads: [{ name: '<b>Rent</b>', amounts: {} }] })?.heads[0].name).toBe('b Rent /b');
   });
 });

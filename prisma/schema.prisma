@@ -2317,18 +2317,6 @@ model Meeting {
   @@index([leadId])
 }
 
-/// Beebi, the Desk assistant: questions and tokens used per person per day (IST), to keep the bill small.
-model BeebiUsage {
-  id           String @id @default(cuid()) @map("_id")
-  userId       String
-  day          String // YYYY-MM-DD, IST
-  questions    Int    @default(0)
-  inputTokens  Int    @default(0)
-  outputTokens Int    @default(0)
-
-  @@index([userId, day])
-}
-
 // ── Team chat ─────────────────────────────────────────────────────────────────
 // One-to-one and group chats between Desk members. Kept apart from User (plain ids) so chat never touches the user model.
 
@@ -2656,6 +2644,8 @@ model ClientReport {
   expiresAt        DateTime?
   lastOpenedAt     DateTime?
   openCount        Int       @default(0)
+  costs            Json?     // the brand's own fixed costs, typed into the dashboard: { heads: [{ name, amounts: { "2026-11": 12000 } }] }
+  costsUpdatedAt   DateTime?
   createdById      String
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt

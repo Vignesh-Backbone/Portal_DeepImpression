@@ -16,6 +16,7 @@ import { isClosed } from '@/lib/brandCases';
 import { istToday } from '@/lib/retail/server';
 import { clientRow, clientTotals, type ClientPoRow } from '@/lib/flipkartPo/rules';
 import { factsOf } from '@/lib/flipkartPo/server';
+import { publishedReportsOf } from '@/lib/clientReports/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,6 +46,52 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
   const groups = byRegion(dashboards), countries = groups.filter((g) => g.region);
   const q = viewer.preview ? `?as=${encodeURIComponent(client.id)}` : '';
   const logo = client.logoUrl && (client.logoUrl.startsWith('/') || client.logoUrl.startsWith('https://')) ? client.logoUrl : null;
+  if (client.reportsOnly) {
+    // Reports only (Bharat Roots): the published P&L and nothing else. None of the other figures are even loaded.
+    const [reports, manager, spot] = await Promise.all([publishedReportsOf(client), prisma.client.findUnique({ where: { id: client.id }, select: { accountLead: { select: { name: true } } } }), clientSpotlight(new Date())]);
+    const who = viewer.preview ? client.name : viewer.name.split(' ')[0] || client.name;
+    const month = (m: string | null) => m ? new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : null;
+    return (
+      <>
+        {viewer.preview && <div className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">Preview: this is what {client.name} sees after signing in. <Link href={`/clients/${client.id}`} className="underline">Back to the client&apos;s profile</Link></div>}
+        <header className="border-b border-gray-200 bg-white">
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+            <div className="flex items-center gap-3">
+              <Image src="/branding/logo-primary.svg" alt="Backbone" width={120} height={28} className="h-7 w-auto" unoptimized />
+              <span className="h-6 w-px bg-gray-200" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {logo ? <img src={logo} alt={client.name} className="h-8 w-auto max-w-[120px] object-contain" /> : <span className="text-sm font-semibold text-gray-800">{client.name}</span>}
+            </div>
+            <div className="flex items-center gap-3">{!viewer.preview && <span className="hidden text-sm text-gray-500 sm:inline">{viewer.name}</span>}{!viewer.preview && <SignOutButton />}</div>
+          </div>
+        </header>
+        {/* the same greeting card every client sees: the year-end wish and countdown, and days the team is off */}
+        <div className="mx-auto max-w-5xl px-4 pt-6 empty:hidden sm:px-6"><GuestSpotlight firstName={who} items={spot} /></div>
+        <section className="bg-gradient-to-br from-[#1E1850] via-[#2B246D] to-[#4B3FB5] text-white">
+          <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-12">
+            <p className="text-sm text-indigo-200">{hello()}, {who}</p>
+            <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">{client.name} <span className="text-indigo-300">×</span> Backbone</h1>
+            <p className="mt-2 max-w-xl text-sm text-indigo-100/90">{reports.length ? 'Your profit and loss report, updated by your Backbone team every month.' : 'Your profit and loss report will show up here as soon as your Backbone team publishes it.'}</p>
+          </div>
+        </section>
+        <main className="mx-auto max-w-5xl px-4 pb-12 sm:px-6">
+          <div className="-mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+            {reports.map((r) => (
+              <a key={r.id} href={`/client/report/${r.id}${q}`} target="_blank" rel="noopener" className="group rounded-2xl border border-gray-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[#2B246D]/40 hover:shadow-md">
+                <div className="flex items-center justify-between"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#2B246D]/10 text-[#2B246D]"><LineChart className="h-5 w-5" /></span><ArrowUpRight className="h-4 w-4 text-gray-400 transition group-hover:text-[#2B246D]" /></div>
+                <p className="mt-4 text-lg font-semibold text-gray-900">{r.title}</p>
+                <p className="mt-1 text-sm text-gray-600">{month(r.dataUpTo) ? `Data up to ${month(r.dataUpTo)}. ` : ''}Opens in a new tab.</p>
+              </a>
+            ))}
+            {!reports.length && <div className="rounded-2xl border border-gray-200 bg-white p-6 text-sm text-gray-600 shadow-sm">Nothing has been published yet.</div>}
+          </div>
+          <div className="mt-10 rounded-2xl bg-white p-5 text-sm text-gray-600 ring-1 ring-gray-200">
+            {manager?.accountLead?.name ? <>Your account manager is <span className="font-semibold text-gray-900">{manager.accountLead.name}</span>. </> : null}Questions about anything here? Reply to your account manager, or write to <a href="mailto:info@backboneindia.com" className="text-[#2B246D] underline">info@backboneindia.com</a>.
+          </div>
+        </main>
+      </>
+    );
+  }
   const [home, wins, lead] = await Promise.all([
     client.names.length ? loadKamHome({ all: false, names: client.names }).catch(() => null) : null,
     prisma.clientWork.findMany({ where: { clientId: client.id, status: 'APPROVED' }, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], take: 2000,

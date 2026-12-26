@@ -8,7 +8,7 @@ import { decryptSecret, encryptSecret } from '@/lib/vault/crypto';
 import { downloadFile, driveSetup, ensureFolder, uploadFile } from '@/lib/google/drive';
 import { folderNameFor } from '@/lib/clientDrive';
 import {
-  PIECE_MAX, UPLOAD_MINUTES, hashToken, linkState, looksLikeHtml, looksLikeXlsx, mimeOf, newToken, reportsEnabled, signView,
+  COSTS_GRACE_HOURS, PIECE_MAX, UPLOAD_MINUTES, hashToken, linkState, looksLikeHtml, looksLikeXlsx, mimeOf, newToken, readView, reportsEnabled, reportsOnly, signView,
   type FileKind, type PlannedFile,
 } from './rules';
 
@@ -25,8 +25,19 @@ export const enabledFor = (clientName: string) => reportsEnabled(clientName, pro
 export const clientLink = (token: string) => `${siteUrl()}/r/${token}`;
 export const uploadAddress = (token: string) => `${siteUrl()}/api/client-reports/upload/${token}`;
 export const previewAddress = (versionId: string) => `${siteUrl()}/api/client-reports/versions/${versionId}/preview`;
-export const viewPath = (token: string, versionId: string, preview: boolean, name = 'index.html') =>
-  `/r/${token}/v/${signView(versionId, preview, reportSecret())}/${encodeURIComponent(name)}`;
+export const viewPath = (token: string, versionId: string, preview: boolean, name = 'index.html', minutes?: number) =>
+  `/r/${token}/v/${signView(versionId, preview, reportSecret(), Date.now(), minutes)}/${encodeURIComponent(name)}`;
+
+/** Does this client's own page show its reports and nothing else? Only a client that has Reports can. */
+export const reportsOnlyFor = (clientName: string) => enabledFor(clientName) && reportsOnly(clientName, process.env.CLIENT_REPORTS_ONLY_CLIENTS);
+
+/** What a signed-in client may open: its own reports that have a published version. Never a draft, never an archived one. */
+export async function publishedReportsOf(client: { id: string; name: string }) {
+  if (!enabledFor(client.name)) return [];
+  const reports = await prisma.clientReport.findMany({ where: { clientId: client.id, status: 'ACTIVE', currentVersionId: { not: null } }, select: { id: true, title: true, brand: true, currentVersionId: true }, orderBy: { createdAt: 'asc' } });
+  const versions = await prisma.clientReportVersion.findMany({ where: { id: { in: reports.map((r) => r.currentVersionId as string) } }, select: { id: true, dataUpTo: true, publishedAt: true } });
+  return reports.map((r) => { const v = versions.find((x) => x.id === r.currentVersionId); return { id: r.id, title: r.title, brand: r.brand, versionId: r.currentVersionId as string, dataUpTo: v?.dataUpTo ?? null, publishedAt: v?.publishedAt ?? null }; });
+}
 
 const json = (error: string, status: number) => NextResponse.json({ error }, { status });
 export const notFound = () => json('There is no report here.', 404);
@@ -208,3 +219,17 @@ export async function fileOfVersion(versionId: string, name: string) {
   if (name.toLowerCase() === 'index.html') return files.find((f) => f.kind === 'html') ?? null;
   return files.find((f) => f.kind === 'xlsx' && f.name === name) ?? files.find((f) => f.kind === 'xlsx' && f.name.toLowerCase() === name.toLowerCase()) ?? null;
 }
+
+/** The report a dashboard page may talk to Desk about (its costs), from the signed stamp in its address; or null. */
+export async function reportForView(token: string, raw: string) {
+  const pass = readView(raw, reportSecret());
+  if (!pass || pass.preview !== (token === 'preview')) return null;
+  // a page left open: its stamp has run out for the files, but may still save for a while
+  if (Date.now() > pass.until + COSTS_GRACE_HOURS * 3600_000) return null;
+  const version = await prisma.clientReportVersion.findUnique({ where: { id: pass.versionId }, select: { reportId: true, status: true } });
+  const report = version ? await prisma.clientReport.findUnique({ where: { id: version.reportId } }) : null;
+  if (!version || !report || version.status !== 'DRAFT' || report.status !== 'ACTIVE') return null;
+  if (!pass.preview && (hashToken(token) !== report.tokenHash || linkState(report) !== 'LIVE')) return null;
+  return report;
+}
+
