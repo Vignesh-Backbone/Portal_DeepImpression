@@ -315,6 +315,7 @@ model Client {
   updatedAt     DateTime     @updatedAt
   metaAccounts      MetaAdAccount[]
   amazonAccounts    AmazonAdAccount[]
+  amazonSellerConnections AmazonSellerConnection[]
 
   // The client's own Drive folder (made by the portal under Clients/). Optional: older clients have none until it is made.
   driveFolderId String?
@@ -1259,6 +1260,31 @@ model AmazonConnection {
   lastError             String?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
+}
+
+// One seller account a client brand has authorised for Backbone's Selling Partner API app (seller id + country).
+// The brand gives consent in its own Seller Central through an invite link; Amazon asks for it again every year,
+// so consentAt is kept. Tokens are stored encrypted (AES-256-GCM, same helper as Meta) and never leave the server.
+model AmazonSellerConnection {
+  id                    String    @id @default(cuid()) @map("_id")
+  sellingPartnerId      String    // Amazon's seller id (merchant token)
+  country               String    // IN | AE | SA | UK | US: the Seller Central the consent was given in
+  region                String    // NA | EU | FE: which SP-API host serves it
+  marketplaceId         String
+  clientId              String?   // from the invite link; null when the seller started from Amazon's side
+  client                Client?   @relation(fields: [clientId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  refreshTokenEncrypted String
+  accessTokenEncrypted  String?   // cached 60-minute access token
+  accessExpiresAt       DateTime?
+  consentAt             DateTime
+  invitedById           String?   // the admin who made the invite link
+  lastCheckedAt         DateTime? // last "Test" from the screen
+  lastError             String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([sellingPartnerId, country])
+  @@index([clientId])
 }
 
 // One Amazon Ads profile (an advertiser in one marketplace), found through GET /v2/profiles on the three API hosts.

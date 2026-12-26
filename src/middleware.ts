@@ -27,7 +27,9 @@ export default auth((req: NextRequest & { auth: unknown }) => {
     || pathname === '/sw.js' || pathname === '/offline.html' || pathname === '/manifest.webmanifest' || pathname.startsWith('/icons/')
     || pathname.startsWith('/approve/')
     // a brand's private report link: it has its own password, never a Desk sign-in
-    || pathname.startsWith('/r/');
+    || pathname.startsWith('/r/')
+    // a brand authorising Backbone on Amazon: opened from an invite link, with or without a Desk or client login
+    || pathname.startsWith('/api/amazon/sp/oauth/');
   // A client login may open the client side and nothing else. (Staff APIs would refuse it anyway: they look the
   // person up in the staff table. This just sends the browser to the right place.)
   const isClient = !!(req.auth as { client?: { id?: string } } | null)?.client?.id;

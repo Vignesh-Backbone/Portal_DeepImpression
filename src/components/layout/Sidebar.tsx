@@ -81,6 +81,7 @@ const NAV_GROUPS: NavGroup[] = [
     { label: 'Payroll',   href: '/payroll/admin',    icon: IndianRupee },
     { label: 'Reports',   href: '/reports',          icon: FileBarChart2 },
     { label: 'Amazon Ads', href: '/amazon-ads/accounts', icon: ShoppingCart },
+    { label: 'Amazon Seller', href: '/amazon-ads/seller', icon: ShoppingCart },
   ] },
 ];
 
