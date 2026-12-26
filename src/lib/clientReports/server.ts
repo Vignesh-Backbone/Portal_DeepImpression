@@ -8,7 +8,7 @@ import { decryptSecret, encryptSecret } from '@/lib/vault/crypto';
 import { downloadFile, driveSetup, ensureFolder, uploadFile } from '@/lib/google/drive';
 import { folderNameFor } from '@/lib/clientDrive';
 import {
-  PIECE_MAX, UPLOAD_MINUTES, hashToken, linkState, looksLikeHtml, looksLikeXlsx, mimeOf, newToken, reportsEnabled, reportsOnly, signView,
+  COSTS_GRACE_HOURS, PIECE_MAX, UPLOAD_MINUTES, hashToken, linkState, looksLikeHtml, looksLikeXlsx, mimeOf, newToken, readView, reportsEnabled, reportsOnly, signView,
   type FileKind, type PlannedFile,
 } from './rules';
 
@@ -219,3 +219,17 @@ export async function fileOfVersion(versionId: string, name: string) {
   if (name.toLowerCase() === 'index.html') return files.find((f) => f.kind === 'html') ?? null;
   return files.find((f) => f.kind === 'xlsx' && f.name === name) ?? files.find((f) => f.kind === 'xlsx' && f.name.toLowerCase() === name.toLowerCase()) ?? null;
 }
+
+/** The report a dashboard page may talk to Desk about (its costs, Beebi), from the signed stamp in its address; or null. */
+export async function reportForView(token: string, raw: string) {
+  const pass = readView(raw, reportSecret());
+  if (!pass || pass.preview !== (token === 'preview')) return null;
+  // a page left open: its stamp has run out for the files, but may still save for a while
+  if (Date.now() > pass.until + COSTS_GRACE_HOURS * 3600_000) return null;
+  const version = await prisma.clientReportVersion.findUnique({ where: { id: pass.versionId }, select: { reportId: true, status: true } });
+  const report = version ? await prisma.clientReport.findUnique({ where: { id: version.reportId } }) : null;
+  if (!version || !report || version.status !== 'DRAFT' || report.status !== 'ACTIVE') return null;
+  if (!pass.preview && (hashToken(token) !== report.tokenHash || linkState(report) !== 'LIVE')) return null;
+  return report;
+}
+

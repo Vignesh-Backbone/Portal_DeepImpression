@@ -2631,6 +2631,10 @@ model ClientReport {
   openCount        Int       @default(0)
   costs            Json?     // the brand's own fixed costs, typed into the dashboard: { heads: [{ name, amounts: { "2026-11": 12000 } }] }
   costsUpdatedAt   DateTime?
+  askDay           String?   // Beebi inside the dashboard: the IST day the count below is for
+  askCount         Int?      // questions asked that day (daily limit per report)
+  askTokensIn      Int?      // running totals, to see what it costs
+  askTokensOut     Int?
   createdById      String
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt

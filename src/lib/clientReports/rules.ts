@@ -214,3 +214,31 @@ export const PRIVATE_HEADERS: Record<string, string> = {
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
 };
+
+// ── Beebi inside the dashboard ──────────────────────────────────────────────────────────────────────────────────────
+/** Questions a day, per report, shared by everyone who opens it. Each one costs money. */
+export const ASK_DAILY = 30;
+export const ASK_CONTEXT_MAX = 40_000;
+export const ASK_QUESTION_MAX = 600;
+export type AskTurn = { role: 'user' | 'assistant'; text: string };
+
+/** What the dashboard sends to ask Beebi: its own figures as text, and the chat so far. Null on anything else. */
+export function cleanAsk(input: unknown): { context: string; turns: AskTurn[] } | null {
+  if (!input || typeof input !== 'object') return null;
+  const { context, turns } = input as { context?: unknown; turns?: unknown };
+  if (typeof context !== 'string' || !context.trim() || context.length > ASK_CONTEXT_MAX) return null;
+  if (!Array.isArray(turns) || !turns.length || turns.length > 40) return null;
+  const out: AskTurn[] = [];
+  for (const t of turns) {
+    if (!t || typeof t !== 'object') return null;
+    const { role, text } = t as { role?: unknown; text?: unknown };
+    if ((role !== 'user' && role !== 'assistant') || typeof text !== 'string' || !text.trim()) return null;
+    if (text.length > (role === 'user' ? ASK_QUESTION_MAX : 6000)) return null;
+    out.push({ role, text: text.trim() });
+  }
+  if (out.at(-1)!.role !== 'user') return null;
+  // the last few turns are enough to follow "and for October?"; the first one sent must be a question
+  let recent = out.slice(-7);
+  while (recent[0].role !== 'user') recent = recent.slice(1);
+  return { context: context.trim(), turns: recent };
+}
