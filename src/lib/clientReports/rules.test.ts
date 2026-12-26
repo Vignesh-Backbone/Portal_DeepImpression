@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { describe, expect, it } from 'vitest';
 import {
   FILE_MAX, SANDBOX_CSP, accessOk, cleanMonth, cleanName, linkState, looksLikeHtml, looksLikeXlsx, newPassword, newToken, planUpload,
-  readView, reportsEnabled, reportsOnly, signAccess, signView, TOKEN_RE,
+  readView, reportsEnabled, reportsOnly, cleanCosts, signAccess, signView, TOKEN_RE,
 } from './rules';
 
 describe('which clients have Reports', () => {
@@ -108,5 +108,24 @@ describe('reportsOnly', () => {
     expect(reportsOnly('Boat', 'Boat, Fulva')).toBe(true);
     expect(reportsOnly('Bharat Roots', 'Boat')).toBe(false);
     expect(reportsOnly('', undefined)).toBe(false);
+  });
+});
+
+describe('cleanCosts', () => {
+  it('keeps named heads with a month and an amount', () => {
+    expect(cleanCosts({ heads: [{ name: '  Office   rent ', amounts: { '2026-11': 12000.129, '2026-10': 0 } }] })).toEqual({ heads: [{ name: 'Office rent', amounts: { '2026-11': 12000.13 } }] });
+    expect(cleanCosts({ heads: [] })).toEqual({ heads: [] });
+  });
+  it('refuses anything else', () => {
+    expect(cleanCosts(null)).toBeNull();
+    expect(cleanCosts({ heads: [{ name: '', amounts: {} }] })).toBeNull();
+    expect(cleanCosts({ heads: [{ name: 'Rent', amounts: {} }, { name: 'rent', amounts: {} }] })).toBeNull();
+    expect(cleanCosts({ heads: [{ name: 'Rent', amounts: { 'Nov': 5 } }] })).toBeNull();
+    expect(cleanCosts({ heads: [{ name: 'Rent', amounts: { '2026-11': -5 } }] })).toBeNull();
+    expect(cleanCosts({ heads: [{ name: 'Rent', amounts: { '2026-11': '5' } }] })).toBeNull();
+    expect(cleanCosts({ heads: Array.from({ length: 41 }, (_, i) => ({ name: `H${i}`, amounts: {} })) })).toBeNull();
+  });
+  it('takes markup out of a name', () => {
+    expect(cleanCosts({ heads: [{ name: '<b>Rent</b>', amounts: {} }] })?.heads[0].name).toBe('b Rent /b');
   });
 });

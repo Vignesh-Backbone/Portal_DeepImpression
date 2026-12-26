@@ -130,7 +130,7 @@ export function newPassword(): string {
 const mac = (secret: string, text: string) => createHmac('sha256', `client-reports:${secret}`).update(text).digest('base64url');
 const sameText = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
 
-export interface ViewPass { versionId: string; preview: boolean; expired: boolean }
+export interface ViewPass { versionId: string; preview: boolean; expired: boolean; /** When the stamp runs out (ms). */ until: number }
 
 /** The stamp in /r/<token>/v/<pass>/...: which version, until when, and whether it is a staff preview. */
 export function signView(versionId: string, preview: boolean, secret: string, now = Date.now(), minutes = VIEW_MINUTES): string {
@@ -142,7 +142,7 @@ export function signView(versionId: string, preview: boolean, secret: string, no
 export function readView(pass: string, secret: string, now = Date.now()): ViewPass | null {
   const m = /^([a-z0-9]{10,40})\.([a-z0-9]{4,10})\.([pc])\.([A-Za-z0-9_-]{43})$/.exec(pass);
   if (!m || !sameText(mac(secret, `${m[1]}.${m[2]}.${m[3]}`), m[4])) return null;
-  return { versionId: m[1], preview: m[3] === 'p', expired: parseInt(m[2], 36) * 1000 <= now };
+  return { versionId: m[1], preview: m[3] === 'p', expired: parseInt(m[2], 36) * 1000 <= now, until: parseInt(m[2], 36) * 1000 };
 }
 
 /** What changes when the link or its password is replaced: an older "already let in" cookie stops counting. */
@@ -161,6 +161,41 @@ export function accessOk(value: string | undefined, r: { id: string; tokenHash: 
   if (!m || !sameText(mac(secret, `${r.id}.${m[1]}.${m[2]}`), m[3])) return false;
   return m[2] === lockVersion(r) && parseInt(m[1], 36) * 1000 > now;
 }
+
+// ── The brand's own fixed costs ──────────────────────────────────────────────
+
+export const MAX_COST_HEADS = 40;
+export interface CostHead { name: string; amounts: Record<string, number> }
+export interface ReportCosts { heads: CostHead[] }
+
+/**
+ * What a brand typed into the "Your costs" tab of its dashboard: expense heads it names itself (rent, salaries...) and
+ * an amount for each month. Everything is checked here, because it arrives from a page Desk does not trust.
+ */
+export function cleanCosts(input: unknown): ReportCosts | null {
+  const heads = (input as { heads?: unknown } | null)?.heads;
+  if (!Array.isArray(heads) || heads.length > MAX_COST_HEADS) return null;
+  const out: CostHead[] = []; const seen = new Set<string>();
+  for (const h of heads as { name?: unknown; amounts?: unknown }[]) {
+    const name = typeof h?.name === 'string' ? h.name.normalize('NFC').replace(/[\u0000-\u001f<>]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+    if (!name || seen.has(name.toLowerCase())) return null;
+    seen.add(name.toLowerCase());
+    const amounts: Record<string, number> = {};
+    if (h.amounts && typeof h.amounts === 'object' && !Array.isArray(h.amounts)) {
+      const entries = Object.entries(h.amounts as Record<string, unknown>);
+      if (entries.length > 120) return null;
+      for (const [month, v] of entries) {
+        if (!cleanMonth(month) || typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1e10) return null;
+        if (v > 0) amounts[month] = Math.round(v * 100) / 100;
+      }
+    }
+    out.push({ name, amounts });
+  }
+  return { heads: out };
+}
+
+/** A stamp that ran out keeps working for the costs for this long, so a page left open can still save. */
+export const COSTS_GRACE_HOURS = 12;
 
 // ── How the files are sent ───────────────────────────────────────────────────
 

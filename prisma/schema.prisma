@@ -2629,6 +2629,8 @@ model ClientReport {
   expiresAt        DateTime?
   lastOpenedAt     DateTime?
   openCount        Int       @default(0)
+  costs            Json?     // the brand's own fixed costs, typed into the dashboard: { heads: [{ name, amounts: { "2026-11": 12000 } }] }
+  costsUpdatedAt   DateTime?
   createdById      String
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
