@@ -43,6 +43,7 @@ export default function AmazonSellerPage() {
 
   const [clientId, setClientId] = useState('');
   const [country, setCountry] = useState('IN');
+  const [kind, setKind] = useState<'seller' | 'vendor'>('seller');
   const [made, setMade] = useState<{ url: string; clientName: string; store: string; validDays: number } | null>(null);
 
   if (authLoading || !isAdmin) return null;
@@ -51,7 +52,7 @@ export default function AmazonSellerPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 pb-10">
-      <PageHeader title="Amazon · Seller accounts" description="Each client authorises Backbone once from its own Seller Central. Desk then reads that seller account's data by itself."
+      <PageHeader title="Amazon · Seller and vendor accounts" description="Each client authorises Backbone once from its own Seller Central or Vendor Central. Desk then reads that account's data by itself."
         actions={<Link href="/amazon-ads/accounts" className={cn(BTN, 'h-9 px-3 text-sm')}>Amazon Ads accounts</Link>} />
 
       {s && (!s.app.configured || s.connections.length === 0) && (
@@ -72,16 +73,20 @@ export default function AmazonSellerPage() {
       {s?.app.configured && (
         <Card><CardBody className="space-y-3">
           <p className="text-sm font-medium text-zinc-900 dark:text-white">Connect a client</p>
-          <p className="text-sm text-zinc-600 dark:text-zinc-300">Make a link and send it to the brand. Whoever opens it must be signed in to that brand&apos;s Seller Central as the main account holder; they click Confirm on Amazon and are done.</p>
+          <p className="text-sm text-zinc-600 dark:text-zinc-300">Make a link and send it to the brand. Whoever opens it must be signed in to that brand&apos;s Seller Central or Vendor Central as the main account holder; they click Confirm on Amazon and are done.</p>
           <div className="flex flex-wrap items-center gap-2">
             <select aria-label="Client" value={clientId} onChange={(e) => { setClientId(e.target.value); setMade(null); }} className={SELECT}>
               <option value="">Choose a client…</option>
               {sorted.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
+            <select aria-label="Seller or vendor" value={kind} onChange={(e) => { setKind(e.target.value as typeof kind); setMade(null); }} className={SELECT}>
+              <option value="seller">Seller Central</option>
+              <option value="vendor">Vendor Central</option>
+            </select>
             <select aria-label="Amazon store" value={country} onChange={(e) => { setCountry(e.target.value); setMade(null); }} className={SELECT}>
               {s.stores.map((m) => <option key={m.country} value={m.country}>{m.label}</option>)}
             </select>
-            <button type="button" disabled={!clientId || invite.isPending} onClick={() => invite.mutate({ clientId, country }, { onSuccess: setMade })}
+            <button type="button" disabled={!clientId || invite.isPending} onClick={() => invite.mutate({ clientId, country, kind }, { onSuccess: setMade })}
               className="flex h-9 items-center gap-2 rounded-lg bg-[#FF9900] px-3.5 text-sm font-medium text-zinc-900 transition-opacity hover:opacity-90 disabled:opacity-50">
               {invite.isPending ? <Loader2 className="size-4 animate-spin" /> : <Link2 className="size-4" />} Make link
             </button>
@@ -91,7 +96,7 @@ export default function AmazonSellerPage() {
       )}
 
       <Card>
-        <div className="border-b border-black/10 p-4 text-sm font-medium text-zinc-900 dark:border-white/10 dark:text-white">Connected seller accounts{s ? ` (${s.connections.length})` : ''}</div>
+        <div className="border-b border-black/10 p-4 text-sm font-medium text-zinc-900 dark:border-white/10 dark:text-white">Connected accounts{s ? ` (${s.connections.length})` : ''}</div>
         {setup.isLoading ? <CardBody><Loader2 className="size-4 animate-spin text-zinc-400" /></CardBody>
           : !s?.connections.length ? <CardBody className="text-sm text-zinc-500">None yet. A seller account appears here as soon as a brand uses its link.</CardBody>
           : (
@@ -109,7 +114,7 @@ export default function AmazonSellerPage() {
                 <tbody>
                   {s.connections.map((c) => (
                     <tr key={c.id} className="border-b border-black/5 last:border-0 dark:border-white/5">
-                      <td className="px-4 py-3"><span className="font-medium text-zinc-900 dark:text-white">{c.sellingPartnerId}</span> <span className="text-xs text-zinc-500">· {c.country}</span></td>
+                      <td className="px-4 py-3"><span className="font-medium text-zinc-900 dark:text-white">{c.sellingPartnerId}</span> <span className="text-xs text-zinc-500">· {c.kind === 'vendor' ? 'Vendor' : 'Seller'} · {c.country}</span></td>
                       <td className="px-3 py-3">
                         <select aria-label="Client for this seller" value={c.clientId ?? ''} onChange={(e) => link.mutate({ id: c.id, clientId: e.target.value || null })} className={cn(SELECT, 'h-8 text-xs', !c.clientId && 'border-amber-400')}>
                           <option value="">Not linked</option>

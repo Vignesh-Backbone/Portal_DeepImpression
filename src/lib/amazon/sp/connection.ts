@@ -1,14 +1,14 @@
 import { prisma } from '@/lib/prisma';
 import { decryptToken, encryptToken } from '@/lib/meta/crypto';
 import { AmazonApiError } from '../api';
-import { marketplaceFor, SP_ENDPOINTS, spCredentials } from './config';
+import { isSpKind, marketplaceFor, SP_ENDPOINTS, spCredentials, type SpKind } from './config';
 import { authDaysLeft, authState, refreshSpToken } from './oauth';
 
-// One row per seller account a brand has authorised (seller id + country). Tokens are encrypted with the same
+// One row per seller or vendor account a brand has authorised (Amazon's id + country). Tokens are encrypted with the same
 // AES-256-GCM helper as Meta and Amazon Ads and never leave the server.
 
 export interface SaveSellerInput {
-  sellingPartnerId: string; country: string; clientId: string | null; invitedById: string | null;
+  sellingPartnerId: string; country: string; kind: SpKind; clientId: string | null; invitedById: string | null;
   refreshToken: string; accessToken: string; accessExpiresAt: Date;
 }
 
@@ -16,7 +16,7 @@ export async function saveSellerConnection(input: SaveSellerInput, now = new Dat
   const m = marketplaceFor(input.country);
   if (!m) throw new AmazonApiError(`Unknown Amazon store "${input.country}".`, 0);
   const tokens = {
-    region: m.region, marketplaceId: m.marketplaceId,
+    region: m.region, marketplaceId: m.marketplaceId, accountType: input.kind,
     refreshTokenEncrypted: encryptToken(input.refreshToken),
     accessTokenEncrypted: encryptToken(input.accessToken),
     accessExpiresAt: input.accessExpiresAt,
@@ -35,12 +35,12 @@ export async function saveSellerConnection(input: SaveSellerInput, now = new Dat
 }
 
 /** A valid access token and the API host for one seller. Refreshes (and caches) when under 2 minutes are left. */
-export async function getSellerAccessToken(id: string, now = new Date(), fetchImpl: typeof fetch = fetch): Promise<{ accessToken: string; endpoint: string; marketplaceId: string; sellingPartnerId: string }> {
+export async function getSellerAccessToken(id: string, now = new Date(), fetchImpl: typeof fetch = fetch): Promise<{ accessToken: string; endpoint: string; marketplaceId: string; sellingPartnerId: string; kind: SpKind }> {
   const app = spCredentials();
   if (!app) throw new AmazonApiError('The Amazon seller app keys are not set in Vercel.', 0, 'NOT_CONFIGURED');
   const conn = await prisma.amazonSellerConnection.findUnique({ where: { id } });
   if (!conn) throw new AmazonApiError('This seller account is not connected.', 0, 'NOT_CONNECTED');
-  const out = (accessToken: string) => ({ accessToken, endpoint: SP_ENDPOINTS[conn.region as keyof typeof SP_ENDPOINTS] ?? SP_ENDPOINTS.EU, marketplaceId: conn.marketplaceId, sellingPartnerId: conn.sellingPartnerId });
+  const out = (accessToken: string) => ({ accessToken, endpoint: SP_ENDPOINTS[conn.region as keyof typeof SP_ENDPOINTS] ?? SP_ENDPOINTS.EU, marketplaceId: conn.marketplaceId, sellingPartnerId: conn.sellingPartnerId, kind: (isSpKind(conn.accountType) ? conn.accountType : 'seller') as SpKind });
 
   if (conn.accessTokenEncrypted && conn.accessExpiresAt && conn.accessExpiresAt.getTime() - now.getTime() > 2 * 60 * 1000) {
     try { return out(decryptToken(conn.accessTokenEncrypted)); } catch { /* refresh below */ }
@@ -62,7 +62,7 @@ export async function getSellerAccessToken(id: string, now = new Date(), fetchIm
 }
 
 export interface SellerConnectionRow {
-  id: string; sellingPartnerId: string; country: string; clientId: string | null; clientName: string | null;
+  id: string; sellingPartnerId: string; country: string; kind: SpKind; clientId: string | null; clientName: string | null;
   consentAt: string; daysLeft: number; state: 'ok' | 'warn' | 'expired'; lastCheckedAt: string | null; lastError: string | null;
 }
 
@@ -70,7 +70,7 @@ export interface SellerConnectionRow {
 export async function listSellerConnections(now = new Date()): Promise<SellerConnectionRow[]> {
   const rows = await prisma.amazonSellerConnection.findMany({ include: { client: { select: { name: true } } }, orderBy: { createdAt: 'desc' } });
   return rows.map((r) => ({
-    id: r.id, sellingPartnerId: r.sellingPartnerId, country: r.country, clientId: r.clientId, clientName: r.client?.name ?? null,
+    id: r.id, sellingPartnerId: r.sellingPartnerId, country: r.country, kind: isSpKind(r.accountType) ? r.accountType : 'seller', clientId: r.clientId, clientName: r.client?.name ?? null,
     consentAt: r.consentAt.toISOString(), daysLeft: authDaysLeft(r.consentAt, now), state: authState(r.consentAt, now),
     lastCheckedAt: r.lastCheckedAt?.toISOString() ?? null, lastError: r.lastError,
   }));
@@ -83,6 +83,11 @@ export async function listSellerConnections(now = new Date()): Promise<SellerCon
 export async function checkSellerConnection(id: string, fetchImpl: typeof fetch = fetch): Promise<{ ok: boolean; stores: string[]; error: string | null }> {
   try {
     const t = await getSellerAccessToken(id, new Date(), fetchImpl);
+    if (t.kind === 'vendor') {
+      // Vendors have no "which stores" call: a fresh access token from Amazon is the proof that the authorisation holds.
+      await prisma.amazonSellerConnection.update({ where: { id }, data: { lastCheckedAt: new Date(), lastError: null } });
+      return { ok: true, stores: [], error: null };
+    }
     const res = await fetchImpl(`${t.endpoint}/sellers/v1/marketplaceParticipations`, {
       headers: { 'x-amz-access-token': t.accessToken, 'user-agent': 'BackboneDesk/1.0 (Language=TypeScript)', accept: 'application/json' },
     });

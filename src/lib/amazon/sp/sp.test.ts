@@ -30,6 +30,9 @@ describe('seller app settings', () => {
   it('only sends a seller back to Amazon itself', () => {
     expect(isAmazonUrl('https://sellercentral.amazon.in/apps/authorize/confirm/abc')).toBe(true);
     expect(isAmazonUrl('https://amazon.com/apps/authorize/confirm/abc')).toBe(true);
+    expect(isAmazonUrl('https://www.vendorcentral.in/apps/authorize/confirm/abc')).toBe(true);
+    expect(isAmazonUrl('https://vendorcentral.amazon.me/apps/authorize/confirm/abc')).toBe(true);
+    expect(isAmazonUrl('https://vendorcentral.in.evil.example/x')).toBe(false);
     expect(isAmazonUrl('http://sellercentral.amazon.in/x')).toBe(false);
     expect(isAmazonUrl('https://amazon.in.evil.example/x')).toBe(false);
     expect(isAmazonUrl('https://notamazon.in/x')).toBe(false);
@@ -40,7 +43,8 @@ describe('seller app settings', () => {
 describe('invite links', () => {
   it('round-trips and names the client, store and admin', () => {
     const t = makeInvite({ clientId: 'c1', country: 'IN', invitedById: 'u1' }, now, SECRET);
-    expect(readInvite(t, now, SECRET)).toMatchObject({ c: 'c1', k: 'IN', u: 'u1' });
+    expect(readInvite(t, now, SECRET)).toMatchObject({ c: 'c1', k: 'IN', t: 'seller', u: 'u1' });
+    expect(readInvite(makeInvite({ clientId: 'c1', country: 'IN', kind: 'vendor', invitedById: 'u1' }, now, SECRET), now, SECRET)?.t).toBe('vendor');
     expect(inviteUrl('https://app.backboneindia.com/', t)).toBe(`https://app.backboneindia.com/api/amazon/sp/oauth/start?t=${encodeURIComponent(t)}`);
   });
 
@@ -92,6 +96,8 @@ describe('addresses', () => {
     expect(u.searchParams.get('state')).toBe('st');
     expect(u.searchParams.has('version')).toBe(false);
     expect(new URL(buildSpConsentUrl({ ...app, draft: true }, marketplaceFor('AE')!, 'st')).searchParams.get('version')).toBe('beta');
+    const v = new URL(buildSpConsentUrl(app, marketplaceFor('IN')!, 'st', 'vendor'));
+    expect(v.origin + v.pathname).toBe('https://www.vendorcentral.in/apps/authorize/consent');
   });
 
   it('answers an Amazon-started authorisation with amazon_state, state and redirect_uri', () => {

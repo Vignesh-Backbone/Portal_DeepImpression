@@ -27,15 +27,18 @@ export const SP_ENDPOINTS: Record<Region, string> = {
   FE: 'https://sellingpartnerapi-fe.amazon.com',
 };
 
-export interface SpMarketplace { country: string; label: string; sellerCentral: string; marketplaceId: string; region: Region }
+export type SpKind = 'seller' | 'vendor';
+export const isSpKind = (v: unknown): v is SpKind => v === 'seller' || v === 'vendor';
+
+export interface SpMarketplace { country: string; label: string; sellerCentral: string; vendorCentral: string; marketplaceId: string; region: Region }
 
 // The stores Backbone's clients sell in. India first: it is the default everywhere.
 export const SP_MARKETPLACES: SpMarketplace[] = [
-  { country: 'IN', label: 'India', sellerCentral: 'https://sellercentral.amazon.in', marketplaceId: 'A21TJRUUN4KGV', region: 'EU' },
-  { country: 'AE', label: 'UAE', sellerCentral: 'https://sellercentral.amazon.ae', marketplaceId: 'A2VIGQ35RCS4UG', region: 'EU' },
-  { country: 'SA', label: 'Saudi Arabia', sellerCentral: 'https://sellercentral.amazon.sa', marketplaceId: 'A17E79C6D8DWNP', region: 'EU' },
-  { country: 'UK', label: 'United Kingdom', sellerCentral: 'https://sellercentral.amazon.co.uk', marketplaceId: 'A1F83G8C2ARO7P', region: 'EU' },
-  { country: 'US', label: 'United States', sellerCentral: 'https://sellercentral.amazon.com', marketplaceId: 'ATVPDKIKX0DER', region: 'NA' },
+  { country: 'IN', label: 'India', sellerCentral: 'https://sellercentral.amazon.in', vendorCentral: 'https://www.vendorcentral.in', marketplaceId: 'A21TJRUUN4KGV', region: 'EU' },
+  { country: 'AE', label: 'UAE', sellerCentral: 'https://sellercentral.amazon.ae', vendorCentral: 'https://vendorcentral.amazon.me', marketplaceId: 'A2VIGQ35RCS4UG', region: 'EU' },
+  { country: 'SA', label: 'Saudi Arabia', sellerCentral: 'https://sellercentral.amazon.sa', vendorCentral: 'https://vendorcentral.amazon.me', marketplaceId: 'A17E79C6D8DWNP', region: 'EU' },
+  { country: 'UK', label: 'United Kingdom', sellerCentral: 'https://sellercentral.amazon.co.uk', vendorCentral: 'https://vendorcentral.amazon.co.uk', marketplaceId: 'A1F83G8C2ARO7P', region: 'EU' },
+  { country: 'US', label: 'United States', sellerCentral: 'https://sellercentral.amazon.com', vendorCentral: 'https://vendorcentral.amazon.com', marketplaceId: 'ATVPDKIKX0DER', region: 'NA' },
 ];
 
 export const DEFAULT_COUNTRY = 'IN';
@@ -49,7 +52,7 @@ export function marketplaceFor(country: string | null | undefined): SpMarketplac
 export function isAmazonUrl(raw: string): boolean {
   try {
     const u = new URL(raw);
-    return u.protocol === 'https:' && /(^|\.)amazon\.(com|in|ae|sa|co\.uk|de|fr|it|es|nl|se|pl|com\.tr|eg|com\.be|ca|com\.mx|com\.br|co\.jp|com\.au|sg|co\.za|ie)$/.test(u.hostname);
+    return u.protocol === 'https:' && (/(^|\.)amazon\.(com|in|ae|sa|me|co\.uk|de|fr|it|es|nl|se|pl|com\.tr|eg|com\.be|ca|com\.mx|com\.br|co\.jp|com\.au|sg|co\.za|ie)$/.test(u.hostname) || /(^|\.)vendorcentral\.in$/.test(u.hostname));
   } catch {
     return false;
   }

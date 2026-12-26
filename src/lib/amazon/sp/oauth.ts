@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from 'crypto';
 import { safeEqual } from '@/lib/meta/crypto';
 import { AmazonApiError } from '../api';
-import { marketplaceFor, SP_TOKEN_URL, type SpCredentials, type SpMarketplace } from './config';
+import { isSpKind, marketplaceFor, SP_TOKEN_URL, type SpCredentials, type SpKind, type SpMarketplace } from './config';
 
 // "Connect Seller Central": Amazon's website authorisation workflow for a public SP-API app.
 //   1. An admin makes an invite link for a client and sends it to the brand (the brand has no Desk login).
@@ -43,15 +43,16 @@ function unpack<T>(token: string | null | undefined, appSecret: string | undefin
 
 // ── Invite: the link an admin sends to the brand ──────────────────────────────
 
-export interface Invite { p: 'invite'; c: string; k: string; u: string; e: number }
+/** t = seller (Seller Central) or vendor (Vendor Central). */
+export interface Invite { p: 'invite'; c: string; k: string; t: SpKind; u: string; e: number }
 
-export function makeInvite(input: { clientId: string; country: string; invitedById: string }, now = new Date(), appSecret = secret()): string {
-  return pack({ p: 'invite', c: input.clientId, k: input.country, u: input.invitedById, e: now.getTime() + INVITE_DAYS * 86_400_000 } satisfies Invite, appSecret);
+export function makeInvite(input: { clientId: string; country: string; kind?: SpKind; invitedById: string }, now = new Date(), appSecret = secret()): string {
+  return pack({ p: 'invite', c: input.clientId, k: input.country, t: input.kind ?? 'seller', u: input.invitedById, e: now.getTime() + INVITE_DAYS * 86_400_000 } satisfies Invite, appSecret);
 }
 
 export function readInvite(token: string | null | undefined, now = new Date(), appSecret = secret()): Invite | null {
   const v = unpack<Invite>(token, appSecret);
-  return v && v.p === 'invite' && typeof v.c === 'string' && !!marketplaceFor(v.k) && v.e > now.getTime() ? v : null;
+  return v && v.p === 'invite' && typeof v.c === 'string' && !!marketplaceFor(v.k) && isSpKind(v.t) && v.e > now.getTime() ? v : null;
 }
 
 export function inviteUrl(origin: string, token: string): string {
@@ -61,18 +62,18 @@ export function inviteUrl(origin: string, token: string): string {
 // ── State: carried through Amazon and back ────────────────────────────────────
 
 /** c = client (null when the seller started from Amazon's side: an admin links it afterwards). n is also kept in a cookie. */
-export interface SpState { p: 'state'; c: string | null; k: string; u: string | null; n: string; e: number }
+export interface SpState { p: 'state'; c: string | null; k: string; t: SpKind; u: string | null; n: string; e: number }
 
-export function makeState(input: { clientId: string | null; country: string; invitedById: string | null }, now = new Date(), appSecret = secret()): { state: string; nonce: string } {
+export function makeState(input: { clientId: string | null; country: string; kind?: SpKind; invitedById: string | null }, now = new Date(), appSecret = secret()): { state: string; nonce: string } {
   const nonce = randomBytes(18).toString('base64url');
-  const state = pack({ p: 'state', c: input.clientId, k: input.country, u: input.invitedById, n: nonce, e: now.getTime() + STATE_MINUTES * 60_000 } satisfies SpState, appSecret);
+  const state = pack({ p: 'state', c: input.clientId, k: input.country, t: input.kind ?? 'seller', u: input.invitedById, n: nonce, e: now.getTime() + STATE_MINUTES * 60_000 } satisfies SpState, appSecret);
   return { state, nonce };
 }
 
 /** Valid only when signed by us, not expired, and the browser still holds the matching cookie. */
 export function readState(state: string | null | undefined, cookieNonce: string | null | undefined, now = new Date(), appSecret = secret()): SpState | null {
   const v = unpack<SpState>(state, appSecret);
-  if (!v || v.p !== 'state' || !v.n || !cookieNonce || !safeEqual(v.n, cookieNonce) || v.e <= now.getTime() || !marketplaceFor(v.k)) return null;
+  if (!v || v.p !== 'state' || !v.n || !cookieNonce || !safeEqual(v.n, cookieNonce) || v.e <= now.getTime() || !marketplaceFor(v.k) || !isSpKind(v.t)) return null;
   return v;
 }
 
@@ -86,9 +87,9 @@ export function spLoginUri(origin: string): string {
   return `${origin.replace(/\/$/, '')}${SP_OAUTH_PATH}/start`;
 }
 
-/** Seller Central's consent page for our app. A Draft app must be authorised with version=beta. */
-export function buildSpConsentUrl(app: Pick<SpCredentials, 'applicationId' | 'draft'>, marketplace: SpMarketplace, state: string): string {
-  const u = new URL('/apps/authorize/consent', marketplace.sellerCentral);
+/** The consent page for our app in Seller Central or Vendor Central. A Draft app must be authorised with version=beta. */
+export function buildSpConsentUrl(app: Pick<SpCredentials, 'applicationId' | 'draft'>, marketplace: SpMarketplace, state: string, kind: SpKind = 'seller'): string {
+  const u = new URL('/apps/authorize/consent', kind === 'vendor' ? marketplace.vendorCentral : marketplace.sellerCentral);
   u.searchParams.set('application_id', app.applicationId);
   u.searchParams.set('state', state);
   if (app.draft) u.searchParams.set('version', 'beta');

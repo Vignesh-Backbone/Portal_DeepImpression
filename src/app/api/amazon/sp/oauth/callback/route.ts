@@ -31,11 +31,11 @@ export async function GET(req: NextRequest) {
     const t = await exchangeSpCode(app, spRedirectUri(siteOrigin(req)), code);
     if (!t.refreshToken) return done(false, 'Something went wrong', 'Amazon did not complete the authorisation. Please open the link from Backbone again.', 502);
     const saved = await saveSellerConnection({
-      sellingPartnerId, country: state.k, clientId: state.c, invitedById: state.u,
+      sellingPartnerId, country: state.k, kind: state.t, clientId: state.c, invitedById: state.u,
       refreshToken: t.refreshToken, accessToken: t.accessToken, accessExpiresAt: t.expiresAt,
     });
-    if (state.u) await createAuditLog(state.u, saved.isNew ? 'AMAZON_SELLER_CONNECTED' : 'AMAZON_SELLER_RECONNECTED', saved.id, 'AmazonSellerConnection', { seller: { before: null, after: `${sellingPartnerId} (${state.k})` } });
-    return done(true, 'Connected', 'Thank you. Your Amazon seller account is now connected to Backbone. You can close this page.');
+    if (state.u) await createAuditLog(state.u, saved.isNew ? 'AMAZON_SELLER_CONNECTED' : 'AMAZON_SELLER_RECONNECTED', saved.id, 'AmazonSellerConnection', { [state.t]: { before: null, after: `${sellingPartnerId} (${state.k})` } });
+    return done(true, 'Connected', `Thank you. Your Amazon ${state.t} account is now connected to Backbone. You can close this page.`);
   } catch (e) {
     console.error('amazon-sp callback', (e as Error).message);
     return done(false, 'Something went wrong', 'We could not finish connecting your account. Please open the link from Backbone again, or tell your Backbone contact.', 502);

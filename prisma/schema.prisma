@@ -1269,6 +1269,7 @@ model AmazonSellerConnection {
   id                    String    @id @default(cuid()) @map("_id")
   sellingPartnerId      String    // Amazon's seller id (merchant token)
   country               String    // IN | AE | SA | UK | US: the Seller Central the consent was given in
+  accountType           String    @default("seller") // seller (Seller Central) | vendor (Vendor Central)
   region                String    // NA | EU | FE: which SP-API host serves it
   marketplaceId         String
   clientId              String?   // from the invite link; null when the seller started from Amazon's side

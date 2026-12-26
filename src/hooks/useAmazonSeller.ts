@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 export interface SellerConnection {
-  id: string; sellingPartnerId: string; country: string; clientId: string | null; clientName: string | null;
+  id: string; sellingPartnerId: string; country: string; kind: 'seller' | 'vendor'; clientId: string | null; clientName: string | null;
   consentAt: string; daysLeft: number; state: 'ok' | 'warn' | 'expired'; lastCheckedAt: string | null; lastError: string | null;
 }
 
@@ -28,7 +28,7 @@ export function useSellerSetup() {
 
 export function useSellerInvite() {
   return useMutation({
-    mutationFn: (body: { clientId: string; country: string }) => api<{ url: string; clientName: string; store: string; validDays: number }>('/api/amazon/sp/invite', jsonInit('POST', body)),
+    mutationFn: (body: { clientId: string; country: string; kind: 'seller' | 'vendor' }) => api<{ url: string; clientName: string; store: string; validDays: number }>('/api/amazon/sp/invite', jsonInit('POST', body)),
     onError: (e) => toast.error((e as Error).message),
   });
 }

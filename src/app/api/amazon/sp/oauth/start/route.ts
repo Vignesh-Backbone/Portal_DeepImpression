@@ -25,16 +25,17 @@ export async function GET(req: NextRequest) {
     if (amazonCallback) {
       const amazonState = sp.get('amazon_state');
       if (!amazonState || !isAmazonUrl(amazonCallback)) return resultPage(false, 'This link is not valid', 'Please start again from the link Backbone sent you.', 400);
-      const made = makeState({ clientId: null, country: marketplaceFor(sp.get('country'))?.country ?? DEFAULT_COUNTRY, invitedById: null });
+      const kind = /vendorcentral/i.test(new URL(amazonCallback).hostname) ? 'vendor' : 'seller';
+      const made = makeState({ clientId: null, country: marketplaceFor(sp.get('country'))?.country ?? DEFAULT_COUNTRY, kind, invitedById: null });
       nonce = made.nonce;
       target = buildAmazonCallbackUrl(amazonCallback, amazonState, made.state, spRedirectUri(origin), app.draft || sp.get('version') === 'beta');
     } else {
       const invite = readInvite(sp.get('t'));
       const marketplace = marketplaceFor(invite?.k);
       if (!invite || !marketplace) return resultPage(false, 'This link has expired', 'Please ask your Backbone contact for a new link. Links work for 7 days.', 400);
-      const made = makeState({ clientId: invite.c, country: marketplace.country, invitedById: invite.u });
+      const made = makeState({ clientId: invite.c, country: marketplace.country, kind: invite.t, invitedById: invite.u });
       nonce = made.nonce;
-      target = buildSpConsentUrl(app, marketplace, made.state);
+      target = buildSpConsentUrl(app, marketplace, made.state, invite.t);
     }
   } catch (e) {
     console.error('amazon-sp start', (e as Error).message);
