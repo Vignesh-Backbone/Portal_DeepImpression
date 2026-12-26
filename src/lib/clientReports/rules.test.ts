@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import { describe, expect, it } from 'vitest';
 import {
   FILE_MAX, SANDBOX_CSP, accessOk, cleanMonth, cleanName, linkState, looksLikeHtml, looksLikeXlsx, newPassword, newToken, planUpload,
-  readView, reportsEnabled, signAccess, signView, TOKEN_RE,
+  readView, reportsEnabled, reportsOnly, signAccess, signView, TOKEN_RE,
 } from './rules';
 
 describe('which clients have Reports', () => {
@@ -97,5 +97,16 @@ describe('signed stamps', () => {
     expect(SANDBOX_CSP).not.toContain('allow-same-origin');
     // next.config.mjs is where the header is really set (it replaces a route's own), so the two must say the same
     expect(readFileSync('next.config.mjs', 'utf8')).toContain(`value: "${SANDBOX_CSP}"`);
+  });
+});
+
+describe('reportsOnly', () => {
+  it('is Bharat Roots unless the setting names others', () => {
+    expect(reportsOnly('Bharat Roots', undefined)).toBe(true);
+    expect(reportsOnly('bharat-roots', '')).toBe(true);
+    expect(reportsOnly('Boat', undefined)).toBe(false);
+    expect(reportsOnly('Boat', 'Boat, Fulva')).toBe(true);
+    expect(reportsOnly('Bharat Roots', 'Boat')).toBe(false);
+    expect(reportsOnly('', undefined)).toBe(false);
   });
 });

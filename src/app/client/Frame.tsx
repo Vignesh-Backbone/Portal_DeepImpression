@@ -1,5 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import type { ClientViewer } from '@/lib/clientPortal/access';
 import { SignOutButton } from './SignOutButton';
 import { dashboardsFor, inRegions } from '@/lib/clientPortal/dashboards';
@@ -14,6 +15,8 @@ export const Message = ({ title, text }: { title: string; text: string }) => (
 /** The header every inner client page shares: both logos, the two pages, and sign out. */
 export function Frame({ viewer, at, children }: { viewer: ClientViewer; at: 'data' | 'work' | 'warehouse' | 'cases' | 'daily' | 'meetings' | 'billing' | 'orders'; children: React.ReactNode }) {
   const { client } = viewer, q = viewer.preview ? `?as=${encodeURIComponent(client.id)}` : '';
+  // A client that is shown its reports only has no inner pages: every one of them leads back to its reports.
+  if (client.reportsOnly) redirect(`/client${q}`);
   const logo = client.logoUrl && (client.logoUrl.startsWith('/') || client.logoUrl.startsWith('https://')) ? client.logoUrl : null;
   // "Sales and ads" opens the brand's full report straight away: its own dashboard, or its only report. A client with
   // reports for several countries and no dashboard of its own (Double Horse) gets the page that lists them.

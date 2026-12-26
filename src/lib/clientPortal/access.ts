@@ -14,6 +14,7 @@ import { requireAuth } from '@/lib/requireAuth';
 import { clientNames } from '@/lib/commandCentreScope';
 import { mayPreview } from '@/lib/clientPortal/preview';
 import { sellsOnPos } from '@/lib/clientPortal/dashboards';
+import { reportsOnlyFor } from '@/lib/clientReports/server';
 
 export { mayPreview };
 
@@ -24,7 +25,7 @@ export interface ClientViewer {
   preview: boolean;
   /** Countries this login is limited to ("UAE"); empty = every country of the client. A preview sees everything. */
   regions: string[];
-  client: { id: string; name: string; logoUrl: string | null; names: string[]; /** Its logins see the shared warehouse pool. */ warehouse: boolean; /** It sells through a retail partner (RK World): its logins see Billing. */ retail?: boolean; /** It has Flipkart purchase orders (or sells that way): its logins see Orders. */ orders?: boolean };
+  client: { id: string; name: string; logoUrl: string | null; names: string[]; /** Its page shows its published reports (the P&L) and nothing else. */ reportsOnly?: boolean; /** Its logins see the shared warehouse pool. */ warehouse: boolean; /** It sells through a retail partner (RK World): its logins see Billing. */ retail?: boolean; /** It has Flipkart purchase orders (or sells that way): its logins see Orders. */ orders?: boolean };
 }
 
 export type ClientView = { viewer: ClientViewer; error: null } | { viewer: null; error: 'signed-out' | 'forbidden' | 'no-client' };
@@ -56,7 +57,7 @@ export async function clientViewer(asClientId?: string | null): Promise<ClientVi
     prisma.flipkartPo.count({ where: { clientId, needsCheck: false } }),
   ]);
   if (!client || (!preview && client.status !== 'ACTIVE')) return { viewer: null, error: 'no-client' };
-  return { viewer: { name, email, preview, regions, client: { id: client.id, name: client.name, logoUrl: client.logoUrl, names: clientNames(client), warehouse: !!settings?.wmsPoolSheetId && settings.wmsPoolClientId === client.id, retail: retailBrands > 0, orders: pos > 0 || sellsOnPos(clientNames(client)) } }, error: null };
+  return { viewer: { name, email, preview, regions, client: { id: client.id, name: client.name, logoUrl: client.logoUrl, names: clientNames(client), reportsOnly: reportsOnlyFor(client.name), warehouse: !!settings?.wmsPoolSheetId && settings.wmsPoolClientId === client.id, retail: retailBrands > 0, orders: pos > 0 || sellsOnPos(clientNames(client)) } }, error: null };
 }
 
 export { dashboardsFor } from '@/lib/clientPortal/dashboards';

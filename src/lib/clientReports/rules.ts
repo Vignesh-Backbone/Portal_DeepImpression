@@ -31,6 +31,20 @@ export function reportsEnabled(clientName: string, setting: string | undefined, 
   return !!me && names.some((n) => norm(n) === me);
 }
 
+/**
+ * Clients whose own page (after signing in to Desk) shows their published reports and nothing else: no sales, cases,
+ * daily work or wins. The list is CLIENT_REPORTS_ONLY_CLIENTS (comma separated names); left unset it is Bharat Roots.
+ * Vineeth, 26 Dec 2026: "only PnL to be shown to them".
+ */
+export function reportsOnly(clientName: string, setting: string | undefined): boolean {
+  const names = (setting?.trim() ? setting : 'Bharat Roots').split(',').map((s) => s.trim()).filter(Boolean);
+  const me = norm(clientName);
+  return !!me && names.some((n) => norm(n) === me);
+}
+
+/** How long the address a signed-in client is sent to keeps working. */
+export const CLIENT_VIEW_MINUTES = 60;
+
 // ── Files ────────────────────────────────────────────────────────────────────
 
 export type FileKind = 'html' | 'xlsx';
