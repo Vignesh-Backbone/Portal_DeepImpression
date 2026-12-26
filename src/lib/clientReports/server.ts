@@ -220,7 +220,7 @@ export async function fileOfVersion(versionId: string, name: string) {
   return files.find((f) => f.kind === 'xlsx' && f.name === name) ?? files.find((f) => f.kind === 'xlsx' && f.name.toLowerCase() === name.toLowerCase()) ?? null;
 }
 
-/** The report a dashboard page may talk to Desk about (its costs, Beebi), from the signed stamp in its address; or null. */
+/** The report a dashboard page may talk to Desk about (its costs), from the signed stamp in its address; or null. */
 export async function reportForView(token: string, raw: string) {
   const pass = readView(raw, reportSecret());
   if (!pass || pass.preview !== (token === 'preview')) return null;
