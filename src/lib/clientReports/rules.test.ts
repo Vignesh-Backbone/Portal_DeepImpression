@@ -73,7 +73,7 @@ describe('signed stamps', () => {
   const t0 = Date.parse('2026-12-25T10:00:00Z');
   it('a view stamp opens its own version, for a short time, and cannot be altered', () => {
     const pass = signView('cmversionaaaaaaaaaaaaaaa', false, 's3cret', t0);
-    expect(readView(pass, 's3cret', t0 + 60_000)).toEqual({ versionId: 'cmversionaaaaaaaaaaaaaaa', preview: false, expired: false });
+    expect(readView(pass, 's3cret', t0 + 60_000)).toEqual({ versionId: 'cmversionaaaaaaaaaaaaaaa', preview: false, expired: false, until: Math.floor(t0 / 1000 + 15 * 60) * 1000 });
     expect(readView(pass, 's3cret', t0 + 16 * 60_000)?.expired).toBe(true);
     expect(readView(pass.replace('cmversiona', 'cmversionb'), 's3cret', t0)).toBeNull(); // another version (another client's)
     expect(readView(pass.replace('.c.', '.p.'), 's3cret', t0)).toBeNull();
