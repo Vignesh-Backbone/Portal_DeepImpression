@@ -138,8 +138,12 @@ export async function runSpWorker(budgetMs = 240_000, fetchImpl: typeof fetch = 
         await prisma.amazonSpJob.update({ where: { id: job.id }, data: { status: 'SAVED', rows: 0, error: null } });
         res.saved++;
       } else if (status.processingStatus === 'FATAL') {
-        if (spec.kind === 'vendor' && spec.options && !job.alt) {
-          await prisma.amazonSpJob.update({ where: { id: job.id }, data: { status: 'QUEUED', alt: true, reportId: null, error: 'Amazon could not build it in the manufacturing view; trying the sourcing view.' } });
+        const today = now.toISOString().slice(0, 10);
+        if (spec.kind === 'vendor' && job.endDate > addDays(today, -8) && addDays(job.endDate, -2) >= job.startDate) {
+          // the newest days are usually the reason: ask again without the last two (at most three times, by the dates)
+          await prisma.amazonSpJob.update({ where: { id: job.id }, data: { status: 'QUEUED', endDate: addDays(job.endDate, -2), reportId: null, error: 'Amazon could not build it for the newest days; trying again without them.' } });
+        } else if (((spec.kind === 'vendor' && spec.options) || spec.altReportType) && !job.alt) {
+          await prisma.amazonSpJob.update({ where: { id: job.id }, data: { status: 'QUEUED', alt: true, reportId: null, error: 'Amazon could not build it; trying the other form of this report.' } });
         } else { await fail(job, 'Amazon could not build this report (FATAL). The account may not have this kind of data.'); res.failed++; }
       } else if (now.getTime() - job.createdAt.getTime() > MAX_AGE_MS) {
         await prisma.amazonSpJob.update({ where: { id: job.id }, data: { status: 'TIMEOUT', error: 'Not ready after 3 days.' } }); res.failed++;
@@ -166,7 +170,8 @@ export async function runSpWorker(budgetMs = 240_000, fetchImpl: typeof fetch = 
       const t = await tokenFor(conn.id);
       const call = { endpoint: t.endpoint, accessToken: t.accessToken };
       if (spec.key === 'settlement_scan') {
-        const found = await scanSettlements(conn.id, call, job.startDate, fetchImpl);
+        const oldest = addDays(now.toISOString().slice(0, 10), -88);
+        const found = await scanSettlements(conn.id, call, job.startDate < oldest ? oldest : job.startDate, fetchImpl);
         await prisma.amazonSpJob.update({ where: { id: job.id }, data: { status: 'SAVED', rows: found, error: null, attempts: { increment: 1 } } });
         res.saved++;
         continue;

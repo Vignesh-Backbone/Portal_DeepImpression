@@ -113,10 +113,10 @@ describe('planning what to ask for', () => {
   });
 
   it('asks a vendor in windows of at most 14 days', () => {
-    expect(planJobs('vendor', '2026-12-26', 'daily')).toEqual(['vendor_sales', 'vendor_traffic', 'vendor_inventory'].map((specKey) => ({ specKey, startDate: '2026-12-20', endDate: '2026-12-26' })));
+    expect(planJobs('vendor', '2026-12-26', 'daily')).toEqual(['vendor_sales', 'vendor_traffic', 'vendor_inventory'].map((specKey) => ({ specKey, startDate: '2026-12-17', endDate: '2026-12-23' })));
     const first = planJobs('vendor', '2026-12-26', 'backfill').filter((j) => j.specKey === 'vendor_sales');
     expect(first).toHaveLength(4);
-    expect(first.map((w) => w.startDate).sort()[0]).toBe('2026-11-01');
+    expect(first.map((w) => w.startDate).sort()[0]).toBe('2026-10-29');
   });
 
   it('never asks for a time in the future and switches a vendor to the sourcing view on the second try', () => {
@@ -266,7 +266,7 @@ describe('the daily pull', () => {
 
   it('retries a vendor report in the sourcing view, and stops when the database is nearly full', async () => {
     db.conn[0].accountType = 'vendor';
-    db.jobs.push({ id: 'v', connectionId: 'c1', specKey: 'vendor_sales', startDate: '2026-12-20', endDate: '2026-12-26', status: 'PENDING', attempts: 1, checks: 0, alt: false, reportId: 'R-V', createdAt: now });
+    db.jobs.push({ id: 'v', connectionId: 'c1', specKey: 'vendor_sales', startDate: '2026-12-01', endDate: '2026-12-14', status: 'PENDING', attempts: 1, checks: 0, alt: false, reportId: 'R-V', createdAt: now });
     const views: string[] = [];
     const amazon = vi.fn(async (u: string | URL | Request, init?: RequestInit) => {
       if (init?.method === 'POST') { views.push((JSON.parse(String(init.body)) as { reportOptions: { distributorView: string } }).reportOptions.distributorView); return reply({ reportId: 'R-V2' }); }
@@ -309,5 +309,44 @@ describe('order of asking and the month of day totals', () => {
     await runSpWorker(60_000, amazon as unknown as typeof fetch, now);
     expect(db.daily.filter((d) => d.asin === '*').map((d) => [d.date, d.units]).sort()).toEqual([['2026-12-25', 7], ['2026-12-26', 9]]);
     expect(db.daily.find((d) => d.id === 'p')).toBeTruthy();
+  });
+});
+
+describe('what the first live run taught', () => {
+  it('asks a vendor again without the newest days when Amazon cannot build them', async () => {
+    db.conn[0].accountType = 'vendor';
+    db.jobs.push({ id: 'v', connectionId: 'c1', specKey: 'vendor_traffic', startDate: '2026-12-13', endDate: '2026-12-26', status: 'PENDING', attempts: 1, checks: 0, alt: false, reportId: 'R-V', createdAt: now });
+    const ends: string[] = [];
+    const amazon = vi.fn(async (_u: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'POST') { ends.push((JSON.parse(String(init.body)) as { dataEndTime: string }).dataEndTime.slice(0, 10)); return reply({ reportId: 'R-V' }); }
+      return reply({ processingStatus: 'FATAL' });
+    });
+    for (let i = 0; i < 6; i++) await runSpWorker(60_000, amazon as unknown as typeof fetch, now);
+    expect(ends).toEqual(['2026-12-24', '2026-12-22', '2026-12-20', '2026-12-18', '2026-12-18']); // the last try is the other view
+    expect(db.jobs[0].status).toBe('FAILED');
+  });
+
+  it('never asks for payout statements older than Amazon lists', async () => {
+    db.jobs.push({ id: 's', connectionId: 'c1', specKey: 'settlement_scan', startDate: '2026-09-28', endDate: '2026-12-27', status: 'QUEUED', attempts: 0, checks: 0, alt: false, reportId: null, createdAt: now });
+    let asked = '';
+    const amazon = vi.fn(async (u: string | URL | Request) => { asked = decodeURIComponent(String(u)); return reply({ reports: [] }); });
+    await runSpWorker(60_000, amazon as unknown as typeof fetch, now);
+    expect(asked).toContain('createdSince=2026-09-30T00:00:00Z');
+    expect(db.jobs[0].status).toBe('SAVED');
+  });
+});
+
+describe('FBA stock in India', () => {
+  it('tries the all-inventory report when Amazon cannot build the usual one', async () => {
+    db.jobs.push({ id: 'f', connectionId: 'c1', specKey: 'fba_stock', startDate: '2026-12-27', endDate: '2026-12-27', status: 'PENDING', attempts: 1, checks: 0, alt: false, reportId: 'R-F', createdAt: now });
+    const types: string[] = [];
+    const amazon = vi.fn(async (_u: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'POST') { types.push((JSON.parse(String(init.body)) as { reportType: string }).reportType); return reply({ reportId: 'R-F2' }); }
+      return reply({ processingStatus: 'FATAL' });
+    });
+    await runSpWorker(60_000, amazon as unknown as typeof fetch, now);
+    expect(types).toEqual(['GET_FBA_MYI_ALL_INVENTORY_DATA']);
+    await runSpWorker(60_000, amazon as unknown as typeof fetch, now);
+    expect(db.jobs[0].status).toBe('FAILED');
   });
 });

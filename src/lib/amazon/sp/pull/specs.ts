@@ -13,6 +13,8 @@ export interface SpSpec {
   kind: SpKind;
   /** Amazon's report type; null for the two settlement steps, which list and download reports Amazon makes by itself. */
   reportType: string | null;
+  /** A second report type to try when Amazon cannot build the first (FATAL). Same columns. */
+  altReportType?: string;
   format: 'json' | 'tsv';
   /** Extra options Amazon wants for this report; `alt` is the second try (vendor: the sourcing view). */
   options?: (alt: boolean) => Record<string, string>;
@@ -24,7 +26,7 @@ export const SP_SPECS: SpSpec[] = [
   { key: 'sales_traffic', kind: 'seller', reportType: 'GET_SALES_AND_TRAFFIC_REPORT', format: 'json', options: () => ({ dateGranularity: 'DAY', asinGranularity: 'CHILD' }) },
   { key: 'sales_days', kind: 'seller', reportType: 'GET_SALES_AND_TRAFFIC_REPORT', format: 'json', options: () => ({ dateGranularity: 'DAY', asinGranularity: 'PARENT' }) },
   { key: 'orders', kind: 'seller', reportType: 'GET_FLAT_FILE_ALL_ORDERS_DATA_BY_LAST_UPDATE_GENERAL', format: 'tsv' },
-  { key: 'fba_stock', kind: 'seller', reportType: 'GET_FBA_MYI_UNSUPPRESSED_INVENTORY_DATA', format: 'tsv' },
+  { key: 'fba_stock', kind: 'seller', reportType: 'GET_FBA_MYI_UNSUPPRESSED_INVENTORY_DATA', altReportType: 'GET_FBA_MYI_ALL_INVENTORY_DATA', format: 'tsv' },
   { key: 'listings', kind: 'seller', reportType: 'GET_MERCHANT_LISTINGS_ALL_DATA', format: 'tsv' },
   { key: 'fba_returns', kind: 'seller', reportType: 'GET_FBA_FULFILLMENT_CUSTOMER_RETURNS_DATA', format: 'tsv' },
   { key: 'mfn_returns', kind: 'seller', reportType: 'GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE', format: 'tsv' },
@@ -51,7 +53,8 @@ export const BACKFILL_DAYS = 30;      // sales by product needs one report per d
 export const RETURNS_BACKFILL_DAYS = 60;
 export const VENDOR_BACKFILL_DAYS = 56;
 export const VENDOR_WINDOW_DAYS = 14; // Amazon's limit for day-by-day vendor reports
-export const SETTLEMENT_SCAN_DAYS = 90;
+export const SETTLEMENT_SCAN_DAYS = 85;  // Amazon refuses to list reports made more than 90 days ago
+export const VENDOR_LAG_DAYS = 3;        // Amazon cannot build a vendor report for the most recent days (it answers FATAL)
 export const KEEP_DAYS = 400;         // 13 months
 export const KEEP_STOCK_DAYS = 120;
 
@@ -71,9 +74,10 @@ export function planJobs(kind: SpKind, dataDay: string, mode: 'daily' | 'backfil
   const today = addDays(dataDay, 1);
   const back = (n: number) => addDays(dataDay, -(n - 1));
   if (kind === 'vendor') {
-    const from = back(mode === 'backfill' ? VENDOR_BACKFILL_DAYS : VENDOR_REPULL_DAYS);
+    const to = addDays(dataDay, -VENDOR_LAG_DAYS);
+    const from = addDays(to, -((mode === 'backfill' ? VENDOR_BACKFILL_DAYS : VENDOR_REPULL_DAYS) - 1));
     return (['vendor_sales', 'vendor_traffic', 'vendor_inventory'] as const)
-      .flatMap((specKey) => windows(from, dataDay, VENDOR_WINDOW_DAYS).map((w) => ({ specKey, ...w })));
+      .flatMap((specKey) => windows(from, to, VENDOR_WINDOW_DAYS).map((w) => ({ specKey, ...w })));
   }
   const first = mode === 'backfill';
   return [
@@ -95,7 +99,7 @@ export function reportRequest(spec: SpSpec, marketplaceId: string, startDate: st
   const endOfDay = new Date(`${endDate}T23:59:59Z`);
   const latest = new Date(now.getTime() - 2 * 60_000);
   const body: Record<string, unknown> = {
-    reportType: spec.reportType,
+    reportType: alt && spec.altReportType ? spec.altReportType : spec.reportType,
     marketplaceIds: [marketplaceId],
     dataStartTime: `${startDate}T00:00:00Z`,
     dataEndTime: (endOfDay > latest ? latest : endOfDay).toISOString().replace(/\.\d{3}Z$/, 'Z'),
