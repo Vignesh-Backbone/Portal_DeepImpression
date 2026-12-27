@@ -20,7 +20,8 @@ const pc = (v: number) => `${Math.round(v * 100)}%`;
 // ── plan vs achievement ──────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface PlanRow { platform: string; qty: number | null; value: number | null; adSpend: number | null; refQty: number; refValue: number }
-export interface PlanSheet { id: string; name: string; brand: string; rows: PlanRow[] }
+/** `url` is set when the plan is not a Google Sheet: a plan the brand approved in Planning. */
+export interface PlanSheet { id: string; name: string; brand: string; rows: PlanRow[]; url?: string }
 export interface PlanLine { platform: string; planValue: number | null; planQty: number | null; value: number; qty: number; lastMonthValue: number }
 export type PlanStatus = 'no_sheet' | 'not_entered' | 'ahead' | 'on_track' | 'behind' | 'far_behind';
 export interface PlanView {
@@ -77,7 +78,7 @@ export function planFor(b: BrandView, sheet: PlanSheet | null, today: string): P
   const upTo = b.platforms.reduce((m, p) => (p.to > m && p.to >= monthStart ? p.to : m), '');   // the latest day of this month with figures
   const done = upTo ? daysBetween(monthStart, upTo) + 1 : 0, pace = done / daysInMonth, daysLeft = daysInMonth - done;
   const achievedValue = b.cur.revenue, achievedQty = b.cur.units;
-  const base = { sheetUrl: sheet ? `https://docs.google.com/spreadsheets/d/${sheet.id}/edit` : null, pace, daysLeft, adSpend: b.cur.adSpend };
+  const base = { sheetUrl: sheet ? sheet.url ?? `https://docs.google.com/spreadsheets/d/${sheet.id}/edit` : null, pace, daysLeft, adSpend: b.cur.adSpend };
   const names = [...new Set([...(sheet?.rows ?? []).map((r) => r.platform), ...b.platforms.map((p) => p.platform)])];
   const lines: PlanLine[] = names.map((platform) => {
     const rows = (sheet?.rows ?? []).filter((r) => norm(r.platform) === norm(platform)), p = b.platforms.find((x) => norm(x.platform) === norm(platform));

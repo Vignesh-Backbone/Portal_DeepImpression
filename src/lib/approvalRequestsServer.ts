@@ -36,7 +36,7 @@ export const UNANSWERED = { AND: [{ OR: [{ decision: null }, { decision: { isSet
 /** What the portal shows for one request (never the token or the code). */
 export function publicView(r: Awaited<ReturnType<typeof prisma.approvalRequest.findFirstOrThrow>>, createdBy: string | null) {
   return {
-    id: r.id, clientId: r.clientId, title: r.title, details: r.details, files: filesOf(r.files).map((f, i) => ({ i, name: f.name, mime: f.mime, size: f.size })),
+    id: r.id, clientId: r.clientId, kind: r.kind ?? null, title: r.title, details: r.details, files: filesOf(r.files).map((f, i) => ({ i, name: f.name, mime: f.mime, size: f.size })),
     sentToName: r.sentToName, sentToEmail: r.sentToEmail, sentToPhone: r.sentToPhone,
     createdAt: r.createdAt, expiresAt: r.expiresAt, revokedAt: r.revokedAt, firstViewedAt: r.firstViewedAt, viewCount: r.viewCount,
     decision: r.decision, decidedAt: r.decidedAt, comment: r.comment,

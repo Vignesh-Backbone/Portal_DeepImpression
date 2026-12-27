@@ -42,7 +42,7 @@ export function tabRows(tabs: unknown, name: string): Record<string, unknown>[] 
   return t.slice(1).filter(Array.isArray).map((r) => Object.fromEntries(head.map((h, i) => [h, (r as unknown[])[i]])));
 }
 
-interface Line { date: string; platform: string; sku: string; product: string; revenue: number; units: number; orders: number; adSpend: number; adSales: number; profit: number | null; stock: number | null }
+export interface Line { date: string; platform: string; sku: string; product: string; revenue: number; units: number; orders: number; adSpend: number; adSales: number; profit: number | null; stock: number | null }
 
 /** Every day/platform/SKU line of one brand. A later run's figure for the same day replaces an earlier one. */
 export function mergeLines(deltas: DeltaRow[]): Line[] {
