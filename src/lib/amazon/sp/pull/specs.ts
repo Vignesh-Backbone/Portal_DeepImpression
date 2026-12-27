@@ -1,0 +1,103 @@
+import { addDays, windows } from '../../rows';
+import type { SpKind } from '../config';
+
+// Which Amazon reports Desk asks for, for a seller account and for a vendor account, and for which days.
+// Nothing here talks to Amazon or the database: it only plans.
+
+export type SpecKey =
+  | 'sales_traffic' | 'orders' | 'fba_stock' | 'listings' | 'fba_returns' | 'mfn_returns' | 'settlement_scan' | 'settlement'
+  | 'vendor_sales' | 'vendor_traffic' | 'vendor_inventory';
+
+export interface SpSpec {
+  key: SpecKey;
+  kind: SpKind;
+  /** Amazon's report type; null for the two settlement steps, which list and download reports Amazon makes by itself. */
+  reportType: string | null;
+  format: 'json' | 'tsv';
+  /** Extra options Amazon wants for this report; `alt` is the second try (vendor: the sourcing view). */
+  options?: (alt: boolean) => Record<string, string>;
+}
+
+const vendorOptions = (alt: boolean) => ({ reportPeriod: 'DAY', distributorView: alt ? 'SOURCING' : 'MANUFACTURING', sellingProgram: 'RETAIL' });
+
+export const SP_SPECS: SpSpec[] = [
+  { key: 'sales_traffic', kind: 'seller', reportType: 'GET_SALES_AND_TRAFFIC_REPORT', format: 'json', options: () => ({ dateGranularity: 'DAY', asinGranularity: 'CHILD' }) },
+  { key: 'orders', kind: 'seller', reportType: 'GET_FLAT_FILE_ALL_ORDERS_DATA_BY_LAST_UPDATE_GENERAL', format: 'tsv' },
+  { key: 'fba_stock', kind: 'seller', reportType: 'GET_FBA_MYI_UNSUPPRESSED_INVENTORY_DATA', format: 'tsv' },
+  { key: 'listings', kind: 'seller', reportType: 'GET_MERCHANT_LISTINGS_ALL_DATA', format: 'tsv' },
+  { key: 'fba_returns', kind: 'seller', reportType: 'GET_FBA_FULFILLMENT_CUSTOMER_RETURNS_DATA', format: 'tsv' },
+  { key: 'mfn_returns', kind: 'seller', reportType: 'GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE', format: 'tsv' },
+  { key: 'settlement_scan', kind: 'seller', reportType: null, format: 'tsv' },
+  { key: 'settlement', kind: 'seller', reportType: null, format: 'tsv' },
+  { key: 'vendor_sales', kind: 'vendor', reportType: 'GET_VENDOR_SALES_REPORT', format: 'json', options: vendorOptions },
+  { key: 'vendor_traffic', kind: 'vendor', reportType: 'GET_VENDOR_TRAFFIC_REPORT', format: 'json', options: () => ({ reportPeriod: 'DAY' }) },
+  { key: 'vendor_inventory', kind: 'vendor', reportType: 'GET_VENDOR_INVENTORY_REPORT', format: 'json', options: vendorOptions },
+];
+export const SP_SPEC_BY_KEY = new Map(SP_SPECS.map((s) => [s.key as string, s]));
+export const SETTLEMENT_REPORT_TYPE = 'GET_V2_SETTLEMENT_REPORT_DATA_FLAT_FILE_V2';
+
+/** The store's own clock: Amazon's days and the hour-of-day heatmap follow it. */
+export const STORE_TIMEZONE: Record<string, string> = {
+  IN: 'Asia/Kolkata', AE: 'Asia/Dubai', SA: 'Asia/Riyadh', UK: 'Europe/London', US: 'America/Los_Angeles',
+};
+export const timezoneFor = (country: string) => STORE_TIMEZONE[country] ?? 'UTC';
+
+export const SALES_REPULL_DAYS = 3;   // Amazon keeps correcting sales and traffic for about 72 hours
+export const ORDERS_REPULL_DAYS = 3;
+export const RETURNS_REPULL_DAYS = 7;
+export const VENDOR_REPULL_DAYS = 7;  // vendor numbers arrive up to 3 days late
+export const BACKFILL_DAYS = 30;      // sales by product needs one report per day, so the first history is a month
+export const RETURNS_BACKFILL_DAYS = 60;
+export const VENDOR_BACKFILL_DAYS = 56;
+export const VENDOR_WINDOW_DAYS = 14; // Amazon's limit for day-by-day vendor reports
+export const SETTLEMENT_SCAN_DAYS = 90;
+export const KEEP_DAYS = 400;         // 13 months
+export const KEEP_STOCK_DAYS = 120;
+
+export interface JobPlan { specKey: SpecKey; startDate: string; endDate: string }
+
+const eachDay = (from: string, to: string): string[] => {
+  const out: string[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
+  return out;
+};
+
+/**
+ * What to ask for. `dataDay` is yesterday on the store's calendar; `days` is how far back the day-by-day reports go
+ * (3 every morning, 30 the first time). Snapshots (stock, catalogue) are dated today.
+ */
+export function planJobs(kind: SpKind, dataDay: string, mode: 'daily' | 'backfill'): JobPlan[] {
+  const today = addDays(dataDay, 1);
+  const back = (n: number) => addDays(dataDay, -(n - 1));
+  if (kind === 'vendor') {
+    const from = back(mode === 'backfill' ? VENDOR_BACKFILL_DAYS : VENDOR_REPULL_DAYS);
+    return (['vendor_sales', 'vendor_traffic', 'vendor_inventory'] as const)
+      .flatMap((specKey) => windows(from, dataDay, VENDOR_WINDOW_DAYS).map((w) => ({ specKey, ...w })));
+  }
+  const first = mode === 'backfill';
+  return [
+    ...eachDay(back(first ? BACKFILL_DAYS : SALES_REPULL_DAYS), dataDay).reverse().map((d) => ({ specKey: 'sales_traffic' as const, startDate: d, endDate: d })),
+    { specKey: 'orders', startDate: back(first ? BACKFILL_DAYS : ORDERS_REPULL_DAYS), endDate: today },
+    { specKey: 'listings', startDate: today, endDate: today },
+    { specKey: 'fba_stock', startDate: today, endDate: today },
+    ...windows(back(first ? RETURNS_BACKFILL_DAYS : RETURNS_REPULL_DAYS), dataDay, 30).flatMap((w) => [
+      { specKey: 'fba_returns' as const, ...w }, { specKey: 'mfn_returns' as const, ...w },
+    ]),
+    { specKey: 'settlement_scan', startDate: addDays(today, -SETTLEMENT_SCAN_DAYS), endDate: today },
+  ];
+}
+
+/** The body of Amazon's "create report" call. The end is never in the future: Amazon refuses that. */
+export function reportRequest(spec: SpSpec, marketplaceId: string, startDate: string, endDate: string, alt: boolean, now = new Date()): Record<string, unknown> {
+  const endOfDay = new Date(`${endDate}T23:59:59Z`);
+  const latest = new Date(now.getTime() - 2 * 60_000);
+  const body: Record<string, unknown> = {
+    reportType: spec.reportType,
+    marketplaceIds: [marketplaceId],
+    dataStartTime: `${startDate}T00:00:00Z`,
+    dataEndTime: (endOfDay > latest ? latest : endOfDay).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+  };
+  const options = spec.options?.(alt);
+  if (options) body.reportOptions = options;
+  return body;
+}

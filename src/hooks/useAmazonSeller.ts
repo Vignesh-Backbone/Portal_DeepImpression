@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 export interface SellerConnection {
   id: string; sellingPartnerId: string; country: string; kind: 'seller' | 'vendor'; clientId: string | null; clientName: string | null;
   consentAt: string; daysLeft: number; state: 'ok' | 'warn' | 'expired'; lastCheckedAt: string | null; lastError: string | null;
+  data: { syncedAt: string | null; error: string | null; started: boolean; waiting: number; failed: number; lastFailure: string | null };
 }
 
 export interface SellerSetup {
@@ -60,6 +61,18 @@ export function useDisconnectSeller() {
   return useMutation({
     mutationFn: (id: string) => api(`/api/amazon/sp/connections/${id}`, { method: 'DELETE' }),
     onSuccess: () => { toast.success('Seller account disconnected'); void qc.invalidateQueries({ queryKey: KEY }); },
+    onError: (e) => toast.error((e as Error).message),
+  });
+}
+
+export function usePullSeller() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<{ queued: number; submitted: number; saved: number; failed: number }>(`/api/amazon/sp/connections/${id}/pull`, { method: 'POST' }),
+    onSuccess: (r) => {
+      toast.success(`Asked Amazon for ${r.submitted} report${r.submitted === 1 ? '' : 's'}`, { description: 'Amazon builds them in the background. The numbers arrive over the next hour or two.' });
+      void qc.invalidateQueries({ queryKey: KEY });
+    },
     onError: (e) => toast.error((e as Error).message),
   });
 }

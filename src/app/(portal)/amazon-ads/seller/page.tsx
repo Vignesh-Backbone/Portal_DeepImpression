@@ -5,11 +5,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
-import { AlertTriangle, Copy, Link2, Loader2, PlugZap, Unplug } from 'lucide-react';
+import { AlertTriangle, Copy, Link2, Loader2, PlugZap, RefreshCw, Unplug } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
 import { useClients } from '@/hooks/useClients';
-import { useDisconnectSeller, useLinkSeller, useSellerInvite, useSellerSetup, useTestSeller } from '@/hooks/useAmazonSeller';
+import { useDisconnectSeller, useLinkSeller, usePullSeller, useSellerInvite, useSellerSetup, useTestSeller } from '@/hooks/useAmazonSeller';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Card, CardBody } from '@/components/ui/Card';
 
@@ -38,6 +38,7 @@ export default function AmazonSellerPage() {
   const clients = useClients();
   const invite = useSellerInvite();
   const test = useTestSeller();
+  const pull = usePullSeller();
   const link = useLinkSeller();
   const disconnect = useDisconnectSeller();
 
@@ -101,13 +102,14 @@ export default function AmazonSellerPage() {
           : !s?.connections.length ? <CardBody className="text-sm text-zinc-500">None yet. A seller account appears here as soon as a brand uses its link.</CardBody>
           : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] text-sm">
+              <table className="w-full min-w-[960px] text-sm">
                 <thead className="text-xs text-zinc-500">
                   <tr className="border-b border-black/10 dark:border-white/10">
                     <th className="px-4 py-2.5 text-left font-medium">Seller</th>
                     <th className="px-3 py-2.5 text-left font-medium">Client</th>
                     <th className="px-3 py-2.5 text-left font-medium">Authorised</th>
                     <th className="px-3 py-2.5 text-left font-medium">Status</th>
+                    <th className="px-3 py-2.5 text-left font-medium">Data</th>
                     <th className="px-3 py-2.5" />
                   </tr>
                 </thead>
@@ -130,8 +132,16 @@ export default function AmazonSellerPage() {
                           : c.lastCheckedAt ? <span className="text-emerald-600 dark:text-emerald-400">Working · tested {format(new Date(c.lastCheckedAt), 'd MMM, HH:mm')}</span>
                           : <span className="text-zinc-500">Not tested yet</span>}
                       </td>
+                      <td className="px-3 py-3 text-xs">
+                        {c.data.error ? <span className="flex items-start gap-1 text-rose-600 dark:text-rose-400"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" /> {c.data.error}</span>
+                          : c.data.syncedAt ? <span className="text-emerald-600 dark:text-emerald-400">Last rows {format(new Date(c.data.syncedAt), 'd MMM, HH:mm')}</span>
+                          : <span className="text-zinc-500">{c.data.started ? 'Waiting for Amazon' : 'Starts at the next half hour'}</span>}
+                        {c.data.waiting > 0 && <span className="block text-zinc-500">{c.data.waiting} report{c.data.waiting === 1 ? '' : 's'} still to come</span>}
+                        {c.data.failed > 0 && !c.data.error && <span className="block text-amber-600 dark:text-amber-400" title={c.data.lastFailure ?? undefined}>{c.data.failed} could not be read</span>}
+                      </td>
                       <td className="px-3 py-3">
                         <div className="flex justify-end gap-2">
+                          <button type="button" className={BTN} disabled={pull.isPending} onClick={() => pull.mutate(c.id)}>{pull.isPending && pull.variables === c.id ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />} Pull now</button>
                           <button type="button" className={BTN} disabled={test.isPending} onClick={() => test.mutate(c.id)}>{test.isPending && test.variables === c.id ? <Loader2 className="size-3.5 animate-spin" /> : <PlugZap className="size-3.5" />} Test</button>
                           <button type="button" className={BTN} disabled={disconnect.isPending} onClick={() => { if (window.confirm(`Disconnect seller ${c.sellingPartnerId}? Desk stops reading it. The brand would need a new link to connect again.`)) disconnect.mutate(c.id); }}><Unplug className="size-3.5" /> Disconnect</button>
                         </div>
