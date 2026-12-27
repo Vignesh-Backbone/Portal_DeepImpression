@@ -32,7 +32,12 @@ export const PO_CLIENT_IDS: readonly string[] = ['c1bv0fxbb6shr72k1urzgchw9']; /
 
 /** The WhatsApp groups whose files (invoices, GRNs, delivery proofs) Desk takes in, and the client each belongs to
  *  (Vineeth, 27 Dec 2026). Files from any other group are not taken. */
-export const WA_PO_GROUPS: Readonly<Record<string, string>> = { '120363431647670345@g.us': 'c1bv0fxbb6shr72k1urzgchw9' }; // Sri Krishna Sweets operations group
+const SKS = 'c1bv0fxbb6shr72k1urzgchw9';
+export const WA_PO_GROUPS: Readonly<Record<string, string>> = {
+  '120363431647670345@g.us': SKS, // Sri Krishna Sweets operations group
+  '120363433925245263@g.us': SKS, // the older Sri Krishna Sweets group (Vk SKS)
+  '120363433028537858@g.us': SKS, // the group where Vineeth asked for the Flipkart POs, invoices and GRNs (24 Dec 2026)
+};
 export type WaKind = 'INVOICE' | 'GRN' | 'POD' | 'PO' | 'OTHER' | 'UNREAD' | 'NO_FILE';
 export const WA_KIND_LABEL: Record<WaKind, string> = { INVOICE: 'Invoice', GRN: 'GRN', POD: 'Delivery proof', PO: 'Purchase order', OTHER: 'Other document', UNREAD: 'Could not be read', NO_FILE: 'No file received' };
 /** What Desk read from a WhatsApp file. Nothing here is saved on a PO until a person confirms it. */
