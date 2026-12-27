@@ -2722,6 +2722,32 @@ model FlipkartPo {
   @@index([clientId])
 }
 
+/// A file that came in a marketplace WhatsApp group (an invoice, a GRN, a delivery proof), read by Desk and waiting
+/// for the team to put it on its PO. Sent by the n8n WhatsApp workflow to /api/flipkart-pos/whatsapp.
+model PoWaFile {
+  id         String   @id @default(cuid()) @map("_id")
+  messageId  String   // the WhatsApp message: the same one sent again is ignored
+  groupId    String
+  clientId   String?
+  sender     String?
+  caption    String?
+  sentAt     DateTime
+  fileId     String?  // on Drive; none = the listener passed no file
+  fileName   String?
+  mime       String?
+  size       Int?
+  kind       String   // INVOICE | GRN | POD | PO | OTHER | UNREAD (could not be read) | NO_FILE
+  read       Json?    // { poNo, invoiceNo, invoiceDate, invoiceValue, units, grnNo, grnDate, grnValue }: what Desk read from it
+  poId       String?  // the PO it reads as, or the one it was put on
+  status     String   @default("NEW") // NEW | DONE | DISMISSED
+  doneByName String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([status])
+  @@index([messageId])
+}
+
 /// One record: whom at Flipkart Minutes an overdue payment is escalated to.
 model FlipkartPoSettings {
   id            String   @id @map("_id") // "singleton"

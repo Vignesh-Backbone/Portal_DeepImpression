@@ -30,6 +30,14 @@ export const PO_PEOPLE: readonly string[] = [AFAQ, WASEEM, 'cbsdang7pee2e9bgyb6i
  *  Another client that starts taking marketplace POs is one more id here. */
 export const PO_CLIENT_IDS: readonly string[] = ['c1bv0fxbb6shr72k1urzgchw9']; // Shrikrishna Sweets
 
+/** The WhatsApp groups whose files (invoices, GRNs, delivery proofs) Desk takes in, and the client each belongs to
+ *  (Vineeth, 27 Dec 2026). Files from any other group are not taken. */
+export const WA_PO_GROUPS: Readonly<Record<string, string>> = { '120363431647670345@g.us': 'c1bv0fxbb6shr72k1urzgchw9' }; // Sri Krishna Sweets operations group
+export type WaKind = 'INVOICE' | 'GRN' | 'POD' | 'PO' | 'OTHER' | 'UNREAD' | 'NO_FILE';
+export const WA_KIND_LABEL: Record<WaKind, string> = { INVOICE: 'Invoice', GRN: 'GRN', POD: 'Delivery proof', PO: 'Purchase order', OTHER: 'Other document', UNREAD: 'Could not be read', NO_FILE: 'No file received' };
+/** What Desk read from a WhatsApp file. Nothing here is saved on a PO until a person confirms it. */
+export interface WaRead { poNo: string | null; invoiceNo: string | null; invoiceDate: string | null; invoiceValue: number | null; units: number | null; grnNo: string | null; grnDate: string | null; grnValue: number | null }
+
 /** Where a PO opens: on its client's page when that page has the tab, else on the page of all POs. */
 export const poLink = (p: { id: string; clientId?: string | null }) =>
   p.clientId && PO_CLIENT_IDS.includes(p.clientId) ? `/clients/${p.clientId}?tab=pos&po=${p.id}` : `/flipkart-pos?po=${p.id}`;
