@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { finishComment, planTaskFinish } from './taskCloseLoop';
+import { finishComment, finishSteps, planTaskFinish } from './taskCloseLoop';
 import { registerMcpTools } from './mcpTools';
 
 describe('planTaskFinish', () => {
@@ -62,6 +62,14 @@ describe('finish_task_work tool', () => {
     await tool({ id: 'u2', role: 'EMPLOYEE' })({ id: 'abc', summary: 'Done' });
     expect(calls[0].url).toBe('https://desk.test/api/tasks/abc');
     expect(calls[2].body).toEqual({ status: 'INTERNAL_REVIEW' });
+  });
+  it('a team member never skips a stage: To Do goes through In Progress', async () => {
+    expect(finishSteps('TO_DO', 'INTERNAL_REVIEW', false)).toEqual(['IN_PROGRESS', 'INTERNAL_REVIEW']);
+    expect(finishSteps('TO_DO', 'DONE', true)).toEqual(['DONE']);
+    mockFetch({ id: 'abc', humanId: 'TASK-1', title: 'T', status: 'TO_DO' });
+    const res = await tool({ id: 'u2', role: 'EMPLOYEE' })({ id: 'abc', summary: 'Done' });
+    expect(calls.slice(2).map((c) => c.body)).toEqual([{ status: 'IN_PROGRESS' }, { status: 'INTERNAL_REVIEW' }]);
+    expect(JSON.parse(res.content[0].text).movedTo).toBe('Internal Review');
   });
   it('a closed task is left alone: no note, no move', async () => {
     mockFetch({ id: 'abc', humanId: 'TASK-1', title: 'T', status: 'CLOSED' });

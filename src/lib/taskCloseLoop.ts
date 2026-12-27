@@ -48,3 +48,11 @@ export function finishComment(summary: string, link?: string): string {
   const s = summary.trim();
   return `Done through Claude: ${s}${link?.trim() ? `\nOutput: ${link.trim()}` : ''}`;
 }
+
+// The stages to pass through, in order. Admins may jump; everyone else moves one step at a time (the API refuses a skip).
+export function finishSteps(from: string, to: FinishTarget, isAdmin: boolean): FinishStatus[] {
+  const a = FINISH_ORDER.indexOf(from as FinishStatus);
+  const b = FINISH_ORDER.indexOf(to);
+  if (isAdmin || a < 0) return [to];
+  return FINISH_ORDER.slice(a + 1, b + 1) as FinishStatus[];
+}

@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { finishComment, finishLabel, planTaskFinish } from './taskCloseLoop';
+import { finishComment, finishLabel, finishSteps, planTaskFinish } from './taskCloseLoop';
 
 // Short form of the Backbone AMS playbook (the full text comes back with each Amazon read).
 const PLAYBOOK_HINT = 'Backbone AMS playbook: negate search terms/targets with spend and no order (~10+ clicks, or spend above the '
@@ -301,7 +301,7 @@ export function registerMcpTools(server: McpServer, ctx: DeskContext) {
   server.tool(
     'update_task_status',
     'Move a task through the pipeline: TO_DO -> IN_PROGRESS -> INTERNAL_REVIEW -> CLIENT_REVIEW -> DONE -> CLOSED. '
-    + 'Non-admin tokens can only move one step forward at a time, or any number of steps backward. '
+    + 'Non-admins can only move one step forward at a time, or any number of steps backward (Desk refuses a skip). '
     + 'A task blocked by an unfinished dependency cannot move to IN_PROGRESS. '
     + 'Moving to CLOSED requires actualMinutes (total minutes actually spent).',
     {
@@ -419,8 +419,14 @@ export function registerMcpTools(server: McpServer, ctx: DeskContext) {
         let movedTo: string | null = null;
         let note = plan.kind === 'none' ? plan.reason : '';
         if (plan.kind === 'status') {
-          await desk.patch(`/api/tasks/${task.id}`, { status: plan.to });
-          movedTo = finishLabel(plan.to);
+          for (const step of finishSteps(task.status, plan.to, ctx.user?.role === 'ADMIN')) {
+            try { await desk.patch(`/api/tasks/${task.id}`, { status: step }); movedTo = finishLabel(step); }
+            catch (e) {
+              const why = e instanceof DeskApiError ? e.message : String(e);
+              note = `The note is posted, but the task could not move to ${finishLabel(step)}: ${why}`;
+              break;
+            }
+          }
         } else if (plan.kind === 'part') {
           await desk.post(`/api/tasks/${task.id}/part`, { done: true });
           note = 'Your part is marked done. The task moves to Internal Review when every part is done.';
