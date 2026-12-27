@@ -200,6 +200,13 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
           )}
         </div>
 
+        {client.amazon && (
+          <Link href={`/client/amazon${q}`} className="group mt-4 flex items-center justify-between gap-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition hover:border-[#2B246D]/40 hover:shadow-md">
+            <span><span className="block text-lg font-semibold text-gray-900">Amazon</span><span className="mt-1 block text-sm text-gray-600">Your sales, orders, returns and products, straight from your Amazon account and refreshed every day. Each table can be downloaded.</span></span>
+            <ArrowRight className="h-4 w-4 shrink-0 text-gray-400 transition group-hover:translate-x-1 group-hover:text-[#2B246D]" />
+          </Link>
+        )}
+
         {po && (<>
           <div className="mt-10 flex items-baseline justify-between"><h2 className="text-sm font-semibold text-gray-900">Purchase orders to payment</h2><Link href={`/client/orders${q}`} className="text-sm text-[#2B246D] hover:underline">See every order</Link></div>
           <Link href={`/client/orders${q}`} className="mt-3 block rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition hover:border-[#2B246D]/40 hover:shadow-md">

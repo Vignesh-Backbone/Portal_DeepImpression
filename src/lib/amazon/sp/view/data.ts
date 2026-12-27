@@ -1,0 +1,133 @@
+import { prisma } from '@/lib/prisma';
+import { addDays, todayIn } from '../../rows';
+import { marketplaceFor } from '../config';
+import { timezoneFor } from '../pull/specs';
+import { CURRENCY, change, eachDay, orderState, plainReason, rangeOf, share, sumOf, topBy, type Range, type Sums } from './shape';
+
+// Reads what the daily pulls stored and shapes it for the client's Amazon page and its downloads. Read-only.
+
+export interface AmazonAccount { id: string; kind: 'seller' | 'vendor'; country: string; label: string; currency: string; syncedAt: Date | null; historyFrom: string | null }
+
+/** The Amazon accounts of one client that this login may see (a login limited to "UAE" sees only that store). */
+export async function accountsOf(clientId: string, regions: string[] = []): Promise<AmazonAccount[]> {
+  const rows = await prisma.amazonSellerConnection.findMany({ where: { clientId }, orderBy: { createdAt: 'asc' }, select: { id: true, country: true, accountType: true, dataSyncedAt: true, dataBackfilledAt: true } });
+  return rows.map((r) => {
+    const place = marketplaceFor(r.country)?.label ?? r.country, kind = r.accountType === 'vendor' ? 'vendor' as const : 'seller' as const;
+    return { id: r.id, kind, country: r.country, place, label: `Amazon ${place} · ${kind === 'vendor' ? 'Vendor' : 'Seller'}`, currency: CURRENCY[r.country] ?? 'USD', syncedAt: r.dataSyncedAt, historyFrom: r.dataBackfilledAt ? addDays(r.dataBackfilledAt.toISOString().slice(0, 10), -30) : null };
+  }).filter((a) => !regions.length || regions.includes(a.place)).map(({ place: _place, ...a }) => a);
+}
+
+export const todayFor = (a: Pick<AmazonAccount, 'country'>, now = new Date()) => todayIn(timezoneFor(a.country), now);
+
+export interface DayPoint extends Sums { date: string }
+export interface ProductLine { asin: string; name: string | null; sku: string | null; units: number; revenue: number; sessions: number; pageViews: number; conversion: number | null; buyBox: number | null; price: number | null; stock: number | null; inbound: number | null }
+export interface OrderRow { date: string; orderId: string; sku: string; asin: string | null; name: string | null; qty: number; amount: number; status: string; state: ReturnType<typeof orderState>; channel: string; place: string }
+export interface ReturnLine { date: string; orderId: string | null; sku: string | null; asin: string | null; name: string | null; qty: number; reason: string; channel: string; disposition: string | null }
+
+export interface SellerView {
+  kind: 'seller'; range: Range; now: Sums; before: Sums; delta: Record<keyof Sums, number | null>; conversion: number | null; days: DayPoint[]; daysWithData: number;
+  products: ProductLine[];
+  orders: { count: number; cancelled: number; pending: number; units: number; value: number; fba: number; business: number; states: { name: string; qty: number; value: number }[]; hours: number[]; rows: OrderRow[] };
+  returns: { units: number; rate: number | null; reasons: { name: string; qty: number }[]; rows: ReturnLine[] };
+  stockDay: string | null;
+}
+
+const catalogue = async (connectionId: string) => {
+  const items = await prisma.amazonSpProduct.findMany({ where: { connectionId }, select: { sku: true, asin: true, name: true, price: true } });
+  const byAsin = new Map<string, { name: string | null; sku: string; price: number | null }>(), bySku = new Map<string, { name: string | null; asin: string | null }>();
+  for (const p of items) {
+    bySku.set(p.sku, { name: p.name, asin: p.asin });
+    if (p.asin && !byAsin.has(p.asin)) byAsin.set(p.asin, { name: p.name, sku: p.sku, price: p.price });
+  }
+  return { byAsin, bySku };
+};
+
+async function latestStock(connectionId: string, kind: 'F' | 'V') {
+  const last = await prisma.amazonSpStock.findFirst({ where: { connectionId, kind }, orderBy: { date: 'desc' }, select: { date: true } });
+  if (!last) return { day: null as string | null, rows: [] as { sku: string; asin: string | null; fulfillable: number; unsellable: number; inbound: number; total: number; value: number | null }[] };
+  const rows = await prisma.amazonSpStock.findMany({ where: { connectionId, kind, date: last.date }, select: { sku: true, asin: true, fulfillable: true, unsellable: true, inbound: true, total: true, value: true } });
+  return { day: last.date, rows };
+}
+
+/** Everything the seller page shows. `full` loads every order and return line for a download instead of the newest few. */
+export async function sellerView(a: AmazonAccount, rangeKey: string | null | undefined, now = new Date(), full = false): Promise<SellerView> {
+  const range = rangeOf(rangeKey, todayFor(a, now)), id = a.id, inRange = { gte: range.from, lte: range.to };
+  const [totals, byAsin, cat, stock, lines, returned] = await Promise.all([
+    prisma.amazonSpDaily.findMany({ where: { connectionId: id, kind: 'ST', asin: '*', date: { gte: range.prevFrom, lte: range.to } }, select: { date: true, units: true, revenue: true, orderItems: true, sessions: true, pageViews: true } }),
+    prisma.amazonSpDaily.groupBy({ by: ['asin'], where: { connectionId: id, kind: 'ST', asin: { not: '*' }, date: inRange }, _sum: { units: true, revenue: true, sessions: true, pageViews: true }, _avg: { buyBox: true } }),
+    catalogue(id), latestStock(id, 'F'),
+    prisma.amazonSpOrderLine.findMany({ where: { connectionId: id, date: inRange }, orderBy: { purchasedAt: 'desc' }, take: 50_000, select: { date: true, hour: true, orderId: true, sku: true, asin: true, qty: true, price: true, status: true, channel: true, state: true, city: true, b2b: true } }),
+    prisma.amazonSpReturn.findMany({ where: { connectionId: id, date: inRange }, orderBy: { date: 'desc' }, take: 20_000 }),
+  ]);
+
+  const cur = totals.filter((t) => t.date >= range.from), sums = sumOf(cur), before = sumOf(totals.filter((t) => t.date < range.from));
+  const byDay = new Map(cur.map((t) => [t.date, t]));
+  const days = eachDay(range.from, range.to).map((date) => ({ date, ...sumOf(byDay.has(date) ? [byDay.get(date)!] : []) }));
+
+  const stockByAsin = new Map<string, { stock: number; inbound: number }>();
+  for (const s of stock.rows) { const k = s.asin ?? s.sku, e = stockByAsin.get(k) ?? { stock: 0, inbound: 0 }; e.stock += s.fulfillable; e.inbound += s.inbound; stockByAsin.set(k, e); }
+  const products: ProductLine[] = byAsin.map((p) => {
+    const c = cat.byAsin.get(p.asin), s = stockByAsin.get(p.asin), units = p._sum.units ?? 0, sessions = p._sum.sessions ?? 0;
+    return { asin: p.asin, name: c?.name ?? null, sku: c?.sku ?? null, units, revenue: Math.round((p._sum.revenue ?? 0) * 100) / 100, sessions, pageViews: p._sum.pageViews ?? 0, conversion: share(units, sessions), buyBox: p._avg.buyBox ?? null, price: c?.price ?? null, stock: s?.stock ?? null, inbound: s?.inbound ?? null };
+  }).sort((x, y) => y.revenue - x.revenue || y.sessions - x.sessions);
+
+  const live = lines.filter((l) => orderState(l.status) !== 'Cancelled');
+  const ids = (list: typeof lines) => new Set(list.map((l) => l.orderId)).size;
+  const hours = Array.from({ length: 24 }, () => 0);
+  for (const l of live) hours[l.hour] += l.qty;
+  const nameOf = (sku: string | null, asin: string | null) => (sku && cat.bySku.get(sku)?.name) || (asin && cat.byAsin.get(asin)?.name) || null;
+  const orders: SellerView['orders'] = {
+    count: ids(live), cancelled: ids(lines) - ids(live), pending: ids(lines.filter((l) => orderState(l.status) === 'Pending')),
+    units: live.reduce((s, l) => s + l.qty, 0), value: Math.round(live.reduce((s, l) => s + l.price, 0) * 100) / 100,
+    fba: ids(live.filter((l) => /amazon/i.test(l.channel ?? ''))), business: ids(live.filter((l) => l.b2b)),
+    states: topBy(live, (l) => l.state, (l) => ({ qty: l.qty, value: l.price }), 10), hours,
+    rows: (full ? lines : lines.slice(0, 100)).map((l) => ({ date: l.date, orderId: l.orderId, sku: l.sku, asin: l.asin, name: nameOf(l.sku, l.asin), qty: l.qty, amount: l.price, status: l.status ?? '', state: orderState(l.status), channel: /amazon/i.test(l.channel ?? '') ? 'Amazon (FBA)' : 'Self-shipped', place: [l.city, l.state].filter(Boolean).join(', ') })),
+  };
+
+  const returnUnits = returned.reduce((s, r) => s + r.qty, 0);
+  const returns: SellerView['returns'] = {
+    units: returnUnits, rate: share(returnUnits, orders.units),
+    reasons: topBy(returned, (r) => plainReason(r.reason), (r) => ({ qty: r.qty }), 8).map(({ name, qty }) => ({ name, qty })),
+    rows: (full ? returned : returned.slice(0, 100)).map((r) => ({ date: r.date, orderId: r.orderId, sku: r.sku, asin: r.asin, name: nameOf(r.sku, r.asin), qty: r.qty, reason: plainReason(r.reason), channel: r.channel === 'FBA' ? 'Amazon (FBA)' : 'Self-shipped', disposition: r.disposition })),
+  };
+
+  const delta = { units: change(sums.units, before.units), revenue: change(sums.revenue, before.revenue), orderItems: change(sums.orderItems, before.orderItems), sessions: change(sums.sessions, before.sessions), pageViews: change(sums.pageViews, before.pageViews) };
+  return { kind: 'seller', range, now: sums, before, delta, conversion: share(sums.units, sums.sessions), days, daysWithData: cur.length, products, orders, returns, stockDay: stock.day };
+}
+
+export interface VendorDay { date: string; units: number; revenue: number; shippedUnits: number; returnedUnits: number; views: number }
+export interface VendorProduct { asin: string; units: number; revenue: number; shippedUnits: number; returnedUnits: number; views: number; conversion: number | null; stock: number | null; openPo: number | null }
+export interface VendorView {
+  kind: 'vendor'; range: Range; now: Omit<VendorDay, 'date'>; delta: Record<'units' | 'revenue' | 'shippedUnits' | 'views', number | null>; days: VendorDay[]; lastDay: string | null;
+  products: VendorProduct[]; stockDay: string | null; stockUnits: number; openPoUnits: number;
+}
+
+/** A vendor account: what Amazon ordered from customers' side (ordered units and revenue), what it shipped, and page views. */
+export async function vendorView(a: AmazonAccount, rangeKey: string | null | undefined, now = new Date()): Promise<VendorView> {
+  const range = rangeOf(rangeKey, todayFor(a, now)), id = a.id, span = { gte: range.prevFrom, lte: range.to }, inRange = { gte: range.from, lte: range.to };
+  const [salesByDay, viewsByDay, salesByAsin, viewsByAsin, stock] = await Promise.all([
+    prisma.amazonSpDaily.groupBy({ by: ['date'], where: { connectionId: id, kind: 'VS', date: span }, _sum: { units: true, revenue: true, shippedUnits: true, returnedUnits: true } }),
+    prisma.amazonSpDaily.groupBy({ by: ['date'], where: { connectionId: id, kind: 'VT', date: span }, _sum: { pageViews: true } }),
+    prisma.amazonSpDaily.groupBy({ by: ['asin'], where: { connectionId: id, kind: 'VS', date: inRange }, _sum: { units: true, revenue: true, shippedUnits: true, returnedUnits: true } }),
+    prisma.amazonSpDaily.groupBy({ by: ['asin'], where: { connectionId: id, kind: 'VT', date: inRange }, _sum: { pageViews: true } }),
+    latestStock(id, 'V'),
+  ]);
+  const views = new Map(viewsByDay.map((v) => [v.date, v._sum.pageViews ?? 0])), sales = new Map(salesByDay.map((s) => [s.date, s._sum]));
+  const point = (date: string): VendorDay => { const s = sales.get(date); return { date, units: s?.units ?? 0, revenue: Math.round((s?.revenue ?? 0) * 100) / 100, shippedUnits: s?.shippedUnits ?? 0, returnedUnits: s?.returnedUnits ?? 0, views: views.get(date) ?? 0 }; };
+  const add = (list: VendorDay[]) => list.reduce((t, d) => ({ units: t.units + d.units, revenue: Math.round((t.revenue + d.revenue) * 100) / 100, shippedUnits: t.shippedUnits + d.shippedUnits, returnedUnits: t.returnedUnits + d.returnedUnits, views: t.views + d.views }), { units: 0, revenue: 0, shippedUnits: 0, returnedUnits: 0, views: 0 });
+  const days = eachDay(range.from, range.to).map(point), cur = add(days), prev = add(eachDay(range.prevFrom, range.prevTo).map(point));
+  const dated = [...sales.keys(), ...views.keys()].filter((d) => d >= range.from).sort();
+
+  const stockByAsin = new Map(stock.rows.map((s) => [s.asin ?? s.sku, s])), viewsOf = new Map(viewsByAsin.map((v) => [v.asin, v._sum.pageViews ?? 0]));
+  const asins = new Set([...salesByAsin.map((s) => s.asin), ...viewsOf.keys()]), soldOf = new Map(salesByAsin.map((s) => [s.asin, s._sum]));
+  const products: VendorProduct[] = [...asins].map((asin) => {
+    const s = soldOf.get(asin), v = viewsOf.get(asin) ?? 0, st = stockByAsin.get(asin), units = s?.units ?? 0;
+    return { asin, units, revenue: Math.round((s?.revenue ?? 0) * 100) / 100, shippedUnits: s?.shippedUnits ?? 0, returnedUnits: s?.returnedUnits ?? 0, views: v, conversion: share(units, v), stock: st ? st.fulfillable : null, openPo: st ? st.inbound : null };
+  }).sort((x, y) => y.revenue - x.revenue || y.views - x.views);
+
+  return {
+    kind: 'vendor', range, now: cur, days, lastDay: dated.length ? dated[dated.length - 1] : null, products,
+    delta: { units: change(cur.units, prev.units), revenue: change(cur.revenue, prev.revenue), shippedUnits: change(cur.shippedUnits, prev.shippedUnits), views: change(cur.views, prev.views) },
+    stockDay: stock.day, stockUnits: stock.rows.reduce((s, r) => s + r.fulfillable, 0), openPoUnits: stock.rows.reduce((s, r) => s + r.inbound, 0),
+  };
+}

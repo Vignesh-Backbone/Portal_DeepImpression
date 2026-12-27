@@ -13,7 +13,7 @@ export const Message = ({ title, text }: { title: string; text: string }) => (
 );
 
 /** The header every inner client page shares: both logos, the two pages, and sign out. */
-export function Frame({ viewer, at, children }: { viewer: ClientViewer; at: 'data' | 'work' | 'warehouse' | 'cases' | 'daily' | 'meetings' | 'billing' | 'orders'; children: React.ReactNode }) {
+export function Frame({ viewer, at, children }: { viewer: ClientViewer; at: 'data' | 'work' | 'warehouse' | 'cases' | 'daily' | 'meetings' | 'billing' | 'orders' | 'amazon'; children: React.ReactNode }) {
   const { client } = viewer, q = viewer.preview ? `?as=${encodeURIComponent(client.id)}` : '';
   // A client that is shown its reports only has no inner pages: every one of them leads back to its reports.
   if (client.reportsOnly) redirect(`/client${q}`);
@@ -39,6 +39,7 @@ export function Frame({ viewer, at, children }: { viewer: ClientViewer; at: 'dat
             {report
               ? <a href={`/api/client/dashboard/${report.key}${q}`} target="_blank" rel="noopener" className={tab(false)}>Sales and ads ↗</a>
               : <Link href={`/client/data${q}`} className={tab(at === 'data')}>Sales and ads</Link>}
+            {client.amazon && <Link href={`/client/amazon${q}`} className={tab(at === 'amazon')}>Amazon</Link>}
             {client.retail && <Link href={`/client/billing${q}`} className={tab(at === 'billing')}>Billing</Link>}
             {client.orders && <Link href={`/client/orders${q}`} className={tab(at === 'orders')}>Orders</Link>}
             <Link href={`/client/daily${q}`} className={tab(at === 'daily')}>Daily work</Link>

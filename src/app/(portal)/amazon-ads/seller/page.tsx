@@ -141,6 +141,7 @@ export default function AmazonSellerPage() {
                       </td>
                       <td className="px-3 py-3">
                         <div className="flex justify-end gap-2">
+                          {c.clientId && <a className={BTN} href={`/client/amazon?as=${encodeURIComponent(c.clientId)}&account=${encodeURIComponent(c.id)}`} target="_blank" rel="noopener">View data</a>}
                           <button type="button" className={BTN} disabled={pull.isPending} onClick={() => pull.mutate(c.id)}>{pull.isPending && pull.variables === c.id ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />} Pull now</button>
                           <button type="button" className={BTN} disabled={test.isPending} onClick={() => test.mutate(c.id)}>{test.isPending && test.variables === c.id ? <Loader2 className="size-3.5 animate-spin" /> : <PlugZap className="size-3.5" />} Test</button>
                           <button type="button" className={BTN} disabled={disconnect.isPending} onClick={() => { if (window.confirm(`Disconnect seller ${c.sellingPartnerId}? Desk stops reading it. The brand would need a new link to connect again.`)) disconnect.mutate(c.id); }}><Unplug className="size-3.5" /> Disconnect</button>
