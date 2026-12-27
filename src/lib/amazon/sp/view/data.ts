@@ -23,10 +23,12 @@ export interface AmazonAccount {
  * store that has no seller or vendor account connected, as an ads-only entry.
  */
 export async function accountsOf(clientId: string, regions: string[] = []): Promise<AmazonAccount[]> {
-  const [rows, ads] = await Promise.all([
+  // hiddenAt is read and checked here, not in the query: an account that was never hidden has no such field, and a null filter does not match a missing field.
+  const [rows, allAds] = await Promise.all([
     prisma.amazonSellerConnection.findMany({ where: { clientId }, orderBy: { createdAt: 'asc' }, select: { id: true, country: true, accountType: true, dataSyncedAt: true, dataBackfilledAt: true } }),
-    prisma.amazonAdAccount.findMany({ where: { clientId, isEnabled: true, hiddenAt: null }, orderBy: { createdAt: 'asc' }, select: { id: true, name: true, countryCode: true, currency: true, accountType: true, lastSyncedAt: true, syncedFrom: true } }),
+    prisma.amazonAdAccount.findMany({ where: { clientId, isEnabled: true }, orderBy: { createdAt: 'asc' }, select: { hiddenAt: true, id: true, name: true, countryCode: true, currency: true, accountType: true, lastSyncedAt: true, syncedFrom: true } }),
   ]);
+  const ads = allAds.filter((x) => !x.hiddenAt);
   const placeOf = (c: string) => marketplaceFor(c)?.label ?? c;
   const out: (AmazonAccount & { place: string })[] = rows.map((r) => {
     const place = placeOf(r.country), kind = r.accountType === 'vendor' ? 'vendor' as const : 'seller' as const;

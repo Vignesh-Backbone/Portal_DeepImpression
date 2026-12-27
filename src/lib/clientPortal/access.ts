@@ -56,7 +56,7 @@ export async function clientViewer(asClientId?: string | null): Promise<ClientVi
     prisma.retailBrand.count({ where: { clientId } }),
     prisma.flipkartPo.count({ where: { clientId, needsCheck: false } }),
     prisma.amazonSellerConnection.count({ where: { clientId } }),
-    prisma.amazonAdAccount.count({ where: { clientId, isEnabled: true, hiddenAt: null } }),
+    prisma.amazonAdAccount.findMany({ where: { clientId, isEnabled: true }, select: { hiddenAt: true } }).then((l) => l.filter((x) => !x.hiddenAt).length), // a null filter would miss accounts that have no hiddenAt field
   ]);
   if (!client || (!preview && client.status !== 'ACTIVE')) return { viewer: null, error: 'no-client' };
   return { viewer: { name, email, preview, regions, client: { id: client.id, name: client.name, logoUrl: client.logoUrl, names: clientNames(client), reportsOnly: reportsOnlyFor(client.name), warehouse: !!settings?.wmsPoolSheetId && settings.wmsPoolClientId === client.id, retail: retailBrands > 0, orders: pos > 0 || sellsOnPos(clientNames(client)), amazon: amazon + amazonAds > 0 } }, error: null };
