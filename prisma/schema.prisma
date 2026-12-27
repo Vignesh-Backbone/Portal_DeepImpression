@@ -1439,6 +1439,18 @@ model AmazonSpSettlement {
 }
 
 // A payout statement added up by day / product / kind of amount: enough for profit, a fraction of the file's size.
+// What one unit of a product costs the seller, entered by the client or by Backbone. Profit = Amazon's payout lines less this.
+model AmazonSpCost {
+  id           String   @id @default(cuid()) @map("_id")
+  connectionId String
+  sku          String
+  cost         Float    // per unit, in the store's currency
+  updatedBy    String?  // the person's name
+  updatedAt    DateTime @updatedAt
+
+  @@index([connectionId, sku])
+}
+
 model AmazonSpSettlementLine {
   id           String  @id @default(cuid()) @map("_id")
   connectionId String  @map("a")

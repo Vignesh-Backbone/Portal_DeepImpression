@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma';
 import { addDays, todayIn } from '../../rows';
 import { marketplaceFor } from '../config';
 import { timezoneFor } from '../pull/specs';
+import { profitOf, type ProfitSummary } from './profit';
 import { CURRENCY, change, eachDay, isCustomerOrder, orderState, plainReason, rangeOf, share, stateName, sumOf, topBy, type Range, type Sums } from './shape';
 
 // Reads what the daily pulls stored and shapes it for the client's Amazon page and its downloads. Read-only.
@@ -131,4 +132,37 @@ export async function vendorView(a: AmazonAccount, rangeKey: string | null | und
     delta: { units: change(cur.units, prev.units), revenue: change(cur.revenue, prev.revenue), shippedUnits: change(cur.shippedUnits, prev.shippedUnits), views: change(cur.views, prev.views) },
     stockDay: stock.day, stockUnits: stock.rows.reduce((s, r) => s + r.fulfillable, 0), openPoUnits: stock.rows.reduce((s, r) => s + r.inbound, 0),
   };
+}
+
+export interface ProfitView extends ProfitSummary { range: Range; names: Record<string, { name: string | null; asin: string | null }>; payouts: { count: number; newest: string | null }; firstDay: string | null }
+
+/** Profit for the days in the range, by the day Amazon posted each amount to a payout statement. */
+export async function profitView(a: AmazonAccount, rangeKey: string | null | undefined, now = new Date()): Promise<ProfitView> {
+  const range = rangeOf(rangeKey, todayFor(a, now)), id = a.id;
+  const [lines, costs, cat, heads, first] = await Promise.all([
+    prisma.amazonSpSettlementLine.groupBy({ by: ['sku', 'txType', 'amountType', 'description'], where: { connectionId: id, date: { gte: range.from, lte: range.to } }, _sum: { amount: true, qty: true } }),
+    prisma.amazonSpCost.findMany({ where: { connectionId: id }, orderBy: { updatedAt: 'asc' }, select: { sku: true, cost: true } }),
+    catalogue(id),
+    prisma.amazonSpSettlement.findMany({ where: { connectionId: id }, select: { endDate: true, depositDate: true } }),
+    prisma.amazonSpSettlementLine.findFirst({ where: { connectionId: id }, orderBy: { date: 'asc' }, select: { date: true } }),
+  ]);
+  const sum = profitOf(lines.map((l) => ({ sku: l.sku, txType: l.txType, amountType: l.amountType, description: l.description, amount: l._sum.amount ?? 0, qty: l._sum.qty ?? 0 })), new Map(costs.map((c) => [c.sku, c.cost])));
+  const names: ProfitView['names'] = {};
+  for (const p of sum.products) names[p.sku] = cat.bySku.get(p.sku) ?? { name: null, asin: null };
+  const ends = heads.map((h) => h.endDate ?? h.depositDate).filter((d): d is string => !!d).sort();
+  return { ...sum, range, names, payouts: { count: heads.length, newest: ends.length ? ends[ends.length - 1] : null }, firstDay: first?.date ?? null };
+}
+
+/** Saves the cost of one unit for some SKUs of one account; null clears it. Returns how many changed. */
+export async function saveCosts(connectionId: string, costs: { sku: string; cost: number | null }[], by: string): Promise<number> {
+  let n = 0;
+  for (const c of costs) {
+    const have = await prisma.amazonSpCost.findMany({ where: { connectionId, sku: c.sku }, select: { id: true, cost: true } });
+    if (c.cost == null) { if (have.length) { await prisma.amazonSpCost.deleteMany({ where: { connectionId, sku: c.sku } }); n++; } continue; }
+    if (have.length === 1 && have[0].cost === c.cost) continue;
+    if (have.length) await prisma.amazonSpCost.deleteMany({ where: { connectionId, sku: c.sku } });
+    await prisma.amazonSpCost.create({ data: { connectionId, sku: c.sku, cost: c.cost, updatedBy: by.slice(0, 80) } });
+    n++;
+  }
+  return n;
 }

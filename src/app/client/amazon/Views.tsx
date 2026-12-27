@@ -1,13 +1,15 @@
 import Link from 'next/link';
 import { Download } from 'lucide-react';
-import type { AmazonAccount, SellerView, VendorView } from '@/lib/amazon/sp/view/data';
+import type { AmazonAccount, ProfitView, SellerView, VendorView } from '@/lib/amazon/sp/view/data';
+import { BUCKETS, CHARGES, INCOME } from '@/lib/amazon/sp/view/profit';
+import { Costs } from './Costs';
 import { count, money, pct, shortDay } from '@/lib/amazon/sp/view/shape';
 
 // What the client's Amazon page draws for a seller account and for a vendor account. No data loading here.
 
 const th = 'px-3 py-2 text-left text-[11px] font-medium uppercase tracking-wider text-gray-500', td = 'px-3 py-2.5 align-top text-sm text-gray-800', num = 'text-right tabular-nums';
 export const card = 'rounded-xl border border-gray-200 bg-white';
-export const TABS = { products: 'Products', orders: 'Orders', returns: 'Returns' } as const;
+export const TABS = { products: 'Products', orders: 'Orders', returns: 'Returns', profit: 'Profit' } as const;
 export type Tab = keyof typeof TABS;
 
 function Tile({ label, value, delta, sub, lowerIsBetter }: { label: string; value: string; delta?: number | null; sub?: string; lowerIsBetter?: boolean }) {
@@ -44,7 +46,7 @@ const Product = ({ name, asin, sku }: { name: string | null; asin: string | null
   <><span className="line-clamp-2 max-w-md text-gray-900">{name ?? asin ?? sku}</span><span className="block text-xs text-gray-500">{[asin, sku].filter(Boolean).join(' · ')}</span></>
 );
 
-export function Seller({ v, a, tab, link, file }: { v: SellerView; a: AmazonAccount; tab: Tab; link: (o: { tab?: Tab }) => string; file: (kind: string) => string }) {
+export function Seller({ v, a, tab, link, file, profit, as = null }: { v: SellerView; a: AmazonAccount; tab: Tab; link: (o: { tab?: Tab }) => string; file: (kind: string) => string; profit?: ProfitView | null; as?: string | null }) {
   const m = (n: number | null) => money(n, a.currency);
   const peak = v.orders.hours.indexOf(Math.max(...v.orders.hours));
   return (
@@ -136,6 +138,62 @@ export function Seller({ v, a, tab, link, file }: { v: SellerView; a: AmazonAcco
           </div>
         </div>
       </>)}
+      {tab === 'profit' && profit && <Profit p={profit} a={a} file={file} as={as} />}
+    </>
+  );
+}
+
+/** What is left of the period's sales after Amazon, and after the cost of the goods once those are entered. */
+export function Profit({ p, a, file, as }: { p: ProfitView; a: AmazonAccount; file: (kind: string) => string; as: string | null }) {
+  const m = (n: number | null) => money(n, a.currency);
+  const missing = p.unitsSold - p.unitsWithCost;
+  const line = (label: string, about: string, amount: number, strong = false) => (
+    <tr key={label} className={`border-t border-gray-100 ${strong ? 'bg-gray-50 font-semibold' : ''}`}>
+      <td className={td}><span className="text-gray-900">{label}</span>{about && <span className="block text-xs font-normal text-gray-500">{about}</span>}</td>
+      <td className={`${td} ${num} ${amount < 0 ? 'text-red-700' : 'text-gray-900'}`}>{m(amount) || m(0)}</td>
+    </tr>
+  );
+  if (!p.payouts.count) return <Empty>Profit shows here once Amazon&apos;s first payout statement has been read. That usually takes a few hours after the account is connected.</Empty>;
+  return (
+    <>
+      <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Tile label="Product sales" value={m(p.buckets.sales)} sub={`${count(p.unitsSold)} units paid out`} />
+        <Tile label="Left after Amazon" value={m(p.net)} sub={p.buckets.sales > 0 ? `${pct((p.net / p.buckets.sales) * 100)} of product sales` : undefined} />
+        <Tile label="Cost of goods" value={p.unitsWithCost ? m(p.costOfGoods) : ''} sub={missing > 0 ? `${count(missing)} units have no cost yet` : 'every unit has a cost'} />
+        <Tile label="Profit" value={p.profit == null ? '' : m(p.profit)} sub={p.profit == null ? 'add the missing costs below' : p.margin == null ? undefined : `${pct(p.margin)} of product sales`} />
+      </div>
+      <p className="mt-3 text-xs text-gray-500">From Amazon&apos;s payout statements, by the day Amazon posted each amount{p.payouts.newest ? `; the newest statement ends ${shortDay(p.payouts.newest)}` : ''}. Sales in the last days are not in a statement yet, so this runs behind the sales shown above.{p.firstDay && p.firstDay > p.range.from ? ` Statements here start on ${shortDay(p.firstDay)}.` : ''}</p>
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-5">
+        <div className="lg:col-span-3">
+          <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-semibold text-gray-900">Where the money went</h2><Get href={file('profit')}>Summary</Get></div>
+          <div className={`${card} mt-3 overflow-hidden`}>
+            <table className="w-full"><tbody>
+              {INCOME.filter((b) => b === 'sales' || p.buckets[b] !== 0).map((b) => line(BUCKETS[b].label, BUCKETS[b].about, p.buckets[b]))}
+              {line('Income after refunds', '', p.income, true)}
+              {CHARGES.filter((b) => p.buckets[b] !== 0).map((b) => line(BUCKETS[b].label, BUCKETS[b].about, p.buckets[b]))}
+              {line('Left after Amazon', 'Before the cost of the goods', p.net, true)}
+              {p.unitsWithCost > 0 && line('Cost of goods', missing > 0 ? `For ${count(p.unitsWithCost)} of ${count(p.unitsSold)} units; the rest have no cost yet` : 'Units paid out × your cost per unit', -p.costOfGoods)}
+              {p.profit != null && line('Profit', '', p.profit, true)}
+            </tbody></table>
+          </div>
+        </div>
+        <div className="lg:col-span-2">
+          <h2 className="text-sm font-semibold text-gray-900">Not part of profit</h2>
+          <div className={`${card} mt-3 overflow-hidden`}>
+            <table className="w-full"><tbody>
+              {line(BUCKETS.tax.label, BUCKETS.tax.about, p.tax)}
+              {p.balance !== 0 && line(BUCKETS.balance.label, BUCKETS.balance.about, p.balance)}
+              {line('Total of these payout lines', 'Left after Amazon plus the lines above: what Amazon paid for these days', p.paidOut, true)}
+              {p.gstOnFees !== 0 && line('GST on Amazon fees', 'Already inside the fees on the left; your accountant can claim it', p.gstOnFees)}
+              {p.shared !== 0 && line('Charges not tied to a product', 'Ads, storage and courier charges: in the summary, not in the product rows below', p.shared)}
+            </tbody></table>
+          </div>
+        </div>
+      </div>
+      {p.products.length > 0 && <>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-semibold text-gray-900">Profit by product</h2><Get href={file('profit-products')}>Profit by product</Get></div>
+        <Costs account={a.id} as={as} currency={a.currency} rows={p.products.slice(0, 300).map((r) => ({ sku: r.sku, name: p.names[r.sku]?.name ?? null, asin: p.names[r.sku]?.asin ?? null, units: r.units, sales: m(r.sales), net: m(r.net), cost: r.cost, profit: r.profit == null ? '' : m(r.profit), margin: pct(r.margin) }))} />
+      </>}
     </>
   );
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { clientViewer } from '@/lib/clientPortal/access';
-import { accountsOf, sellerView, vendorView } from '@/lib/amazon/sp/view/data';
+import { accountsOf, profitView, sellerView, vendorView } from '@/lib/amazon/sp/view/data';
+import { BUCKETS, CHARGES, INCOME } from '@/lib/amazon/sp/view/profit';
 import { csv } from '@/lib/amazon/sp/view/shape';
 
 export const dynamic = 'force-dynamic';
@@ -23,6 +24,16 @@ export async function GET(req: NextRequest) {
       const v = await vendorView(account, p.get('range')); range = v.range;
       if (kind === 'products') { head = ['ASIN', 'Ordered units', 'Ordered revenue', 'Shipped units', 'Customer returns', 'Page views', 'Conversion %', 'Units at Amazon', 'Units on open POs']; rows = v.products.map((r) => [r.asin, r.units, r.revenue, r.shippedUnits, r.returnedUnits, r.views, r.conversion, r.stock, r.openPo]); }
       else { head = ['Date', 'Ordered units', 'Ordered revenue', 'Shipped units', 'Customer returns', 'Page views']; rows = v.days.map((d) => [d.date, d.units, d.revenue, d.shippedUnits, d.returnedUnits, d.views]); }
+    } else if (kind === 'profit' || kind === 'profit-products') {
+      const v = await profitView(account, p.get('range')); range = v.range;
+      if (kind === 'profit') {
+        head = ['Head', 'Amount'];
+        rows = [...INCOME.map((b) => [BUCKETS[b].label, v.buckets[b]]), ['Income after refunds', v.income], ...CHARGES.map((b) => [BUCKETS[b].label, v.buckets[b]]), ['Amazon charges', v.charges], ['Left after Amazon', v.net],
+          ['Cost of goods', v.unitsWithCost ? -v.costOfGoods : null], ['Profit', v.profit], ['Profit % of product sales', v.margin], [BUCKETS.tax.label, v.tax], [BUCKETS.balance.label, v.balance], ['Total of the payout lines', v.paidOut], ['GST on Amazon fees (inside the fees above)', v.gstOnFees]];
+      } else {
+        head = ['Product', 'SKU', 'ASIN', 'Units sold', 'Product sales', 'Refunds', 'Amazon charges and other', 'Left after Amazon', 'Cost per unit', 'Cost of goods', 'Profit', 'Profit % of sales'];
+        rows = v.products.map((r) => [v.names[r.sku]?.name ?? null, r.sku, v.names[r.sku]?.asin ?? null, r.units, r.sales, r.refunds, r.charges, r.net, r.cost, r.costOfGoods, r.profit, r.margin]);
+      }
     } else {
       const v = await sellerView(account, p.get('range'), new Date(), true); range = v.range;
       if (kind === 'products') { head = ['Product', 'ASIN', 'SKU', 'Units', 'Sales', 'Sessions', 'Page views', 'Conversion %', 'Buy box %', 'Price', 'FBA stock', 'On the way to Amazon']; rows = v.products.map((r) => [r.name, r.asin, r.sku, r.units, r.revenue, r.sessions, r.pageViews, r.conversion, r.buyBox, r.price, r.stock, r.inbound]); }
@@ -30,7 +41,7 @@ export async function GET(req: NextRequest) {
       else if (kind === 'returns') { head = ['Date', 'Order', 'Product', 'SKU', 'ASIN', 'Units', 'Reason', 'Shipped by', 'Condition']; rows = v.returns.rows.map((r) => [r.date, r.orderId, r.name, r.sku, r.asin, r.qty, r.reason, r.channel, r.disposition]); }
       else { head = ['Date', 'Sales', 'Units', 'Order items', 'Sessions', 'Page views']; rows = v.days.map((d) => [d.date, d.revenue, d.units, d.orderItems, d.sessions, d.pageViews]); }
     }
-    const what = ['products', 'orders', 'returns'].includes(kind) ? kind : 'daily';
+    const what = ['products', 'orders', 'returns', 'profit', 'profit-products'].includes(kind) ? kind : 'daily';
     const name = `amazon-${account.country.toLowerCase()}-${account.kind}-${what}-${range.from}-to-${range.to}.csv`;
     return new NextResponse(csv(head, rows), { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${name}"`, 'cache-control': 'private, no-store' } });
   } catch (e) {

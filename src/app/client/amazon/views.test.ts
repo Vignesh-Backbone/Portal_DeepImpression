@@ -2,10 +2,12 @@ import { describe, it, expect, vi } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { writeFileSync } from 'node:fs';
-import type { AmazonAccount, SellerView, VendorView } from '@/lib/amazon/sp/view/data';
+import type { AmazonAccount, ProfitView, SellerView, VendorView } from '@/lib/amazon/sp/view/data';
+import { profitOf } from '@/lib/amazon/sp/view/profit';
 import { eachDay, rangeOf } from '@/lib/amazon/sp/view/shape';
 
 vi.mock('next/link', () => ({ default: ({ href, children, className }: { href: string; children: unknown; className?: string }) => h('a', { href, className }, children as never) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
 const { Seller, Vendor } = await import('./Views');
 
 const range = rangeOf('30', '2026-12-27');
@@ -38,7 +40,15 @@ const vv: VendorView = {
 
 const link = (o: { tab?: string }) => `/client/amazon?account=c1&range=30&tab=${o.tab ?? 'products'}`;
 const file = (kind: string) => `/api/client/amazon/export?account=c1&range=30&kind=${kind}`;
-const draw = (tab: 'products' | 'orders' | 'returns') => renderToStaticMarkup(h(Seller, { v: sv, a: seller, tab, link, file }));
+const L = (txType: string, amountType: string, description: string, amount: number, sku: string | null, qty = 0) => ({ txType, amountType, description, amount, sku, qty });
+const payLines = [
+  L('Order', 'ItemPrice', 'Principal', 478800, 'CHIPS-400', 1200), L('Order', 'ItemPrice', 'Product Tax', 57456, 'CHIPS-400'), L('Order', 'ItemFees', 'Commission', -38304, 'CHIPS-400'), L('Order', 'ItemFees', 'Commission IGST', -6895, 'CHIPS-400'),
+  L('Order', 'ItemFees', 'FBA Weight Handling Fee', -31200, 'CHIPS-400'), L('Refund', 'ItemPrice', 'Principal', -11970, 'CHIPS-400'), L('Order', 'ItemTCS', 'TCS-IGST', -2394, 'CHIPS-400'),
+  L('Order', 'ItemPrice', 'Principal', 41860, 'MIX-200', 140), L('Order', 'ItemFees', 'Commission', -3349, 'MIX-200'),
+  L('ServiceFee', 'Cost of Advertising', 'TransactionTotalAmount', -42000, null), L('FBAFees', 'FBA Inventory Storage Fee', 'Base fee', -3100, null), L('other-transaction', 'FBA Inventory Reimbursement', 'WAREHOUSE_DAMAGE', 798, 'CHIPS-400'),
+];
+const pv = (costs: [string, number][]): ProfitView => ({ ...profitOf(payLines, new Map(costs)), range, names: { 'CHIPS-400': { name: 'Kerala Banana Chips, Coconut Oil Fried, 400g Family Pack', asin: 'B0C1AAAAAA' }, 'MIX-200': { name: null, asin: null } }, payouts: { count: 4, newest: '2026-12-23' }, firstDay: '2026-09-30' });
+const draw = (tab: 'products' | 'orders' | 'returns' | 'profit', costs: [string, number][] = [['CHIPS-400', 180]]) => renderToStaticMarkup(h(Seller, { v: sv, a: seller, tab, link, file, profit: tab === 'profit' ? pv(costs) : null }));
 
 describe('the client Amazon page', () => {
   it('shows a seller the totals, the chart and the product table, with a download for each', () => {
@@ -68,6 +78,25 @@ describe('the client Amazon page', () => {
     expect(returns).toContain('kind=returns');
   });
 
+  it('shows what is left after Amazon, and a profit only when every unit sold has a cost', () => {
+    const part = draw('profit');
+    expect(part).toContain('Where the money went');
+    expect(part).toContain('₹5,20,660'); // product sales
+    expect(part).toContain('Advertising');
+    expect(part).toContain('140 units have no cost yet');
+    expect(part).toContain('add the missing costs below');
+    expect(part).toContain('Needs cost');
+    expect(part).toContain('kind=profit-products');
+    const whole = draw('profit', [['CHIPS-400', 180], ['MIX-200', 150]]);
+    expect(whole).toContain('every unit has a cost');
+    expect(whole).not.toContain('Needs cost');
+    expect(whole).toMatch(/Profit<\/span><\/td><td[^>]*>₹1,47,640/); // 384,640 left after Amazon less 237,000 cost of goods
+    // the only things to type or press are the cost boxes and their Save button
+    expect((whole.match(/<input /g) ?? []).length).toBe(2);
+    expect((whole.match(/<button/g) ?? []).length).toBe(1);
+    expect(whole).toContain('nothing changes on Amazon');
+  });
+
   it('has nothing a client could press to change anything on Amazon', () => {
     for (const tab of ['products', 'orders', 'returns'] as const) expect(draw(tab)).not.toMatch(/<button|<form|<input|<select/);
     expect(renderToStaticMarkup(h(Vendor, { v: vv, a: vendor, file }))).not.toMatch(/<button|<form|<input|<select/);
@@ -81,7 +110,7 @@ describe('the client Amazon page', () => {
     expect(html).toContain('https://www.amazon.in/dp/B0V1CCCCCC');
     if (process.env.AMAZON_VIEW_DUMP) {
       const page = (body: string) => `<!doctype html><meta charset="utf-8"><script src="https://cdn.tailwindcss.com"></script><body class="bg-zinc-100 text-gray-900"><main class="mx-auto max-w-5xl px-4 py-8">${body}</main>`;
-      for (const tab of ['products', 'orders', 'returns'] as const) writeFileSync(`${process.env.AMAZON_VIEW_DUMP}/seller-${tab}.html`, page(draw(tab)));
+      for (const tab of ['products', 'orders', 'returns', 'profit'] as const) writeFileSync(`${process.env.AMAZON_VIEW_DUMP}/seller-${tab}.html`, page(draw(tab)));
       writeFileSync(`${process.env.AMAZON_VIEW_DUMP}/vendor.html`, page(html));
     }
   });
