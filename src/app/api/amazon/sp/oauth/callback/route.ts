@@ -3,7 +3,7 @@ import { createAuditLog } from '@/lib/audit';
 import { siteOrigin } from '@/lib/meta/oauthSite';
 import { spCredentials } from '@/lib/amazon/sp/config';
 import { saveSellerConnection } from '@/lib/amazon/sp/connection';
-import { exchangeSpCode, readState, SP_OAUTH_PATH, SP_STATE_COOKIE, spRedirectUri } from '@/lib/amazon/sp/oauth';
+import { exchangeSpCode, isSellingPartnerId, readState, SP_OAUTH_PATH, SP_STATE_COOKIE, spRedirectUri } from '@/lib/amazon/sp/oauth';
 import { resultPage } from '@/lib/amazon/sp/resultPage';
 
 // ── GET - where Amazon sends the brand back after it authorises Backbone's app (public) ──
@@ -22,7 +22,12 @@ export async function GET(req: NextRequest) {
   const code = sp.get('spapi_oauth_code');
   const sellingPartnerId = sp.get('selling_partner_id')?.trim();
   if (!state) return done(false, 'This link has expired', 'The authorisation took too long or did not start from Backbone\'s link. Please open the link from Backbone again.', 400);
-  if (!code || !sellingPartnerId || !/^[A-Z0-9]{6,30}$/i.test(sellingPartnerId)) return done(false, 'Not authorised', 'Amazon did not confirm the authorisation. Nothing was connected. You can open the link from Backbone again.', 400);
+  // A seller id is plain letters and digits; a vendor comes back as a group id with dots (amzn1.vg.1234567).
+  if (!code || !sellingPartnerId || !isSellingPartnerId(sellingPartnerId)) {
+    // Never log the code itself: only which part was missing, so a failed attempt can be explained.
+    console.error('amazon-sp callback not confirmed', JSON.stringify({ kind: state.t, country: state.k, hasCode: !!code, partnerId: sellingPartnerId ? sellingPartnerId.slice(0, 80) : null, params: [...sp.keys()] }));
+    return done(false, 'Not authorised', 'Amazon did not confirm the authorisation. Nothing was connected. You can open the link from Backbone again.', 400);
+  }
 
   const app = spCredentials();
   if (!app) return done(false, 'Not ready yet', 'Backbone has not finished setting up its Amazon connection. Please tell your Backbone contact.', 503);

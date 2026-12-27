@@ -64,15 +64,23 @@ export async function getSellerAccessToken(id: string, now = new Date(), fetchIm
 export interface SellerConnectionRow {
   id: string; sellingPartnerId: string; country: string; kind: SpKind; clientId: string | null; clientName: string | null;
   consentAt: string; daysLeft: number; state: 'ok' | 'warn' | 'expired'; lastCheckedAt: string | null; lastError: string | null;
+  /** Daily data pulls: when rows last arrived, the last problem, and how many reports are still to come or failed. */
+  data: { syncedAt: string | null; error: string | null; started: boolean; waiting: number; failed: number; lastFailure: string | null };
 }
 
 /** What the admin screen shows. Never includes a token. */
 export async function listSellerConnections(now = new Date()): Promise<SellerConnectionRow[]> {
   const rows = await prisma.amazonSellerConnection.findMany({ include: { client: { select: { name: true } } }, orderBy: { createdAt: 'desc' } });
+  const { pullStatus } = await import('./pull/jobs');
+  const pulls = await pullStatus(now).catch(() => new Map<string, { waiting: number; failed: number; lastFailure: string | null }>());
   return rows.map((r) => ({
     id: r.id, sellingPartnerId: r.sellingPartnerId, country: r.country, kind: isSpKind(r.accountType) ? r.accountType : 'seller', clientId: r.clientId, clientName: r.client?.name ?? null,
     consentAt: r.consentAt.toISOString(), daysLeft: authDaysLeft(r.consentAt, now), state: authState(r.consentAt, now),
     lastCheckedAt: r.lastCheckedAt?.toISOString() ?? null, lastError: r.lastError,
+    data: {
+      syncedAt: r.dataSyncedAt?.toISOString() ?? null, error: r.dataError, started: !!r.dataBackfilledAt,
+      waiting: pulls.get(r.id)?.waiting ?? 0, failed: pulls.get(r.id)?.failed ?? 0, lastFailure: pulls.get(r.id)?.lastFailure ?? null,
+    },
   }));
 }
 

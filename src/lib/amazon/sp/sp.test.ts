@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { isAmazonUrl, marketplaceFor, missingSpEnv, spCredentials, SP_TOKEN_URL } from './config';
 import {
   authDaysLeft, authState, buildAmazonCallbackUrl, buildSpConsentUrl, exchangeSpCode, inviteUrl, makeInvite, makeState,
-  readInvite, readState, refreshSpToken, spLoginUri, spRedirectUri,
+  isSellingPartnerId, readInvite, readState, refreshSpToken, spLoginUri, spRedirectUri,
 } from './oauth';
 
 const SECRET = 'test-secret';
@@ -133,5 +133,18 @@ describe('yearly re-authorisation', () => {
     expect(authDaysLeft(now, later(340 * 86_400_000))).toBe(25);
     expect(authState(now, later(340 * 86_400_000))).toBe('warn');
     expect(authState(now, later(366 * 86_400_000))).toBe('expired');
+  });
+});
+
+describe('the account id Amazon sends back', () => {
+  it('accepts a seller token and a vendor group id, and nothing odd', () => {
+    expect(isSellingPartnerId('A1B2C3D4E5F6G7')).toBe(true);
+    expect(isSellingPartnerId('amzn1.vg.1234567')).toBe(true);
+    expect(isSellingPartnerId('')).toBe(false);
+    expect(isSellingPartnerId(null)).toBe(false);
+    expect(isSellingPartnerId('abc')).toBe(false);
+    expect(isSellingPartnerId('a b c d e f')).toBe(false);
+    expect(isSellingPartnerId('<script>alert(1)</script>')).toBe(false);
+    expect(isSellingPartnerId('x'.repeat(81))).toBe(false);
   });
 });
