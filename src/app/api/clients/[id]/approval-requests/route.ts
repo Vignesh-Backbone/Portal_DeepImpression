@@ -36,6 +36,8 @@ const fields = z.object({
   sentToPhone: z.string().trim().max(30).optional(),
   days:        z.coerce.number().int().min(1).max(60).optional(),
   emailLink:   z.enum(['0', '1']).optional(),
+  kind:        z.enum(['EVENT_PLAN', 'MONTHLY_PLAN', 'STOCK_PO']).optional(),
+  ref:         z.string().trim().max(120).optional(),
 });
 
 /**
@@ -51,7 +53,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   const form = await req.formData().catch(() => null);
   if (!form) return NextResponse.json({ error: 'Send the request as a form.' }, { status: 400 });
   const str = (k: string) => { const v = form.get(k); return typeof v === 'string' && v.trim() ? v : undefined; };
-  const parsed = fields.safeParse({ title: str('title'), details: str('details'), sentToName: str('sentToName'), sentToEmail: str('sentToEmail'), sentToPhone: str('sentToPhone'), days: str('days'), emailLink: str('emailLink') });
+  const parsed = fields.safeParse({ title: str('title'), details: str('details'), sentToName: str('sentToName'), sentToEmail: str('sentToEmail'), sentToPhone: str('sentToPhone'), days: str('days'), emailLink: str('emailLink'), kind: str('kind'), ref: str('ref') });
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' }, { status: 400 });
   const d = parsed.data;
   const phone = d.sentToPhone ? normPhone(d.sentToPhone) : null;
@@ -89,7 +91,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   const created = await prisma.approvalRequest.create({
     data: {
       clientId: id, createdById: user.id, title: d.title, details: d.details, files: files as unknown as object[], tokenHash: hash,
-      sentToName: d.sentToName ?? null, sentToEmail: d.sentToEmail?.toLowerCase() ?? null, sentToPhone: phone,
+      sentToName: d.sentToName ?? null, sentToEmail: d.sentToEmail?.toLowerCase() ?? null, sentToPhone: phone, kind: d.kind ?? null, ref: d.ref ?? null,
       expiresAt: new Date(Date.now() + days * 86_400_000),
       revokedAt: null, decision: null, decidedAt: null, otpHash: null, otpEmail: null, otpExpiresAt: null,
     },

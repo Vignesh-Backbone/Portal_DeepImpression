@@ -11,7 +11,7 @@
  */
 import { createSign } from 'crypto';
 import { DriveError, parseServiceAccount } from '@/lib/google/drive';
-import { WEEK, buildAll, daysBetween, earliestNeeded, shiftDay, tabRows, type CommandCentreData, type DeltaRow, type Period } from '@/lib/commandCentre';
+import { WEEK, buildAll, daysBetween, earliestNeeded, mergeLines, shiftDay, tabRows, type CommandCentreData, type DeltaRow, type Line, type Period } from '@/lib/commandCentre';
 import { planRows, walletSheetRows, type PlanSheet, type WalletSheet } from '@/lib/kamHome';
 import { readStockFile, type StockFile } from '@/lib/productActions';
 import { BOAT_DATA_FILE, BOAT_PAGE_FILE, boatDeltas, type BoatPayload } from '@/lib/commandCentreBoat';
@@ -175,6 +175,14 @@ export async function loadCommandCentre(today: string, fresh = false, period: Pe
   const weeks = Math.min(60, Math.max(WEEKS, Math.ceil(daysBetween(earliestNeeded(period, today), today) / 7) + 1));
   const raw = await loadRows(today, weeks, fresh);
   return { ...buildAll(only ? raw.rows.filter((r) => only(r.brand)) : raw.rows, today, period), files: raw.files, unreadable: raw.unreadable };
+}
+
+/** Every brand's day, platform and SKU lines for the last `days` days, with no limit on the number of SKUs (planning needs them all). */
+export async function loadLines(today: string, days: number, only?: (slug: string) => boolean, fresh = false): Promise<Map<string, Line[]>> {
+  const raw = await loadRows(today, Math.min(60, Math.ceil(days / 7) + 1), fresh), byBrand = new Map<string, DeltaRow[]>();
+  for (const r of raw.rows) { if (only && !only(r.brand)) continue; if (!byBrand.has(r.brand)) byBrand.set(r.brand, []); byBrand.get(r.brand)!.push(r); }
+  const from = shiftDay(today, -days);
+  return new Map([...byBrand].map(([slug, rows]) => [slug, mergeLines(rows).filter((l) => l.date >= from)]));
 }
 
 // ── for "My Brands": the monthly plan sheets and the Amazon stock figures ────────────────────────────────────────────

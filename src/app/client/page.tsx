@@ -48,7 +48,7 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
   const logo = client.logoUrl && (client.logoUrl.startsWith('/') || client.logoUrl.startsWith('https://')) ? client.logoUrl : null;
   if (client.reportsOnly) {
     // Reports only (Bharat Roots): the published P&L and nothing else. None of the other figures are even loaded.
-    const [reports, manager, spot] = await Promise.all([publishedReportsOf(client), prisma.client.findUnique({ where: { id: client.id }, select: { accountLead: { select: { name: true } } } }), clientSpotlight(new Date())]);
+    const [reports, manager, spot] = await Promise.all([publishedReportsOf(client), prisma.client.findUnique({ where: { id: client.id }, select: { accountLead: { select: { name: true } } } }), clientSpotlight(new Date(), client.id)]);
     const who = viewer.preview ? client.name : viewer.name.split(' ')[0] || client.name;
     const month = (m: string | null) => m ? new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : null;
     return (
@@ -124,7 +124,7 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
   // Orders page. Vineeth, 24 Dec 2026: "i cant see the PO to payment session in srikrishna Sweets client dashboard".
   const today = istToday();
   const po = client.orders ? clientTotals((await prisma.flipkartPo.findMany({ where: { clientId: client.id }, orderBy: { poDate: 'desc' }, take: 500 })).map((p) => clientRow(factsOf(p), today)).filter((r): r is ClientPoRow => !!r)) : null;
-  const spot = await clientSpotlight(new Date());
+  const spot = await clientSpotlight(new Date(), client.id);
   const rupees = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 
   return (

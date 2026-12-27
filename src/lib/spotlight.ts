@@ -8,7 +8,7 @@
  */
 import { istDayKey } from '@/lib/fun/home';
 
-export type SpotKind = 'event' | 'deadline' | 'holiday' | 'plan';
+export type SpotKind = 'event' | 'deadline' | 'holiday' | 'plan' | 'sale';
 
 export interface SpotItem {
   id: string;
@@ -91,11 +91,12 @@ export function isLive(item: Pick<SpotItem, 'at' | 'allDay'>, now: Date): boolea
   return item.allDay ? istDayKey(at) >= istDayKey(now) : at.getTime() > now.getTime();
 }
 
-/** Nearest first, past ones dropped, capped. */
+/** Sale events first, then nearest first; past ones dropped, capped. */
 export function orderSpotlight(items: SpotItem[], now: Date): SpotItem[] {
   return items
     .filter((i) => isLive(i, now))
-    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.title.localeCompare(b.title))
+    // A sale event leads the slot (it takes the year-end card's place); the rest follow, nearest first
+    .sort((a, b) => Number(b.kind === 'sale') - Number(a.kind === 'sale') || Date.parse(a.at) - Date.parse(b.at) || a.title.localeCompare(b.title))
     .slice(0, SPOT_MAX_SHOWN);
 }
 

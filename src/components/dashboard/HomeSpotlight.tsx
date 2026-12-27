@@ -10,6 +10,8 @@ import { Carousel, SpotCard, type Slide } from '@/components/dashboard/SpotCard'
 import { festiveState } from '@/lib/fun/festive';
 import { SPOT_NOTE_MAX, SPOT_TITLE_MAX, type SpotItem } from '@/lib/spotlight';
 import { useAddSpot, useRemoveSpot, useSpotlight, type NewSpot } from '@/hooks/useSpotlight';
+import { SaleEventCard } from '@/components/dashboard/SaleEventCard';
+import { useSaleEvents } from '@/hooks/useSaleEvents';
 
 const field = 'w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-brand/50 dark:border-white/10 dark:bg-surface-dark dark:text-white';
 const BLANK: NewSpot = { title: '', date: '', time: '', kind: 'event', note: '', link: '', clients: false };
@@ -35,7 +37,7 @@ function Manage({ items, onClose }: { items: SpotItem[]; onClose: () => void }) 
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">Top of Home</h2>
-            <p className="mt-0.5 text-xs text-zinc-500">Add an event or a deadline and everyone sees it, with a countdown, until it has passed. Holidays and plan submission show by themselves.</p>
+            <p className="mt-0.5 text-xs text-zinc-500">Add an event or a deadline and everyone sees it, with a countdown, until it has passed. Holidays and plan submission show by themselves. A platform sale goes on the <a href="/sale-events" className="font-medium text-brand underline underline-offset-2 dark:text-white">Sale events</a> page.</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-zinc-400 hover:bg-black/5 dark:hover:bg-white/10"><X className="size-4" /></button>
         </div>
@@ -83,7 +85,8 @@ function Manage({ items, onClose }: { items: SpotItem[]; onClose: () => void }) 
 
 /**
  * Pinned first on Home. One card at a time, nearest first, with arrows, dots and a swipe when there are several:
- * the year-end card in its season, then events, deadlines, the next holiday and the plan submission countdown.
+ * a sale event while one is on (it takes the year-end card's place), else the year-end card in its season, then
+ * events, deadlines, the next holiday and the plan submission countdown.
  * Draws nothing when there is nothing coming (an Admin still gets a thin line to add something).
  * The other staff pages carry the same items as one line (SpotlightStrip); a client's home has GuestSpotlight.
  */
@@ -91,14 +94,17 @@ export function HomeSpotlight({ firstName }: { firstName: string }) {
   const now = useNow();
   const { data } = useSpotlight();
   const [managing, setManaging] = useState(false);
+  const { data: sales } = useSaleEvents(!!data?.items.some((i) => i.kind === 'sale'));
 
   if (!now) return null;
   const festive = festiveState(now);
   const items = data?.items ?? [];
   const canManage = !!data?.canManage;
+  // A sale event takes the year-end card's place for as long as it is on
+  const onSale = items.some((i) => i.kind === 'sale');
   const slides: Slide[] = [
-    ...(festive && festive.phase !== 'afterglow' ? [{ key: 'year-end', node: <FestiveBanner firstName={firstName} /> }] : []),
-    ...items.map((i) => ({ key: i.id, node: <SpotCard item={i} now={now} /> })),
+    ...(festive && festive.phase !== 'afterglow' && !onSale ? [{ key: 'year-end', node: <FestiveBanner firstName={firstName} /> }] : []),
+    ...items.map((i) => ({ key: i.id, node: i.kind === 'sale' ? <SaleEventCard item={i} view={sales?.events.find((e) => `sale:${e.id}` === i.id)} isLead={!!sales?.isLead} now={now} /> : <SpotCard item={i} now={now} /> })),
   ];
 
   return (

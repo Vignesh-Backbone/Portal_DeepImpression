@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 import { errBody } from '@/lib/errBody';
 
 export interface ApprovalRequestRow {
-  id: string; clientId: string; title: string; details: string;
+  id: string; clientId: string; kind?: 'EVENT_PLAN' | 'MONTHLY_PLAN' | 'STOCK_PO' | null; title: string; details: string;
   files: { i: number; name: string; mime: string; size: number }[];
   sentToName: string | null; sentToEmail: string | null; sentToPhone: string | null;
   createdAt: string; expiresAt: string; revokedAt: string | null; firstViewedAt: string | null; viewCount: number;

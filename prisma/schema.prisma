@@ -2059,6 +2059,8 @@ model ApprovalRequest {
   sentToName    String?
   sentToEmail   String?
   sentToPhone   String?
+  kind          String?   // what it is for: EVENT_PLAN | MONTHLY_PLAN | STOCK_PO; not set = general
+  ref           String?   // what it belongs to, e.g. "<brand>|<yyyy-MM>" for a monthly plan
   expiresAt     DateTime
   revokedAt     DateTime?
   firstViewedAt DateTime?
@@ -2862,4 +2864,39 @@ model ClientReportPiece {
   data   Bytes
 
   @@index([fileId, n])
+}
+
+/// How one SKU of a brand is fulfilled on a platform, set by its KAM (Planning → SKU setup, or the SKU master Excel).
+model SkuSetup {
+  id        String   @id @map("_id") // "<brand>|<platform>|<sku>" in lower case, so a SKU has one row
+  brand     String   // Command Centre brand slug
+  platform  String
+  sku       String
+  model     String   // FBA | PO | SELF | UNSET
+  casePack  Int      @default(1)
+  byId      String
+  updatedAt DateTime @updatedAt
+
+  @@index([brand])
+}
+
+/// A brand's SKU-wise plan for a month: sales and ads targets. Drafted from the last two months, edited by the KAM,
+/// sent to the brand by approval link, and locked once the brand approves. The approved plan is the KAM's target.
+model MonthlyTarget {
+  id          String    @id @map("_id") // "<brand>|<yyyy-MM>"
+  brand       String
+  month       String
+  growthPct   Float     @default(0)
+  lines       Json      @default("[]") // [{ platform, sku, product, units, revenue, adSpend }]
+  units       Int       @default(0)
+  revenue     Float     @default(0)
+  adSpend     Float     @default(0)
+  status      String    @default("DRAFT") // DRAFT | SENT | APPROVED | CHANGES | REJECTED
+  requestId   String?   // the approval request it was sent with
+  sentAt      DateTime?
+  decidedAt   DateTime?
+  updatedById String
+  updatedAt   DateTime  @updatedAt
+
+  @@index([month])
 }

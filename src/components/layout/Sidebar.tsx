@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { MessageCircle, NotebookPen, Siren } from 'lucide-react';
 import { ESCALATION_LEAD_ID } from '@/lib/taskEscalation';
 import { seesTeamTasks } from '@/lib/seesAll';
-import { X, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Gauge, Warehouse, Target, Trophy, LifeBuoy, type LucideIcon, Activity, Eye, ShoppingCart, Truck } from 'lucide-react';
+import { X, BadgeCheck, CalendarRange, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Gauge, Warehouse, Target, Trophy, LifeBuoy, type LucideIcon, Activity, Eye, ShoppingCart, Truck } from 'lucide-react';
 import {
   LayoutDashboard,
   CalendarDays,
@@ -55,6 +55,7 @@ const NAV_GROUPS: NavGroup[] = [
     { label: 'Client Directory', href: '/clients', icon: Building2 },
     { label: 'Cases', href: '/cases', icon: LifeBuoy },
     { label: 'Meetings (MOM)', href: '/meetings', icon: NotebookPen },
+    { label: 'Client approvals', href: '/client-approvals', icon: BadgeCheck },
     { label: 'Ad budgets', href: '/budgets', icon: Wallet },
     { label: 'Passwords', href: '/vault', icon: KeyRound },
   ] },
@@ -210,7 +211,7 @@ export function Sidebar() {
       ? { ...g, items: [
           // Everyone's tasks, apart from their own board: Vineeth, Arun, Anju and Waseem
           ...g.items.flatMap((i) => (i.href === '/tasks' && seesTeamTasks(user) ? [i, { label: 'Team Tasks', href: '/tasks/team', icon: Users }] : [i])),
-          ...(isAdmin || hasCommandCentre ? [{ label: 'Command Centre', href: '/command-centre', icon: Gauge }, { label: 'My Brands', href: '/my-brands', icon: Target }, { label: 'Client dashboards', href: '/client-dashboards', icon: Eye }] : []),
+          ...(isAdmin || hasCommandCentre ? [{ label: 'Command Centre', href: '/command-centre', icon: Gauge }, { label: 'My Brands', href: '/my-brands', icon: Target }, { label: 'Planning', href: '/planning', icon: CalendarRange }, { label: 'Client dashboards', href: '/client-dashboards', icon: Eye }] : []),
           ...(isAdmin || hasWms ? [{ label: 'Warehouse', href: '/wms', icon: Warehouse }] : []),
           // Retail partner POs (RK World): the same people as the warehouse (admins and Operations)
           ...(isAdmin || hasWms ? [{ label: 'Retail', href: '/retail', icon: Truck }] : []),

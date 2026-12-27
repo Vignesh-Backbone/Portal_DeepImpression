@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { format } from 'date-fns';
-import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Hourglass, PartyPopper } from 'lucide-react';
+import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Hourglass, PartyPopper, Tag } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { FestiveHero, Tile, useNow } from '@/components/fun/FestiveBanner';
 import { countdownParts, festiveState } from '@/lib/fun/festive';
@@ -15,16 +15,17 @@ export const LOOK: Record<SpotKind, { label: string; icon: React.ElementType; bg
   deadline: { label: 'Deadline',        icon: Hourglass,     bg: 'bg-[linear-gradient(135deg,#1F0A1A_0%,#4A1235_45%,#9F1239_100%)]', glow: 'bg-amber-400/25' },
   holiday:  { label: 'Holiday',         icon: PartyPopper,   bg: 'bg-[linear-gradient(135deg,#052E2B_0%,#065F46_45%,#0F766E_100%)]', glow: 'bg-lime-300/25' },
   plan:     { label: 'Plan submission', icon: ClipboardList, bg: 'bg-[linear-gradient(135deg,#1C1206_0%,#78350F_45%,#B45309_100%)]', glow: 'bg-yellow-300/25' },
+  sale:     { label: 'Sale event',      icon: Tag,           bg: 'bg-[linear-gradient(135deg,#1A0B2E_0%,#7C2D12_45%,#EA580C_100%)]', glow: 'bg-fuchsia-400/25' },
 };
 
 /** One event, deadline, holiday or plan countdown, drawn in the same family as the year-end card. */
-export function SpotCard({ item, now }: { item: SpotItem; now: Date }) {
+export function SpotCard({ item, now, children, when: whenText }: { item: SpotItem; now: Date; children?: React.ReactNode; when?: string }) {
   const look = LOOK[item.kind];
   const Icon = look.icon;
   const at = new Date(item.at);
   const left = countdownParts(at.getTime() - now.getTime());
   const today = item.allDay && daysAway(item.at, now) <= 0;
-  const when = `${format(at, 'EEEE, d MMMM yyyy')}${item.allDay ? '' : ` · ${format(at, 'h:mm a')}`}`;
+  const when = whenText ?? `${format(at, 'EEEE, d MMMM yyyy')}${item.allDay ? '' : ` · ${format(at, 'h:mm a')}`}`;
   const internal = item.link?.startsWith('/');
 
   return (
@@ -55,6 +56,7 @@ export function SpotCard({ item, now }: { item: SpotItem; now: Date }) {
           </div>
         )}
       </div>
+      {children && <div className="relative border-t border-white/10 bg-black/15 px-6 py-4 sm:px-8">{children}</div>}
     </section>
   );
 }
@@ -116,6 +118,6 @@ export function GuestSpotlight({ firstName, items }: { firstName: string; items:
   const slides: Slide[] = [
     ...(festive && festive.phase !== 'afterglow' ? [{ key: 'year-end', node: <FestiveHero firstName={firstName} now={now} festive={festive} year={festive.year} guest /> }] : []),
     ...items.filter((i) => (i.allDay ? daysAway(i.at, now) >= 0 : Date.parse(i.at) > now.getTime())).map((i) => ({ key: i.id, node: <SpotCard item={i} now={now} /> })),
-  ];
+  ].sort((a, b) => Number(b.key.startsWith('sale:')) - Number(a.key.startsWith('sale:')));
   return <Carousel slides={slides} />;
 }

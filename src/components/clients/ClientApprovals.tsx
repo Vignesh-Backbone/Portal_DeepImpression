@@ -154,13 +154,21 @@ function RequestRow({ r, expanded, onToggle, clientId }: { r: ApprovalRequestRow
   );
 }
 
-function CreateModal({ clientId, onClose, onMade }: { clientId: string; onClose: () => void; onMade: (m: ApprovalRequestRow & { url: string; emailed: boolean }) => void }) {
+export type ApprovalKind = 'EVENT_PLAN' | 'MONTHLY_PLAN' | 'STOCK_PO';
+export const KIND_LABEL: Record<ApprovalKind, string> = { EVENT_PLAN: 'Event plan', MONTHLY_PLAN: 'Monthly plan', STOCK_PO: 'Stock and PO' };
+export interface ApprovalPreset { title: string; details: string; files: File[]; kind: ApprovalKind; ref?: string }
+export const approvalWaText = (title: string, url: string) => waText(title, url);
+export const approvalWaLink = (phone: string | null, text: string) => waLink(phone, text);
+
+/** The form that makes an approval link. Planning opens it with the working already attached (`preset`). */
+export function CreateModal({ clientId, onClose, onMade, preset }: { clientId: string; onClose: () => void; onMade: (m: ApprovalRequestRow & { url: string; emailed: boolean }) => void; preset?: ApprovalPreset }) {
   const create = useCreateApprovalRequest(clientId);
   const { data: contacts } = useContacts(clientId);
   const fileInput = useRef<HTMLInputElement>(null);
-  const [title, setTitle] = useState('');
-  const [details, setDetails] = useState('');
-  const [files, setFiles] = useState<File[]>([]);
+  const [title, setTitle] = useState(preset?.title ?? '');
+  const [details, setDetails] = useState(preset?.details ?? '');
+  const [files, setFiles] = useState<File[]>(preset?.files ?? []);
+  const [kind, setKind] = useState<ApprovalKind | ''>(preset?.kind ?? '');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -189,6 +197,8 @@ function CreateModal({ clientId, onClose, onMade }: { clientId: string; onClose:
     if (email.trim()) fd.set('sentToEmail', email.trim());
     if (phone.trim()) fd.set('sentToPhone', phone.trim());
     fd.set('emailLink', emailLink && email.trim() ? '1' : '0');
+    if (kind) fd.set('kind', kind);
+    if (preset?.ref) fd.set('ref', preset.ref);
     for (const f of files) fd.append('files', f);
     create.mutate(fd, { onSuccess: onMade });
   };
@@ -205,6 +215,13 @@ function CreateModal({ clientId, onClose, onMade }: { clientId: string; onClose:
           <button type="button" onClick={onClose} className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5" aria-label="Close"><X className="h-4 w-4" /></button>
         </div>
         <div className="space-y-3">
+          <div>
+            <label className={label}>Type</label>
+            <select value={kind} onChange={(e) => setKind(e.target.value as ApprovalKind | '')} disabled={!!preset} className={input}>
+              <option value="">General</option>
+              {(Object.keys(KIND_LABEL) as ApprovalKind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
+            </select>
+          </div>
           <div><label className={label}>What needs approval</label><input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={140} placeholder="e.g. December ads budget increase to ₹3,00,000" className={input} /></div>
           <div><label className={label}>Details for the brand</label><textarea value={details} onChange={(e) => setDetails(e.target.value)} rows={5} maxLength={5000} placeholder="What you propose, why, and what happens once they approve." className={input} /></div>
           <div>

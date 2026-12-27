@@ -5,6 +5,7 @@ import { requireAuth } from '@/lib/requireAuth';
 import { requireAdmin } from '@/lib/requireAdmin';
 import { istDayKey } from '@/lib/fun/home';
 import { sharedSpotItems } from '@/lib/spotlightServer';
+import { saleSpotItems } from '@/lib/saleEventsServer';
 import { planDueDate } from '@/lib/monthlyPlanTasks';
 import { istMonth, monthLabel } from '@/lib/budgets/adBudgets';
 import {
@@ -24,8 +25,9 @@ export async function GET() {
   const isAdmin = user.role === 'ADMIN';
   const due = planDueDate(now);
 
-  const [items, plansOpen] = await Promise.all([
+  const [items, sales, plansOpen] = await Promise.all([
     sharedSpotItems(now),
+    saleSpotItems(user, now).catch(() => []),
     // The plan tasks are made on the 25th and fall due on the last day of the month (src/lib/monthlyPlanTasks.ts)
     prisma.task.count({
       where: {
@@ -38,6 +40,7 @@ export async function GET() {
 
   const plan = planItem(plansOpen, due, monthLabel(istMonth(now, 1)), !isAdmin);
   if (plan) items.push(isAdmin ? { ...plan, link: '/tasks/team' } : plan);
+  items.push(...sales);
 
   return NextResponse.json({ data: { items: orderSpotlight(items, now), canManage: isAdmin && !user.viewingAs } });
 }

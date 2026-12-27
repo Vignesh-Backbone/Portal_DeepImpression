@@ -4,6 +4,7 @@ import { canSee, type Scope } from '@/lib/commandCentreAccess';
 import { clientNames, slugMatches } from '@/lib/commandCentreScope';
 import { loadAmazonStock, loadCommandCentre, loadPlans, loadWalletSheets, DASHBOARDS } from '@/lib/commandCentreDrive';
 import type { BrandView } from '@/lib/commandCentre';
+import { approvedSheets } from '@/lib/planningServer';
 import { istDayKey } from '@/lib/recurringSchedule';
 import { inboundKey, type InboundMap } from '@/lib/kamHome';
 import { QUIET_DAYS, withUpdates } from '@/lib/brandAlerts';
@@ -32,7 +33,8 @@ export async function loadKamHome(scope: Scope, fresh = false) {
   const only = (slug: string) => canSee(scope, slug) && !RETIRED_BRANDS.includes(slug);
   const [cc, plans, stock, clients] = await Promise.all([
     loadCommandCentre(today, fresh, { kind: 'mtd' }, only),
-    loadPlans(month, fresh).catch((): PlanSheet[] => []),
+    // a plan the brand approved in Planning comes before the brand's plan sheet on Drive
+    Promise.all([approvedSheets(month).catch((): PlanSheet[] => []), loadPlans(month, fresh).catch((): PlanSheet[] => [])]).then(([a, p]) => [...a, ...p]),
     loadAmazonStock(fresh).catch(() => new Map<string, Map<string, number>>()),
     prisma.client.findMany({ select: { id: true, name: true, brands: true, accountLead: { select: { id: true, name: true } } } }),
   ]);
