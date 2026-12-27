@@ -159,8 +159,8 @@ export function Profit({ p, a, file, as }: { p: ProfitView; a: AmazonAccount; fi
       <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Tile label="Product sales" value={m(p.buckets.sales)} sub={`${count(p.unitsSold)} units paid out`} />
         <Tile label="Left after Amazon" value={m(p.net)} sub={p.buckets.sales > 0 ? `${pct((p.net / p.buckets.sales) * 100)} of product sales` : undefined} />
-        <Tile label="Cost of goods" value={p.unitsWithCost ? m(p.costOfGoods) : ''} sub={missing > 0 ? `${count(missing)} units have no cost yet` : 'every unit has a cost'} />
-        <Tile label="Profit" value={p.profit == null ? '' : m(p.profit)} sub={p.profit == null ? 'add the missing costs below' : p.margin == null ? undefined : `${pct(p.margin)} of product sales`} />
+        <Tile label="Cost of goods" value={p.unitsWithCost ? m(p.costOfGoods) : 'Not entered'} sub={missing > 0 ? `${count(missing)} units have no cost yet` : 'every unit has a cost'} />
+        <Tile label="Profit" value={p.profit == null ? 'Needs costs' : m(p.profit)} sub={p.profit == null ? 'add the missing costs below' : p.margin == null ? undefined : `${pct(p.margin)} of product sales`} />
       </div>
       <p className="mt-3 text-xs text-gray-500">From Amazon&apos;s payout statements, by the day Amazon posted each amount{p.payouts.newest ? `; the newest statement ends ${shortDay(p.payouts.newest)}` : ''}. Sales in the last days are not in a statement yet, so this runs behind the sales shown above.{p.firstDay && p.firstDay > p.range.from ? ` Statements here start on ${shortDay(p.firstDay)}.` : ''}</p>
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-5">
