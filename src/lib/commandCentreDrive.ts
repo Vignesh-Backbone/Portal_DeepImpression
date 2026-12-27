@@ -17,7 +17,7 @@ import { readStockFile, type StockFile } from '@/lib/productActions';
 import { BOAT_DATA_FILE, BOAT_PAGE_FILE, boatDeltas, type BoatPayload } from '@/lib/commandCentreBoat';
 import { istDayKey } from '@/lib/recurringSchedule';
 import * as XLSX from 'xlsx';
-import { MARKET, blankPageFor, buildPage, deltaFile, lastDay, pageFileName, splitPage, type Tabs } from '@/lib/marketDashboard';
+import { MARKET, blankPageFor, buildPage, deltaFile, lastDay, pageFileName, splitPage, stockTabs, type Tabs } from '@/lib/marketDashboard';
 import { flipkartTabs, rawFile, widenToCells, type Parsed } from '@/lib/flipkartRaw';
 import { bbFile, bigbasketTabs, type BbParsed } from '@/lib/bigbasketRaw';
 import { blinkitTabs, withQuickCommerce, type BlinkitParsed } from '@/lib/blinkitRaw';
@@ -435,7 +435,7 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
   if (!onDrive) return null;
   let raw = await download(onDrive.id);
   if (!own && m.layout) {
-    const blank = blankPageFor(raw, MARKET[m.layout].label, { brand: m.label, kam: m.kam ?? '', portals: m.platforms, source: 'Daily reports on Google Drive', logo: m.logo });
+    const blank = blankPageFor(raw, MARKET[m.layout].label, { brand: m.label, kam: m.kam ?? '', portals: m.platforms, source: m.currency ? 'Kwick Metrics (Amazon)' : 'Daily reports on Google Drive', logo: m.logo, currency: m.currency });
     if (!blank) return null;
     raw = blank;
   }
@@ -464,12 +464,15 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
   // daily files saved since a week before the page's last day (each holds 7 days), at most 5 weeks back
   const last = lastDay(page.tabs), floor = new Date(Date.now() - 35 * 864e5).toISOString();
   const from = last ? new Date(new Date(`${last}T00:00:00Z`).getTime() - 8 * 864e5).toISOString() : floor;
-  const since = from > floor ? from : floor;
-  const [{ files: deltas, newest: dNewest }, bb] = await Promise.all([deltaTabs(slug, since), m.bigbasket ? bigbasketData(m.bigbasket) : null]);
+  // a page made from another brand's has no history of its own: every daily file kept on Drive is read (the newest 240)
+  const since = !own ? new Date(Date.now() - 400 * 864e5).toISOString() : from > floor ? from : floor;
+  const [{ files: deltas, newest: dNewest }, bb, stock] = await Promise.all([deltaTabs(slug, since), m.bigbasket ? bigbasketData(m.bigbasket) : null, !own ? loadStockFiles().then((s) => s.get(slug)?.now ?? null).catch(() => null) : null]);
+  if (!own && !deltas.length) return null;   // no figures yet: "being prepared", not an empty page
   // BigBasket rows go last, so for their days they take the place of any BigBasket rows in the page or the daily files
   const files = [...deltas, ...(bb && Object.keys(bb.daily).length ? [bb.daily] : [])];
   const newest = [dNewest, bb?.newest].filter((x): x is string => !!x).sort().pop();
-  const html = buildPage(raw, files, newest ? istStamp(newest) : undefined, {}, m.platforms);
+  // its product names and today's stock come from the brand's newest stock file
+  const html = buildPage(raw, files, newest ? istStamp(newest) : undefined, stock ? stockTabs(m.platforms[0], stock.rows) : {}, m.platforms);
   if (!html) return null;
   const built = { at: Date.now(), html, saved: newest ?? onDrive.modifiedTime };
   marketPages.set(slug, built);

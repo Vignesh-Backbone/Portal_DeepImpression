@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPage, deltaFile, lastDay, mergeTabs, metaOf, splitPage, type Tabs } from './marketDashboard';
+import { blankPageFor, buildPage, deltaFile, lastDay, mergeTabs, metaOf, splitPage, stockTabs, type Tabs } from './marketDashboard';
 import { dashboardsFor } from './clientPortal/dashboards';
 
 const SKU = ['date', 'sku', 'revenue'];
@@ -82,4 +82,43 @@ describe('marketDashboard', () => {
     expect(dashboardsFor(['boat']).some((d) => d.key.startsWith('market-'))).toBe(false);
     expect(dashboardsFor(['nibit'])).toEqual([]);
   });
+});
+
+describe('a page for another country of the same brand', () => {
+  const us = `<html><title>BSY NONI Marketplace Dashboard</title><h1>BSY NONI Marketplace Dashboard</h1><script>\nconst SNAPSHOT = /*__SNAPSHOT__*/${JSON.stringify({ tabs: { DB_Meta: [['key', 'value'], ['brand', 'BSY NONI'], ['currency', 'USD'], ['amazon_portal', 'Amazon.com'], ['cover_target', 20]], DB_SkuDaily: [['date', 'portal', 'sku', 'revenue'], ['2026-12-01', 'Amazon.com', 'A', 10]] } })};\nCUR = {INR: '₹', USD: '$', AED: 'AED '}[CURC] || (CURC + ' '); CURN = {INR: 'Indian rupees (₹)', USD: 'US dollars ($)', AED: 'UAE dirhams (AED)'}[CURC] || CURC;</script></html>`;
+  const uk = blankPageFor(us, 'BSY Noni', { brand: 'BSY UK', kam: 'Shiva', portals: ['Amazon.co.uk'], source: 'Kwick Metrics (Amazon)', currency: 'GBP' })!;
+  it('carries its own name, money and Amazon site, and none of the other country\'s figures', () => {
+    const meta = metaOf(splitPage(uk)!.tabs);
+    expect([meta.brand, meta.currency, meta.amazon_portal, meta.cover_target]).toEqual(['BSY UK', 'GBP', 'Amazon.co.uk', 20]);
+    expect(uk).toContain('<h1>BSY UK Marketplace Dashboard');
+    expect(splitPage(uk)!.tabs.DB_SkuDaily).toHaveLength(1);
+  });
+  it('shows pounds as £', () => { expect(uk).toContain("USD: '$', GBP: '£', AED: 'AED '}"); expect(uk).toContain("GBP: 'British pounds (£)'}"); });
+  it('a page that keeps the money of the one it is made from says nothing new about it', () => {
+    const same = blankPageFor(us, 'BSY Noni', { brand: 'Other', kam: '', portals: ['Blinkit'], source: 'x' })!;
+    expect(metaOf(splitPage(same)!.tabs)).toMatchObject({ currency: 'USD', amazon_portal: '' });
+  });
+  it('lays its own daily figures over the empty page', () => {
+    const out = buildPage(uk, [{ DB_SkuDaily: [['date', 'portal', 'sku', 'revenue'], ['2026-12-20', 'Amazon.co.uk', 'K', 30]] }], 'now', {}, ['Amazon.co.uk'])!;
+    expect(splitPage(out)!.tabs.DB_SkuDaily).toEqual([['date', 'portal', 'sku', 'revenue'], ['2026-12-20', 'Amazon.co.uk', 'K', 30]]);
+    expect(metaOf(splitPage(out)!.tabs).data_to).toBe('2026-12-20');
+  });
+});
+
+describe('stockTabs', () => {
+  const row = (o: Partial<Parameters<typeof stockTabs>[1][number]>) => ({ sku: 'S', asin: 'B0', name: 'Thing', active: true, price: 10, available: 0, transfer: 0, inbound: 0, fbm: 0, units: [0, 0, 0, 0], ...o });
+  const status = (o: Parameters<typeof row>[0]) => stockTabs('Amazon.in', [row(o)]).DB_Inventory[1]?.[13];
+  it('names every product, and lists the ones with stock or sales', () => {
+    const t = stockTabs('Amazon.in', [row({ sku: 'A', available: 60, units: [30, 0, 0, 0] }), row({ sku: 'OLD', active: false })]);
+    expect(t.DB_Products.slice(1).map((r) => r[1])).toEqual(['A', 'OLD']);
+    expect(t.DB_Inventory.slice(1).map((r) => r[1])).toEqual(['A']);
+    expect(t.DB_Inventory[1].slice(8, 14)).toEqual([60, '', 30, 1, 60, 'Healthy']);
+  });
+  it('uses the page\'s own words for the state of each product', () => {
+    expect(status({ units: [30, 0, 0, 0] })).toBe('Out of stock');
+    expect(status({ available: 10, units: [30, 0, 0, 0] })).toBe('Replenish');
+    expect(status({ available: 10 })).toBe('No sales in 30 days');
+    expect(status({ available: 200, units: [30, 0, 0, 0] })).toBe('Slow moving');
+  });
+  it('asks for enough to reach the cover target, less what is on the way', () => expect(stockTabs('Amazon.in', [row({ available: 5, inbound: 5, units: [30, 0, 0, 0] })]).DB_Inventory[1][14]).toBe(10));
 });

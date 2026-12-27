@@ -12,7 +12,8 @@ describe('which dashboards a client login may open', () => {
   it('a brand with a Marketplace Dashboard sees its own', () => expect(keys({ name: 'Fulva' })).toEqual(['market-fulva']));
   it('a client with no dashboard sees none', () => expect(keys({ name: 'Nibit' })).toEqual([]));
   it('Exint & Kyont sees the dashboard of its parent company, Arabgraph, and nothing else', () => expect(keys({ name: 'Exint & Kyont', brands: [{ name: 'Exint' }, { name: 'Kyont' }] })).toEqual(['market-arabgraph']));
-  it('a joint client does not pick up another client by a shared word', () => expect(keys({ name: 'BSY & Malano' })).toEqual(['market-bsy-noni']));
+  it('a joint client does not pick up another client by a shared word', () => expect(keys({ name: 'BSY & Malano' })).toEqual(['market-bsy-noni', 'market-bsy-india', 'market-bsy-uk']));
+  it('a client with a page per country sees which is which', () => expect(dashboardsFor(['bsy']).map((d) => d.label)).toEqual(['Your full dashboard · BSY Noni', 'Your full dashboard · BSY India', 'Your full dashboard · BSY UK']));
   it('no names, no dashboards', () => expect(dashboardsFor([])).toEqual([]));
 });
 

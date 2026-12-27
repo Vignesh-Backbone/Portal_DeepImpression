@@ -14,10 +14,14 @@
  * figures are read from its Flipkart reports on Drive, files starting with this name (see flipkartRaw.ts).
  */
 export const MARKET: Record<string, { label: string; /** every platform the brand sells on or is starting on, in order */ platforms: string[]; flipkart?: string; /** the start of its BigBasket report names (see bigbasketRaw.ts) */ bigbasket?: string; /** the start of its Blinkit report names (see blinkitRaw.ts) */ blinkit?: string;
-  /** no page of its own on Drive yet: made from this brand's page, emptied, when it is opened (see blankPageFor) */ layout?: string; kam?: string; logo?: string }> = {
+  /** no page of its own on Drive yet: made from this brand's page, emptied, when it is opened (see blankPageFor) */ layout?: string; kam?: string; logo?: string;
+  /** the money its figures are in, when that is not the money of the page it is made from */ currency?: string }> = {
   arabgraph: { label: 'Arabgraph', platforms: ['Amazon.ae', 'Noon'] },
   brita: { label: 'Brita', platforms: ['Amazon.in', 'Flipkart'] },
   'bsy-noni': { label: 'BSY Noni', platforms: ['Amazon.com'] },
+  // BSY's other Amazon countries: each has its own money, so each is its own page, made from the US one
+  'bsy-india': { label: 'BSY India', platforms: ['Amazon.in'], layout: 'bsy-noni', kam: 'Shiva', currency: 'INR' },
+  'bsy-uk': { label: 'BSY UK', platforms: ['Amazon.co.uk'], layout: 'bsy-noni', kam: 'Shiva', currency: 'GBP' },
   fregor: { label: 'Fregor', platforms: ['Amazon.in', 'Flipkart', 'Blinkit'] },
   fulva: { label: 'Fulva', platforms: ['Amazon.in', 'Flipkart', 'Blinkit', 'Swiggy Instamart', 'BigBasket', 'Meesho'], bigbasket: 'Fulva_BigBasket_' },
   'hoi-polloi': { label: 'Hoi Polloi', platforms: ['Amazon.in', 'Flipkart'] },
@@ -31,7 +35,7 @@ export const MARKET: Record<string, { label: string; /** every platform the bran
 
 /** The logo shown for each platform (files in public/platform-logos), and a word under it where the logo alone is not enough. */
 const PLATFORM_LOGO: Record<string, { logo: string; caption?: string }> = {
-  'Amazon.in': { logo: 'amazon-in.webp' }, 'Amazon.ae': { logo: 'amazon-ae.webp' }, 'Amazon.com': { logo: 'amazon-com.webp' },
+  'Amazon.in': { logo: 'amazon-in.webp' }, 'Amazon.ae': { logo: 'amazon-ae.webp' }, 'Amazon.com': { logo: 'amazon-com.webp' }, 'Amazon.co.uk': { logo: 'amazon.webp', caption: 'UK' },
   'Amazon Vendor (1P)': { logo: 'amazon-in.webp', caption: 'Vendor (1P)' }, 'Amazon (Cocoblu)': { logo: 'amazon-in.webp', caption: 'Cocoblu' },
   Noon: { logo: 'noon.webp' }, Flipkart: { logo: 'flipkart.webp' }, 'Flipkart Minutes': { logo: 'flipkart.webp', caption: 'Minutes' }, Blinkit: { logo: 'blinkit.webp' },
   'Swiggy Instamart': { logo: 'swiggy-instamart.webp' }, BigBasket: { logo: 'bigbasket.webp' }, Meesho: { logo: 'meesho.webp' }, 'First Club': { logo: 'first-club.webp' },
@@ -165,21 +169,43 @@ export function deltaFile(slug: string, name: string): { runDate: string } | nul
  * brand's name and logo, and its own details (which platforms, who looks after it). The daily figures are laid over it
  * when it is served. Null when `html` is not a Marketplace Dashboard page.
  */
-export function blankPageFor(html: string, from: string, to: { brand: string; kam: string; portals: string[]; source: string; logo?: string }): string | null {
+export function blankPageFor(html: string, from: string, to: { brand: string; kam: string; portals: string[]; source: string; logo?: string; currency?: string }): string | null {
   const page = splitPage(html);
   if (!page) return null;
   const tabs: Tabs = {};
   for (const [name, t] of Object.entries(page.tabs)) if (isTab(t)) tabs[name] = [t[0]];
-  const meta: Record<string, unknown> = { ...metaOf(page.tabs), brand: to.brand, prepared_for: to.brand, kam: to.kam, portals: to.portals.join(','), source: to.source, amazon_portal: to.portals.includes('Amazon.in') ? 'Amazon.in' : '', data_from: '', data_to: '', period_from: '', period_to: '', updated: '', last_day_partial: '' };
+  const meta: Record<string, unknown> = { ...metaOf(page.tabs), brand: to.brand, prepared_for: to.brand, kam: to.kam, portals: to.portals.join(','), source: to.source, amazon_portal: to.portals.includes('Amazon.in') ? 'Amazon.in' : to.portals.find((p) => /^Amazon\.[a-z.]+$/.test(p)) ?? '', ...(to.currency ? { currency: to.currency } : {}), data_from: '', data_to: '', period_from: '', period_to: '', updated: '', last_day_partial: '' };
   tabs.DB_Meta = [['key', 'value'], ...Object.entries(meta).map(([k, v]) => [k, v])];
   tabs.DB_Notes = [['note']];
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  let before = page.before.replace(new RegExp(`(<title>|<h1>)${esc(from)}( Marketplace Dashboard)`, 'g'), `$1${to.brand.replace(/[<>&"]/g, '')}$2`);
+  let before = page.before.replace(new RegExp(`(<title>|<h1>)${esc(from)}( Marketplace Dashboard)`, 'gi'), `$1${to.brand.replace(/[<>&"]/g, '')}$2`);
   // the header's platform logos: only the platforms this brand sells on
   const PLATFORMS = ['Amazon.in', 'Amazon', 'Flipkart', 'Blinkit', 'Swiggy Instamart', 'BigBasket', 'Meesho', 'Zepto', 'Noon', 'JioMart', 'Myntra', 'Nykaa'];
   before = before.replace(/<img\b[^>]*\balt="([^"]*)"[^>]*>/g, (tag, alt: string) => (PLATFORMS.includes(alt) && !to.portals.includes(alt) ? '' : tag));
-  if (to.logo) before = before.replace(new RegExp(`<img src="data:[^"]*" alt="${esc(from)}"`), `<img src="${to.logo.replace(/"/g, '')}" alt="${to.brand.replace(/[<>&"]/g, '')}"`);
-  return before + JSON.stringify({ tabs }) + page.after;
+  if (to.logo) before = before.replace(new RegExp(`<img src="data:[^"]*" alt="${esc(from)}"`, 'i'), `<img src="${to.logo.replace(/"/g, '')}" alt="${to.brand.replace(/[<>&"]/g, '')}"`);
+  return withPounds(before) + JSON.stringify({ tabs }) + withPounds(page.after);
+}
+
+/** The page names rupees, dollars and dirhams; pounds are added, so a UK page shows £ and not "GBP". */
+const withPounds = (code: string) => code
+  .replace("USD: '$', AED: 'AED '}", () => "USD: '$', GBP: '£', AED: 'AED '}")
+  .replace("AED: 'UAE dirhams (AED)'}", () => "AED: 'UAE dirhams (AED)', GBP: 'British pounds (£)'}");
+
+/** What is in stock today, as the page's product and stock tables. The words for each product's state are the page's own. */
+export function stockTabs(portal: string, rows: { sku: string; asin: string; name: string; active: boolean; price: number; available: number; transfer: number; inbound: number; fbm: number; units: number[] }[], coverTarget = 20): Tabs {
+  const products: Row[] = [['portal', 'sku', 'asin', 'product', 'category', 'cogs', 'category_source']];
+  const inventory: Row[] = [['portal', 'sku', 'asin', 'product', 'price', 'fba_stock', 'own_stock', 'inbound', 'total_stock', 'units_7d', 'units_30d', 'drr_7d', 'days_cover', 'status', 'refill_qty', 'available', 'inbound_qty', 'in_transit', 'awd', 'booked', 'receiving', 'fc_transfer', 'self_ship']];
+  for (const r of rows) {
+    products.push([portal, r.sku, r.asin, r.name, '', '', '']);
+    const u30 = r.units[0] ?? 0, stock = r.available + r.transfer + r.fbm;
+    if (!r.active && !stock && !u30) continue;
+    // sold per day over the last 30 days: the file has no figure for the last 7 on their own
+    const drr = Math.round((u30 / 30) * 100) / 100, cover = drr > 0 ? Math.round(stock / drr) : null;
+    const status = stock <= 0 && u30 > 0 ? 'Out of stock' : cover !== null && cover < coverTarget ? 'Replenish' : u30 === 0 ? 'No sales in 30 days' : cover !== null && cover > 90 ? 'Slow moving' : 'Healthy';
+    const refill = cover !== null && cover < coverTarget ? Math.max(0, Math.ceil(drr * coverTarget - stock - r.inbound)) : 0;
+    inventory.push([portal, r.sku, r.asin, r.name, r.price, r.available + r.transfer, r.fbm, r.inbound, stock, '', u30, drr, cover ?? '', status, refill, r.available, r.inbound, 0, 0, 0, 0, r.transfer, r.fbm]);
+  }
+  return { DB_Products: products, DB_Inventory: inventory };
 }
 
 /** The platforms with any figures in the page's daily tabs. */

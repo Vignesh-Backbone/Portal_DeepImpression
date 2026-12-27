@@ -22,7 +22,7 @@ const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : 0);
 export const inr = (v: number) => (v >= 1e5 ? `₹${(v / 1e5).toFixed(1)} L` : `₹${Math.round(v).toLocaleString('en-IN')}`);
 
 /** Rough rupee value of other currencies, only to put wins side by side (not for accounts). */
-export const TO_INR: Record<string, number> = { INR: 1, AED: 22.7, SAR: 22.2, USD: 83.5 };
+export const TO_INR: Record<string, number> = { INR: 1, AED: 22.7, SAR: 22.2, USD: 83.5, GBP: 105 };
 export const toInr = (amount: number, currency: string) => amount * (TO_INR[currency] ?? 0);
 
 /**
