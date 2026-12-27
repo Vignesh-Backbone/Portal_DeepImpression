@@ -2,7 +2,7 @@ import { prisma } from '@/lib/prisma';
 import { addDays, todayIn } from '../../rows';
 import { marketplaceFor } from '../config';
 import { timezoneFor } from '../pull/specs';
-import { CURRENCY, change, eachDay, orderState, plainReason, rangeOf, share, sumOf, topBy, type Range, type Sums } from './shape';
+import { CURRENCY, change, eachDay, isCustomerOrder, orderState, plainReason, rangeOf, share, stateName, sumOf, topBy, type Range, type Sums } from './shape';
 
 // Reads what the daily pulls stored and shapes it for the client's Amazon page and its downloads. Read-only.
 
@@ -52,11 +52,11 @@ async function latestStock(connectionId: string, kind: 'F' | 'V') {
 /** Everything the seller page shows. `full` loads every order and return line for a download instead of the newest few. */
 export async function sellerView(a: AmazonAccount, rangeKey: string | null | undefined, now = new Date(), full = false): Promise<SellerView> {
   const range = rangeOf(rangeKey, todayFor(a, now)), id = a.id, inRange = { gte: range.from, lte: range.to };
-  const [totals, byAsin, cat, stock, lines, returned] = await Promise.all([
+  const [totals, byAsin, cat, stock, allLines, returned] = await Promise.all([
     prisma.amazonSpDaily.findMany({ where: { connectionId: id, kind: 'ST', asin: '*', date: { gte: range.prevFrom, lte: range.to } }, select: { date: true, units: true, revenue: true, orderItems: true, sessions: true, pageViews: true } }),
     prisma.amazonSpDaily.groupBy({ by: ['asin'], where: { connectionId: id, kind: 'ST', asin: { not: '*' }, date: inRange }, _sum: { units: true, revenue: true, sessions: true, pageViews: true }, _avg: { buyBox: true } }),
     catalogue(id), latestStock(id, 'F'),
-    prisma.amazonSpOrderLine.findMany({ where: { connectionId: id, date: inRange }, orderBy: { purchasedAt: 'desc' }, take: 50_000, select: { date: true, hour: true, orderId: true, sku: true, asin: true, qty: true, price: true, status: true, channel: true, state: true, city: true, b2b: true } }),
+    prisma.amazonSpOrderLine.findMany({ where: { connectionId: id, date: inRange }, orderBy: { purchasedAt: 'desc' }, take: 50_000, select: { date: true, hour: true, orderId: true, sku: true, asin: true, qty: true, price: true, status: true, channel: true, salesChannel: true, state: true, city: true, b2b: true } }),
     prisma.amazonSpReturn.findMany({ where: { connectionId: id, date: inRange }, orderBy: { date: 'desc' }, take: 20_000 }),
   ]);
 
@@ -71,6 +71,7 @@ export async function sellerView(a: AmazonAccount, rangeKey: string | null | und
     return { asin: p.asin, name: c?.name ?? null, sku: c?.sku ?? null, units, revenue: Math.round((p._sum.revenue ?? 0) * 100) / 100, sessions, pageViews: p._sum.pageViews ?? 0, conversion: share(units, sessions), buyBox: p._avg.buyBox ?? null, price: c?.price ?? null, stock: s?.stock ?? null, inbound: s?.inbound ?? null };
   }).sort((x, y) => y.revenue - x.revenue || y.sessions - x.sessions);
 
+  const lines = allLines.filter((l) => isCustomerOrder(l.salesChannel));
   const live = lines.filter((l) => orderState(l.status) !== 'Cancelled');
   const ids = (list: typeof lines) => new Set(list.map((l) => l.orderId)).size;
   const hours = Array.from({ length: 24 }, () => 0);
@@ -80,8 +81,8 @@ export async function sellerView(a: AmazonAccount, rangeKey: string | null | und
     count: ids(live), cancelled: ids(lines) - ids(live), pending: ids(lines.filter((l) => orderState(l.status) === 'Pending')),
     units: live.reduce((s, l) => s + l.qty, 0), value: Math.round(live.reduce((s, l) => s + l.price, 0) * 100) / 100,
     fba: ids(live.filter((l) => /amazon/i.test(l.channel ?? ''))), business: ids(live.filter((l) => l.b2b)),
-    states: topBy(live, (l) => l.state, (l) => ({ qty: l.qty, value: l.price }), 10), hours,
-    rows: (full ? lines : lines.slice(0, 100)).map((l) => ({ date: l.date, orderId: l.orderId, sku: l.sku, asin: l.asin, name: nameOf(l.sku, l.asin), qty: l.qty, amount: l.price, status: l.status ?? '', state: orderState(l.status), channel: /amazon/i.test(l.channel ?? '') ? 'Amazon (FBA)' : 'Self-shipped', place: [l.city, l.state].filter(Boolean).join(', ') })),
+    states: topBy(live, (l) => stateName(l.state, a.country), (l) => ({ qty: l.qty, value: l.price }), 10), hours,
+    rows: (full ? lines : lines.slice(0, 100)).map((l) => ({ date: l.date, orderId: l.orderId, sku: l.sku, asin: l.asin, name: nameOf(l.sku, l.asin), qty: l.qty, amount: l.price, status: l.status ?? '', state: orderState(l.status), channel: /amazon/i.test(l.channel ?? '') ? 'Amazon (FBA)' : 'Self-shipped', place: [l.city, stateName(l.state, a.country)].filter(Boolean).join(', ') })),
   };
 
   const returnUnits = returned.reduce((s, r) => s + r.qty, 0);

@@ -68,11 +68,36 @@ export function orderState(status: string | null | undefined): 'Cancelled' | 'Pe
   return 'Shipped';
 }
 
-/** UNWANTED_ITEM → Unwanted item; CR-DEFECTIVE → Defective. */
+const REASONS: [RegExp, string][] = [
+  [/^und|undeliverable/, 'Could not be delivered'], [/refused|rejected/, 'Customer refused delivery'], [/switcheroo/, 'A different item was sent back'],
+  [/unwanted|no longer needed|order(ed)? wrong|accidental|mistake/, 'No longer wanted'], [/defective|not working|does not work/, 'Defective'],
+  [/damaged|broken/, 'Arrived damaged'], [/not as described|not as advertised|different from/, 'Not as described'], [/missing|missed|incomplete/, 'Parts or items missing'],
+  [/quality/, 'Quality not as expected'], [/expired|expiry/, 'Expired or near expiry'], [/too (small|large|big)|size|fit/, 'Size or fit'],
+  [/better price|found better/, 'Found a better price'], [/late|did not arrive|never arrived/, 'Arrived too late'], [/wrong item|not what/, 'Wrong item sent'],
+];
+/** Amazon's return codes in plain words: UND_UNKNOWN → Could not be delivered; UNWANTED_ITEM → No longer wanted. Unknown codes are only tidied. */
 export function plainReason(raw: string | null | undefined): string {
   const s = (raw ?? '').replace(/^(CR|AMZ-PG|PG)-/i, '').replace(/[_-]+/g, ' ').trim().toLowerCase();
-  return s ? s[0].toUpperCase() + s.slice(1) : 'Not given';
+  if (!s) return 'Not given';
+  if (/refused|rejected/.test(s)) return 'Customer refused delivery';
+  return REASONS.find(([re]) => re.test(s))?.[1] ?? s[0].toUpperCase() + s.slice(1);
 }
+
+const IN_STATES: Record<string, string> = {
+  AP: 'ANDHRA PRADESH', AR: 'ARUNACHAL PRADESH', AS: 'ASSAM', BR: 'BIHAR', CG: 'CHHATTISGARH', CT: 'CHHATTISGARH', CH: 'CHANDIGARH', DL: 'DELHI', 'NEW DELHI': 'DELHI', GA: 'GOA', GJ: 'GUJARAT', HR: 'HARYANA', HP: 'HIMACHAL PRADESH',
+  JK: 'JAMMU AND KASHMIR', 'JAMMU & KASHMIR': 'JAMMU AND KASHMIR', JH: 'JHARKHAND', KA: 'KARNATAKA', KL: 'KERALA', MP: 'MADHYA PRADESH', MH: 'MAHARASHTRA', MN: 'MANIPUR', ML: 'MEGHALAYA', MZ: 'MIZORAM', NL: 'NAGALAND',
+  OD: 'ODISHA', OR: 'ODISHA', ORISSA: 'ODISHA', PB: 'PUNJAB', PY: 'PUDUCHERRY', PONDICHERRY: 'PUDUCHERRY', RJ: 'RAJASTHAN', SK: 'SIKKIM', TN: 'TAMIL NADU', TAMILNADU: 'TAMIL NADU', TS: 'TELANGANA', TG: 'TELANGANA', TR: 'TRIPURA',
+  UP: 'UTTAR PRADESH', UK: 'UTTARAKHAND', UT: 'UTTARAKHAND', UTTARANCHAL: 'UTTARAKHAND', WB: 'WEST BENGAL', LA: 'LADAKH', AN: 'ANDAMAN AND NICOBAR ISLANDS',
+};
+/** One spelling per Indian state, so "MP" and "MADHYA PRADESH" add up together. Other countries are left as Amazon wrote them. */
+export function stateName(raw: string | null | undefined, country: string): string | null {
+  const s = (raw ?? '').replace(/\./g, '').replace(/\s+/g, ' ').trim().toUpperCase();
+  if (!s) return null;
+  return country === 'IN' ? IN_STATES[s] ?? s : s;
+}
+
+/** "Non-Amazon" lines are the seller's own stock sent out of Amazon's warehouse (removals, other-channel orders), not customer orders. */
+export const isCustomerOrder = (salesChannel: string | null | undefined) => !/^non-amazon$/i.test((salesChannel ?? '').trim());
 
 /** Adds up a list by a key and returns the biggest first. */
 export function topBy<T>(rows: T[], key: (r: T) => string | null | undefined, add: (r: T) => { qty: number; value?: number }, limit = 10): { name: string; qty: number; value: number }[] {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { change, csv, eachDay, money, orderState, plainReason, rangeOf, share, sumOf, topBy } from './shape';
+import { change, csv, eachDay, isCustomerOrder, money, orderState, plainReason, rangeOf, share, stateName, sumOf, topBy } from './shape';
 
 describe('the Amazon dashboard sums', () => {
   it('takes the last full days and the same number before them', () => {
@@ -39,8 +39,24 @@ describe('the Amazon dashboard sums', () => {
     expect(orderState('Pending - Waiting for Pick Up')).toBe('Pending');
     expect(orderState('Shipped - Returned to Seller')).toBe('Returned');
     expect(orderState('Cancelled')).toBe('Cancelled');
-    expect(plainReason('UNWANTED_ITEM')).toBe('Unwanted item');
+    expect(plainReason('UNWANTED_ITEM')).toBe('No longer wanted');
     expect(plainReason('CR-DEFECTIVE')).toBe('Defective');
+    expect(plainReason('UND_UNKNOWN')).toBe('Could not be delivered');
+    expect(plainReason('UNDELIVERABLE_UNKNOWN')).toBe('Could not be delivered');
+    expect(plainReason('UNDELIVERABLE_REFUSED')).toBe('Customer refused delivery');
+    expect(plainReason('SWITCHEROO')).toBe('A different item was sent back');
+    expect(plainReason('SOME_NEW_CODE')).toBe('Some new code');
     expect(plainReason('')).toBe('Not given');
+  });
+
+  it('adds one state up under one name and leaves stock withdrawals out of orders', () => {
+    expect(stateName('MP', 'IN')).toBe('MADHYA PRADESH');
+    expect(stateName(' tamil  nadu ', 'IN')).toBe('TAMIL NADU');
+    expect(stateName('T.N.', 'IN')).toBe('TAMIL NADU');
+    expect(stateName('GA', 'US')).toBe('GA');
+    expect(stateName('', 'IN')).toBeNull();
+    expect(isCustomerOrder('Amazon.in')).toBe(true);
+    expect(isCustomerOrder('Non-Amazon')).toBe(false);
+    expect(isCustomerOrder(null)).toBe(true);
   });
 });
