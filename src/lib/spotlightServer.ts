@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { istDayKey, addDays } from '@/lib/fun/home';
 import { holidayDayKey, holidayStoredDate } from '@/lib/holidays';
+import { clientSaleItems } from '@/lib/saleEventsServer';
 import { guestItems, istStartOf, orderSpotlight, unpackManaged, HOLIDAY_LEAD_DAYS, SPOT_KEY, SPOT_MAX_SAVED, type SpotItem } from '@/lib/spotlight';
 
 /** The part of the spotlight that is the same for everyone: Admin-added items and holidays in the next two weeks. */
@@ -23,9 +24,10 @@ export async function sharedSpotItems(now: Date): Promise<SpotItem[]> {
 }
 
 /** What a client's home shows, nearest first. A failure here must never break the client's page. */
-export async function clientSpotlight(now: Date): Promise<SpotItem[]> {
+export async function clientSpotlight(now: Date, clientId?: string): Promise<SpotItem[]> {
   try {
-    return orderSpotlight(guestItems(await sharedSpotItems(now)), now);
+    const [shared, sales] = await Promise.all([sharedSpotItems(now), clientId ? clientSaleItems(clientId, now) : []]);
+    return orderSpotlight([...guestItems(shared), ...sales], now);
   } catch {
     return [];
   }

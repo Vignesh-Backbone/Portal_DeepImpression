@@ -37,7 +37,7 @@ export function SpotlightStrip() {
 
   const festive = festiveState(now);
   const lines: Line[] = [
-    ...(festive && festive.phase !== 'afterglow' ? [{
+    ...(festive && festive.phase !== 'afterglow' && !(data?.items ?? []).some((i) => i.kind === 'sale') ? [{
       key: 'year-end', icon: Sparkles, bg: 'bg-[linear-gradient(135deg,#0B1026_0%,#16123A_45%,#2B246D_100%)]', label: 'Year end',
       title: festive.phase === 'christmas' ? `Merry Christmas. ${festive.year} is on its way` : festive.phase === 'countdown' ? `${festive.year} is almost here` : `Happy New Year ${festive.year}`,
       at: festive.phase === 'newyear' ? null : festive.newYearAt, allDay: false, href: '/new-year',
