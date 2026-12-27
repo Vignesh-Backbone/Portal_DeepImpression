@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Award, Crown, IndianRupee, NotebookPen, Target, Timer } from 'lucide-react';
+import { Award, IndianRupee, NotebookPen, Target, Timer } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { cn } from '@/lib/utils';
+import { StarBand } from '@/components/star/StarBand';
 import { inr, type Board, type Entry } from '@/lib/topPerformers';
 
 type Period = 'week' | 'lastWeek' | 'month' | 'lastMonth';
@@ -18,8 +19,8 @@ interface Data {
 const PERIODS: { id: Period; label: string }[] = [
   { id: 'week', label: 'This week' }, { id: 'lastWeek', label: 'Last week' }, { id: 'month', label: 'This month' }, { id: 'lastMonth', label: 'Last month' },
 ];
-const BOARDS: { id: Exclude<Board, 'star'>; title: string; hint: string; icon: typeof Target; fmt: (v: number) => string }[] = [
-  { id: 'plan',   title: 'Plan vs achieved', hint: 'Share of tasks due in the period that are done (3 or more due)', icon: Target, fmt: (v) => `${v}%` },
+const BOARDS: { id: Board; title: string; hint: string; icon: typeof Target; fmt: (v: number) => string }[] = [
+  { id: 'plan',   title: 'Planned tasks done', hint: 'Share of tasks due in the period that are done (3 or more due)', icon: Target, fmt: (v) => `${v}%` },
   { id: 'onTime', title: 'On-time finishers', hint: 'Finished by the due date (3 or more finished)', icon: Timer, fmt: (v) => `${v}%` },
   { id: 'value',  title: 'Value for brands', hint: 'Approved money saved and extra sales, from Work for the brand', icon: IndianRupee, fmt: (v) => inr(v) },
   { id: 'mom',    title: 'Meeting actions done', hint: 'Action points from meeting minutes (MOM) finished', icon: NotebookPen, fmt: (v) => String(v) },
@@ -43,7 +44,7 @@ function MyPlace({ m, fmt }: { m: Mine | null; fmt: (v: number) => string }) {
   </p>;
 }
 
-/** On everyone's dashboard: the best of the week or month on five boards, what the team got done, and your own place. */
+/** On everyone's dashboard: the best of the week or month on four boards, the Star of the Month, what the team got done, and your own place. */
 export function TopPerformers() {
   const [period, setPeriod] = useState<Period>('week');
   const { data, isLoading } = useQuery({
@@ -51,7 +52,6 @@ export function TopPerformers() {
     queryFn: async (): Promise<Data | null> => { const r = await fetch(`/api/dashboard/top-performers?period=${period}`); return r.ok ? (await r.json()).data : null; },
     staleTime: 5 * 60_000,
   });
-  const star = data?.boards.star ?? [];
   const t = data?.team;
 
   return (
@@ -60,7 +60,7 @@ export function TopPerformers() {
         <Award className="h-5 w-5 text-brand" />
         <div className="min-w-[200px] flex-1">
           <h2 className="text-base font-semibold text-gray-900 dark:text-white">Top performers</h2>
-          <p className="text-xs text-gray-500 dark:text-violet-300/60">Who is leading on plan, on time, value for brands and meeting actions. Updated through the day.</p>
+          <p className="text-xs text-gray-500 dark:text-violet-300/60">Who is leading on planned tasks, on time, value for brands and meeting actions. Updated through the day.</p>
         </div>
         <div className="flex rounded-lg bg-gray-100 p-0.5 dark:bg-white/5">
           {PERIODS.map((p) => (
@@ -74,7 +74,7 @@ export function TopPerformers() {
           {/* the team's results */}
           <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
             {([
-              ['Plan achieved', t!.planPct === null ? '–' : `${t!.planPct}%`, `${t!.dueDone} of ${t!.due} tasks`],
+              ['Planned tasks done', t!.planPct === null ? '–' : `${t!.planPct}%`, `${t!.dueDone} of ${t!.due} tasks`],
               ['On time', t!.onTimePct === null ? '–' : `${t!.onTimePct}%`, `${t!.completed} finished`],
               ['Value for brands', inr(t!.valueInr), `${t!.wins} approved win${t!.wins === 1 ? '' : 's'}`],
               ['Meeting actions done', String(t!.momDone), 'from MOMs'],
@@ -88,23 +88,7 @@ export function TopPerformers() {
             ))}
           </div>
 
-          {/* star of the period */}
-          <div className="mt-4 rounded-xl bg-gradient-to-r from-[#1E1850] via-[#2B246D] to-[#4B3FB5] p-4 text-white">
-            <div className="flex items-center gap-2"><Crown className="h-4 w-4 text-amber-300" /><p className="text-sm font-semibold">Star of the {period.toLowerCase().includes('week') ? 'week' : 'month'}</p>
-              <p className="ml-auto text-[11px] text-indigo-200">Points out of 100: plan 40 · on time 30 · brand value 20 · meeting actions 10</p></div>
-            {star.length ? (
-              <div className="mt-3 flex flex-wrap gap-3">
-                {star.slice(0, 3).map((e) => (
-                  <div key={e.id} className={cn('flex min-w-[200px] flex-1 items-center gap-3 rounded-lg bg-white/10 p-3', e.rank === 1 && 'ring-1 ring-amber-300/70')}>
-                    <Rank r={e.rank} /><Face e={e} size="h-10 w-10" />
-                    <div className="min-w-0"><p className="truncate text-sm font-semibold">{e.name}</p><p className="truncate text-[11px] text-indigo-100/80">{e.detail}</p></div>
-                    <span className="ml-auto text-xl font-bold tabular-nums">{e.value}</span>
-                  </div>
-                ))}
-              </div>
-            ) : <p className="mt-2 text-sm text-indigo-100/80">Nobody has points yet for this period.</p>}
-            {data.ranked && <p className="mt-2 text-xs text-indigo-100/80">{data.me.star ? `You: #${data.me.star.rank} of ${data.me.star.of} with ${data.me.star.value} points.` : 'Finish planned tasks on time to get on the board.'}</p>}
-          </div>
+          <StarBand />
 
           {/* the four boards */}
           <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">

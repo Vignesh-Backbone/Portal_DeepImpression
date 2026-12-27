@@ -39,6 +39,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/tasks':             'Task Board',
   '/tasks/team':        'Team Tasks',
   '/tasks/scoreboard':  'Task Scoreboard',
+  '/star':              'Star of the Month',
   '/tasks/escalations': 'Escalations',
   '/tasks/reassign':    'Reassign requests',
   '/tasks/templates':   'Task templates',

@@ -428,6 +428,34 @@ model ClientWork {
   @@index([clientId, date])
 }
 
+// The Star of the Month, once top management confirmed it (src/lib/starOfMonth.ts). The id is the month, so there is one.
+model StarMonth {
+  id              String   @id @map("_id") // yyyy-MM
+  winnerId        String
+  winnerName      String
+  why             String   // the figures behind it
+  reason          String?  // the judge's own words; needed when it is not the top scorer
+  scores          Json     // everyone's points as they stood when it was confirmed
+  confirmedById   String
+  confirmedByName String
+  confirmedAt     DateTime @default(now())
+}
+
+// A win for Backbone itself (a new client, extra business, a better way of working), added by top management.
+model BackboneWin {
+  id            String   @id @default(cuid()) @map("_id")
+  personId      String
+  personName    String
+  date          String   // yyyy-MM-dd
+  title         String
+  removed       Boolean  @default(false)
+  createdById   String
+  createdByName String
+  createdAt     DateTime @default(now())
+
+  @@index([date])
+}
+
 model ClientContact {
   id        String   @id @default(cuid()) @map("_id")
   clientId  String

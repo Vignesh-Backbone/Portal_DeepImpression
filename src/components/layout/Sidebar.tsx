@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { NotebookPen, Siren } from 'lucide-react';
 import { ESCALATION_LEAD_ID } from '@/lib/taskEscalation';
 import { seesTeamTasks } from '@/lib/seesAll';
-import { X, BadgeCheck, CalendarRange, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Warehouse, Target, Trophy, LifeBuoy, type LucideIcon, Activity, Eye, ShoppingCart, Truck } from 'lucide-react';
+import { X, BadgeCheck, CalendarRange, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Warehouse, Target, Trophy, Crown, LifeBuoy, type LucideIcon, Activity, Eye, ShoppingCart, Truck } from 'lucide-react';
 import {
   LayoutDashboard,
   CalendarDays,
@@ -44,6 +44,7 @@ const NAV_GROUPS: NavGroup[] = [
     { label: 'Task Board', href: '/tasks', icon: CheckSquare, exact: true },
     // Admins and Arun see everyone ranked; everyone else sees their own numbers (enforced in /api/tasks/scoreboard)
     { label: 'Task Scoreboard', href: '/tasks/scoreboard', icon: Trophy },
+    { label: 'Star of the Month', href: '/star', icon: Crown },
   ] },
   { key: 'TIME', label: 'Time & Attendance', items: [
     { label: 'My Time',  href: '/attendance',        icon: CalendarDays, exact: true },
