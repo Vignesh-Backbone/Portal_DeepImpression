@@ -7,13 +7,13 @@
  */
 import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Check, Download, Eye, FileText, Loader2, MailSearch, Plus, Send, Trash2, Upload, Users, X } from 'lucide-react';
+import { Check, Download, Eye, FileText, Loader2, MailSearch, MessageCircle, Plus, Send, Trash2, Upload, Users, X } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/utils';
 import {
-  PLATFORMS, PLATFORM_KEYS, STAGES, STAGE_LABEL, WASEEM, byMonth, clientFor, daysLate, dueDate, escalationMail, invStage, moneyOf, platformOf, poMoney, stageOf, summary, type Invoice, type Platform, type PoFacts, type PoLine, type Stage,
+  PLATFORMS, PLATFORM_KEYS, STAGES, STAGE_LABEL, WASEEM, WA_KIND_LABEL, byMonth, cleanPoNo, clientFor, daysLate, dueDate, escalationMail, invStage, moneyOf, platformOf, poMoney, stageOf, summary, type Invoice, type Platform, type PoFacts, type PoLine, type Stage, type WaKind, type WaRead,
 } from '@/lib/flipkartPo/rules';
 
 interface Po extends PoFacts {
@@ -21,10 +21,12 @@ interface Po extends PoFacts {
   files: { kind: string; inv?: string; fileId: string; name: string; at: string; by: string }[];
   log: { at: string; by: string; text: string }[]; notes: string | null; source: 'MANUAL' | 'MAIL' | 'UPLOAD'; cancelReason: string | null;
 }
+/** A file shared in the WhatsApp group, read by Desk and waiting to be put on a PO. */
+interface WaFile { id: string; sender: string | null; caption: string | null; sentAt: string; fileName: string | null; hasFile: boolean; kind: WaKind; read: (WaRead & { why?: string }) | null; poId: string | null; clientId: string | null }
 interface PoSettings { contacts: string[]; autoEscalate: boolean; updatedByName: string | null }
 /** The client whose page the tracker sits on. */
 type Of = { id: string; name: string };
-interface Data { pos: Po[]; settings: PoSettings; brands: string[]; clients: { id: string; name: string }[]; mail: { connected: boolean; last: { at: string; read: number; added: number; errors: number } | null } }
+interface Data { pos: Po[]; settings: PoSettings; brands: string[]; clients: { id: string; name: string }[]; mail: { connected: boolean; last: { at: string; read: number; added: number; errors: number } | null }; inbox?: WaFile[] }
 
 const input = 'w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand dark:border-violet-900/40 dark:bg-surface-dark-3 dark:text-white';
 const label = 'mb-1 block text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-violet-300/55';
@@ -82,6 +84,7 @@ function FlipkartPos({ client, inline }: { client?: Of; inline?: boolean }) {
   const [err, setErr] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(useSearchParams().get('po'));
   const [dialog, setDialog] = useState<'new' | 'contacts' | null>(null);
+  const [putId, setPutId] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [reading, setReading] = useState(false);
   const load = useCallback(async () => {
@@ -122,6 +125,8 @@ function FlipkartPos({ client, inline }: { client?: Of; inline?: boolean }) {
   const upsert = (p: Po) => setData((d) => d && { ...d, pos: d.pos.some((x) => x.id === p.id) ? d.pos.map((x) => (x.id === p.id ? p : x)) : [p, ...d.pos] });
   const open = data.pos.find((p) => p.id === openId);
   const pos = client ? data.pos.filter((p) => p.clientId === client.id) : data.pos;
+  const inbox = (data.inbox ?? []).filter((f) => !client || f.clientId === client.id), putting = inbox.find((f) => f.id === putId);
+  const dropWa = (ids: string[]) => setData((d) => d && { ...d, inbox: (d.inbox ?? []).filter((f) => !ids.includes(f.id)) });
   const unlinked = client ? data.pos.filter((p) => !p.clientId).length : 0;
   const inside = !!client || !!inline, Title = inside ? 'h2' : 'h1';   // inside another page: that page has the h1 and the padding
   return (
@@ -155,11 +160,149 @@ function FlipkartPos({ client, inline }: { client?: Of; inline?: boolean }) {
           <p className={cn('mt-3 text-sm', muted)}>The client sees every checked PO, its invoices, their GRNs and payments on the Orders page of its own login.</p>
         </div>
       )}
+      {inbox.length > 0 && <WaInbox files={inbox} pos={data.pos} onPut={setPutId} onGone={dropWa} />}
       <Board pos={pos} clients={data.clients} onOpen={setOpenId} of={client} />
       {dialog === 'new' && <Dialog title="Add a PO" onClose={closeDialog}><PoForm of={client} brands={data.brands} clients={data.clients} onSaved={(p) => { upsert(p); setDialog(null); setOpenId(p.id); }} /></Dialog>}
       {dialog === 'contacts' && <Contacts s={data.settings} onClose={closeDialog} onSaved={(settings) => { setData({ ...data, settings }); setDialog(null); }} />}
+      {putting && <WaPut key={putting.id} f={putting} pos={data.pos.filter((p) => !p.cancelledAt && (!putting.clientId || p.clientId === putting.clientId))} onClose={() => setPutId(null)} onChange={upsert} onDone={() => { dropWa([putting.id]); setPutId(null); }} />}
       {open && <PoView key={open.id} p={open} brands={data.brands} clients={data.clients} contacts={data.settings.contacts} onClose={close} onChange={upsert} onStale={load} />}
     </div>
+  );
+}
+
+// ── Files from the WhatsApp group ────────────────────────────────────────────
+
+const waLine = (f: WaFile) => {
+  const r = f.read;
+  if (!r) return f.kind === 'UNREAD' ? 'Desk could not read this file. Open it and fill in the figures.' : '';
+  const inv = r.invoiceNo ? `Invoice ${r.invoiceNo}${r.invoiceDate ? ` of ${day(r.invoiceDate)}` : ''}${r.invoiceValue ? `, ${rs(r.invoiceValue)}` : ''}` : '';
+  const grn = r.grnNo || r.grnDate || r.grnValue ? `GRN${r.grnNo ? ` ${r.grnNo}` : ''}${r.grnDate ? ` of ${day(r.grnDate)}` : ''}${r.grnValue ? `, ${rs(r.grnValue)}` : ''}` : '';
+  return [f.kind === 'GRN' ? grn : inv, f.kind === 'GRN' ? inv : grn].filter(Boolean).join(' · ') || 'No figures could be read from it.';
+};
+
+/** Invoices, GRNs and delivery proofs shared in the group. Desk has read each one; a person checks it and puts it on its PO. */
+function WaInbox({ files, pos, onPut, onGone }: { files: WaFile[]; pos: Po[]; onPut: (id: string) => void; onGone: (ids: string[]) => void }) {
+  const [busy, setBusy] = useState(false);
+  const withFile = files.filter((f) => f.hasFile), none = files.filter((f) => !f.hasFile);
+  const dismiss = async (ids: string[]) => {
+    setBusy(true);
+    try { for (const id of ids) await api(`/api/flipkart-pos/inbox/${id}`, { method: 'POST', body: { action: 'dismiss' } }); onGone(ids); }
+    catch (e) { toast.error((e as Error).message); }
+    setBusy(false);
+  };
+  return (
+    <section className={cn(card, 'p-4')}>
+      <h3 className={cn('flex items-center gap-2 text-sm font-semibold', strong)}><MessageCircle className="h-4 w-4 text-emerald-600" /> From the WhatsApp group{withFile.length ? ` · ${withFile.length} to put on a PO` : ''}</h3>
+      <p className={cn('mt-0.5 text-sm', muted)}>Files shared in the group. Desk has read each one: check the figures against the file, then put it on its PO. Nothing is saved on a PO until you do.</p>
+      {none.length > 0 && (
+        <p className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <span>{none.length} file{none.length === 1 ? ' was' : 's were'} shared in the group but did not reach Desk ({none[0].read?.why ?? 'no file was passed on'}) Last one: {none[0].sender || 'someone'}, {when(none[0].sentAt)}. Upload {none.length === 1 ? 'it' : 'them'} on the PO by hand.</span>
+          <button className="font-medium underline disabled:opacity-50" disabled={busy} onClick={() => void dismiss(none.map((f) => f.id))}>Clear</button>
+        </p>
+      )}
+      {withFile.length > 0 && (
+        <ul className="mt-3 divide-y divide-gray-100 dark:divide-white/5">
+          {withFile.map((f) => {
+            const po = pos.find((p) => p.id === f.poId);
+            return (
+              <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+                <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', f.kind === 'UNREAD' ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200')}>{WA_KIND_LABEL[f.kind]}</span>
+                <span className="min-w-0 flex-1">
+                  <span className={cn('block', strong)}>{waLine(f)}</span>
+                  <span className={cn('block text-xs', muted)}>{po ? `Reads as PO ${po.poNo}` : f.read?.poNo ? `PO ${f.read.poNo} is not in the tracker` : 'No PO number on it: pick the PO'} · {f.sender || 'Someone'}, {when(f.sentAt)}{f.caption ? ` · “${f.caption.slice(0, 80)}”` : ''}</span>
+                </span>
+                <a className={ghost} href={`/api/flipkart-pos/inbox/${f.id}`} target="_blank" rel="noreferrer"><Eye className="h-4 w-4" /> View</a>
+                <button className={primary} disabled={busy} onClick={() => onPut(f.id)}>Put on PO</button>
+                <button className={ghost} disabled={busy} onClick={() => void dismiss([f.id])}>Not needed</button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Puts one WhatsApp file on a PO: as an invoice, as the GRN slip of an invoice, or as a delivery proof. The figures Desk read are filled in to be checked. */
+function WaPut({ f, pos, onClose, onChange, onDone }: { f: WaFile; pos: Po[]; onClose: () => void; onChange: (p: Po) => void; onDone: () => void }) {
+  const r = f.read, now = today();
+  const [poId, setPoId] = useState(f.poId && pos.some((p) => p.id === f.poId) ? f.poId : '');
+  const [as, setAs] = useState<'INVOICE' | 'GRN' | 'OTHER'>(f.kind === 'GRN' ? 'GRN' : f.kind === 'POD' || f.kind === 'OTHER' ? 'OTHER' : 'INVOICE');
+  const [inv, setInv] = useState({ no: r?.invoiceNo ?? '', date: r?.invoiceDate ?? '', value: r?.invoiceValue ? String(r.invoiceValue) : '', units: r?.units ? String(r.units) : '' });
+  const [grn, setGrn] = useState({ invoiceId: '', no: r?.grnNo ?? '', date: r?.grnDate ?? '', value: r?.grnValue ? String(r.grnValue) : '', units: '' });
+  const [busy, setBusy] = useState(false);
+  const po = pos.find((p) => p.id === poId);
+  const same = po?.invoices.find((i) => inv.no.trim() && cleanPoNo(i.no) === cleanPoNo(inv.no));
+  // the invoice the GRN is for: the one picked, else the one whose number is on the file, else the only one still waiting
+  const waiting = po?.invoices.filter((i) => !i.grn) ?? [];
+  const grnInv = po?.invoices.find((i) => i.id === grn.invoiceId) ?? po?.invoices.find((i) => r?.invoiceNo && cleanPoNo(i.no) === cleanPoNo(r.invoiceNo)) ?? (waiting.length === 1 ? waiting[0] : undefined);
+  const attach = (kind: string, invoiceId: string | null, done: boolean) => api<Po>(`/api/flipkart-pos/inbox/${f.id}`, { method: 'POST', body: { action: 'attach', poId, kind, invoiceId, done } });
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!po) return;
+    setBusy(true);
+    try {
+      if (as === 'INVOICE') {
+        let on = same;
+        if (!on) {
+          const next = await api<Po>(`/api/flipkart-pos/${po.id}`, { method: 'PATCH', body: { action: 'invoice', no: inv.no, date: inv.date, value: Number(inv.value), units: numOr(inv.units) } });
+          onChange(next);
+          on = next.invoices.find((i) => cleanPoNo(i.no) === cleanPoNo(inv.no));
+        }
+        onChange(await attach('INVOICE', on?.id ?? null, true));
+        toast.success(same ? `The file is on invoice ${same.no}.` : `Invoice ${inv.no} added to PO ${po.poNo}.`);
+      } else if (as === 'GRN') {
+        if (!grnInv) throw new Error('Pick the invoice this GRN is for.');
+        onChange(await attach('GRN_SLIP', grnInv.id, false));   // the slip first: the GRN is not saved without one
+        const fd = new FormData();
+        for (const [k, v] of Object.entries({ invoiceId: grnInv.id, date: grn.date, no: grn.no, value: grn.value, units: grn.units || '0' })) fd.set(k, v);
+        onChange(await api<Po>(`/api/flipkart-pos/${po.id}/grn`, { method: 'POST', body: fd }));
+        await api(`/api/flipkart-pos/inbox/${f.id}`, { method: 'POST', body: { action: 'done' } });
+        toast.success(`GRN saved on invoice ${grnInv.no}. Payment due ${day(dueDate(grn.date, po.paymentDays))}.`);
+      } else {
+        onChange(await attach('OTHER', null, true));
+        toast.success(`The file is on PO ${po.poNo}.`);
+      }
+      onDone();
+    } catch (err) { toast.error((err as Error).message); }
+    setBusy(false);
+  };
+
+  return (
+    <Dialog title={`${WA_KIND_LABEL[f.kind]} from WhatsApp`} onClose={onClose}>
+      <form onSubmit={save} className="space-y-3">
+        <p className={cn('text-sm', muted)}>{f.sender || 'Someone'}, {when(f.sentAt)}. <a className="font-medium text-brand underline" href={`/api/flipkart-pos/inbox/${f.id}`} target="_blank" rel="noreferrer">Open the file</a> and check each figure against it.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field l="PO"><select className={input} required value={poId} onChange={(e) => setPoId(e.target.value)}><option value="">Pick the PO</option>{pos.map((p) => <option key={p.id} value={p.id}>{p.poNo} · {p.location ?? p.brandName}{p.value ? ` · ${rs(p.value)}` : ''}</option>)}</select></Field>
+          <Field l="This file is"><select className={input} value={as} onChange={(e) => setAs(e.target.value as typeof as)}><option value="INVOICE">An invoice</option><option value="GRN">A GRN (the slip)</option><option value="OTHER">A delivery proof or other document</option></select></Field>
+        </div>
+        {r?.poNo && po && r.poNo !== po.poNo && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">The file reads PO {r.poNo}, not {po.poNo}. Check you picked the right PO.</p>}
+        {po?.needsCheck && as !== 'OTHER' && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">PO {po.poNo} has not been checked yet. Open it and check it first.</p>}
+        {as === 'INVOICE' && (same
+          ? <p className={cn('text-sm', muted)}>Invoice {same.no} is already on this PO ({day(same.date)}, {rs(same.value)}). The file will be kept with it.</p>
+          : <div className="grid gap-3 sm:grid-cols-2">
+              <Field l="Invoice number"><input className={input} required value={inv.no} onChange={(e) => setInv({ ...inv, no: e.target.value })} /></Field>
+              <Field l="Invoice date"><input type="date" className={input} required max={now} value={inv.date} onChange={(e) => setInv({ ...inv, date: e.target.value })} /></Field>
+              <Field l="Invoice value (₹, with tax)"><input type="number" step="0.01" min="0.01" className={input} required value={inv.value} onChange={(e) => setInv({ ...inv, value: e.target.value })} /></Field>
+              <Field l="Units"><input type="number" step="any" min="0" className={input} value={inv.units} onChange={(e) => setInv({ ...inv, units: e.target.value })} /></Field>
+            </div>)}
+        {as === 'GRN' && (!po ? null : !po.invoices.length
+          ? <p className={cn('text-sm', muted)}>This PO has no invoice yet. The GRN is against an invoice: add the invoice first.</p>
+          : <div className="grid gap-3 sm:grid-cols-2">
+              <Field l="For invoice"><select className={input} required value={grnInv?.id ?? ''} onChange={(e) => setGrn({ ...grn, invoiceId: e.target.value })}><option value="">Pick the invoice</option>{po.invoices.map((i) => <option key={i.id} value={i.id}>{i.no} · {day(i.date)} · {rs(i.value)}{i.grn ? ' · has a GRN (will be corrected)' : ''}</option>)}</select></Field>
+              <Field l="GRN number"><input className={input} value={grn.no} onChange={(e) => setGrn({ ...grn, no: e.target.value })} /></Field>
+              <Field l="GRN date"><input type="date" className={input} required max={now} value={grn.date} onChange={(e) => setGrn({ ...grn, date: e.target.value })} /></Field>
+              <Field l="GRN value (₹ accepted)"><input type="number" step="0.01" min="0.01" className={input} required value={grn.value} onChange={(e) => setGrn({ ...grn, value: e.target.value })} /></Field>
+              <Field l="Units received"><input type="number" step="any" min="0" className={input} value={grn.units} onChange={(e) => setGrn({ ...grn, units: e.target.value })} /></Field>
+              {grn.date && <p className={cn('self-end text-sm', muted)}>Payment will fall due on {day(dueDate(grn.date, po.paymentDays))}.</p>}
+            </div>)}
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" className={ghost} onClick={onClose}>Cancel</button>
+          <button className={primary} disabled={busy || !po || (as === 'GRN' && !po.invoices.length)}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {as === 'INVOICE' ? (same ? 'Keep the file with it' : 'Add the invoice') : as === 'GRN' ? 'Save the GRN' : 'Put on the PO'}</button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 

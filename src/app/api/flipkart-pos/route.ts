@@ -6,17 +6,20 @@ import { json } from '@/lib/retail/server';
 import { AFAQ, PLATFORMS, cleanPoNo, poLink } from '@/lib/flipkartPo/rules';
 import { PoError, bad, linkClient, logLine, poSettings, requirePos, tell, view } from '@/lib/flipkartPo/server';
 import { poFields } from '@/lib/flipkartPo/schemas';
+import { waView } from '@/lib/flipkartPo/whatsapp';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   const { error } = await requirePos();
   if (error) return error;
-  const [pos, settings, clients, mail] = await Promise.all([
+  const [pos, settings, clients, mail, inbox] = await Promise.all([
     prisma.flipkartPo.findMany({ orderBy: { poDate: 'desc' }, take: 2000 }), poSettings(),
     prisma.client.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }), loadCaseMail(),
+    // files from the WhatsApp group still to be put on a PO (the newest 60)
+    prisma.poWaFile.findMany({ where: { status: 'NEW' }, orderBy: { sentAt: 'desc' }, take: 60 }),
   ]);
-  return NextResponse.json({ data: { pos: pos.map(view), settings, brands: [...new Set([...pos.map((p) => p.brandName), ...clients.map((c) => c.name)])], clients, mail: { connected: !!mail.refreshToken, last: mail.lastPoScan ?? null } } });
+  return NextResponse.json({ data: { pos: pos.map(view), settings, brands: [...new Set([...pos.map((p) => p.brandName), ...clients.map((c) => c.name)])], clients, mail: { connected: !!mail.refreshToken, last: mail.lastPoScan ?? null }, inbox: inbox.map(waView) } });
 }
 
 const schema = poFields.extend({ deliveryDate: poFields.shape.expiryDate });
