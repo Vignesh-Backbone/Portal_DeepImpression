@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { finishComment, finishLabel, planTaskFinish } from './taskCloseLoop';
 
 // Short form of the Backbone AMS playbook (the full text comes back with each Amazon read).
 const PLAYBOOK_HINT = 'Backbone AMS playbook: negate search terms/targets with spend and no order (~10+ clicks, or spend above the '
@@ -18,6 +19,8 @@ const PLAYBOOK_HINT = 'Backbone AMS playbook: negate search terms/targets with s
 interface DeskContext {
   baseUrl: string;
   token:   string;
+  /** The token's owner, when the caller knows it: decides where finished work lands. */
+  user?:   { id: string; role: string };
 }
 
 class DeskApiError extends Error {
@@ -376,6 +379,53 @@ export function registerMcpTools(server: McpServer, ctx: DeskContext) {
           mentionedUserIds: [],
         };
         return ok(await desk.post(`/api/tasks/${taskId}/comments`, body));
+      } catch (e) { return toolErr(e); }
+    },
+  );
+
+  server.tool(
+    'finish_task_work',
+    'Close the loop on a Desk task after the work for it was done here: posts a note saying what was done (with the output link), '
+    + 'then moves the task forward. An admin\'s task goes to Done; anyone else\'s goes to Internal Review so a person checks it; '
+    + 'on a shared (TOGETHER) task only the caller\'s own part is ticked. Never moves a task backward and never closes it '
+    + '(closing needs the minutes spent: use update_task_status). Call this once the work is really finished and delivered, '
+    + 'not for partial progress (use add_comment for that). Accepts the task id or its number, e.g. TASK-566.',
+    {
+      id:      z.string().describe('Task id, or its number such as TASK-566'),
+      summary: z.string().min(3).describe('What was done, in one or two plain sentences'),
+      link:    z.string().optional().describe('Link to the output (file, page, workflow), if there is one'),
+      moveTo:  z.enum(['INTERNAL_REVIEW', 'CLIENT_REVIEW', 'DONE']).optional().describe('Only when the person asks for a specific stage'),
+    },
+    async ({ id, summary, link, moveTo }) => {
+      try {
+        let task: TaskRef | undefined;
+        if (/^[a-z]+-\d+$/i.test(id.trim())) {
+          const found = await desk.get<{ data: TaskRef[] }>(`/api/tasks${qs({ humanId: id.trim().toUpperCase() })}`);
+          task = found.data?.[0];
+          if (!task) return toolErr(new DeskApiError(404, `No task ${id.trim().toUpperCase()} that you can see.`));
+        } else {
+          task = (await desk.get<{ data: TaskRef }>(`/api/tasks/${id}`)).data;
+        }
+        const plan = planTaskFinish(task as never, ctx.user ?? {}, moveTo);
+        if (plan.kind === 'stop') return toolErr(new DeskApiError(400, plan.reason));
+
+        const text = finishComment(summary, link);
+        await desk.post(`/api/tasks/${task.id}/comments`, {
+          body:             { type: 'doc', content: text.split('\n').map((t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] })) },
+          bodyText:         text,
+          mentionedUserIds: [],
+        });
+
+        let movedTo: string | null = null;
+        let note = plan.kind === 'none' ? plan.reason : '';
+        if (plan.kind === 'status') {
+          await desk.patch(`/api/tasks/${task.id}`, { status: plan.to });
+          movedTo = finishLabel(plan.to);
+        } else if (plan.kind === 'part') {
+          await desk.post(`/api/tasks/${task.id}/part`, { done: true });
+          note = 'Your part is marked done. The task moves to Internal Review when every part is done.';
+        }
+        return ok({ task: task.humanId, title: task.title, commentPosted: true, was: finishLabel(task.status), movedTo, note: note || undefined });
       } catch (e) { return toolErr(e); }
     },
   );
