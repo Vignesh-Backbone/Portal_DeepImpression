@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Download } from 'lucide-react';
-import type { AmazonAccount, ProfitView, SellerView, VendorView } from '@/lib/amazon/sp/view/data';
+import type { AdsView, AmazonAccount, ProfitView, SellerView, VendorView } from '@/lib/amazon/sp/view/data';
 import { BUCKETS, CHARGES, INCOME } from '@/lib/amazon/sp/view/profit';
 import { Costs } from './Costs';
 import { count, money, pct, shortDay } from '@/lib/amazon/sp/view/shape';
@@ -9,7 +9,7 @@ import { count, money, pct, shortDay } from '@/lib/amazon/sp/view/shape';
 
 const th = 'px-3 py-2 text-left text-[11px] font-medium uppercase tracking-wider text-gray-500', td = 'px-3 py-2.5 align-top text-sm text-gray-800', num = 'text-right tabular-nums';
 export const card = 'rounded-xl border border-gray-200 bg-white';
-export const TABS = { products: 'Products', orders: 'Orders', returns: 'Returns', profit: 'Profit' } as const;
+export const TABS = { products: 'Products', orders: 'Orders', returns: 'Returns', profit: 'Profit', ads: 'Ads' } as const;
 export type Tab = keyof typeof TABS;
 
 function Tile({ label, value, delta, sub, lowerIsBetter }: { label: string; value: string; delta?: number | null; sub?: string; lowerIsBetter?: boolean }) {
@@ -46,7 +46,7 @@ const Product = ({ name, asin, sku }: { name: string | null; asin: string | null
   <><span className="line-clamp-2 max-w-md text-gray-900">{name ?? asin ?? sku}</span><span className="block text-xs text-gray-500">{[asin, sku].filter(Boolean).join(' · ')}</span></>
 );
 
-export function Seller({ v, a, tab, link, file, profit, as = null }: { v: SellerView; a: AmazonAccount; tab: Tab; link: (o: { tab?: Tab }) => string; file: (kind: string) => string; profit?: ProfitView | null; as?: string | null }) {
+export function Seller({ v, a, tab, link, file, profit, as = null, ads, daily = '/client/daily' }: { v: SellerView; a: AmazonAccount; tab: Tab; link: (o: { tab?: Tab }) => string; file: (kind: string) => string; profit?: ProfitView | null; as?: string | null; ads?: AdsView | null; daily?: string }) {
   const m = (n: number | null) => money(n, a.currency);
   const peak = v.orders.hours.indexOf(Math.max(...v.orders.hours));
   return (
@@ -139,6 +139,7 @@ export function Seller({ v, a, tab, link, file, profit, as = null }: { v: Seller
         </div>
       </>)}
       {tab === 'profit' && profit && <Profit p={profit} a={a} file={file} as={as} />}
+      {tab === 'ads' && ads && <Ads v={ads} a={a} file={file} daily={daily} allSales={v.now.revenue} />}
     </>
   );
 }
@@ -193,6 +194,54 @@ export function Profit({ p, a, file, as }: { p: ProfitView; a: AmazonAccount; fi
       {p.products.length > 0 && <>
         <div className="mt-6 flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-semibold text-gray-900">Profit by product</h2><Get href={file('profit-products')}>Profit by product</Get></div>
         <Costs account={a.id} as={as} currency={a.currency} rows={p.products.slice(0, 300).map((r) => ({ sku: r.sku, name: p.names[r.sku]?.name ?? null, asin: p.names[r.sku]?.asin ?? null, units: r.units, sales: m(r.sales), net: m(r.net), cost: r.cost, profit: r.profit == null ? '' : m(r.profit), margin: pct(r.margin) }))} />
+      </>}
+    </>
+  );
+}
+
+const TAGS: Record<string, string> = { Ads: 'bg-emerald-50 text-emerald-800', 'Account management': 'bg-indigo-50 text-[#2B246D]', Operations: 'bg-sky-50 text-sky-800', Creative: 'bg-fuchsia-50 text-fuchsia-800', Warehouse: 'bg-amber-50 text-amber-800' };
+const longDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+/** The store's ads to look at and download, and what the Backbone team did in these days. Nothing here changes the ads. */
+export function Ads({ v, a, file, daily, allSales }: { v: AdsView; a: AmazonAccount; file: (kind: string) => string; daily: string; allSales?: number }) {
+  const m = (n: number | null) => money(n, a.currency);
+  const things = v.feed.reduce((n, d) => n + d.items.length, 0), shown = v.feed.slice(0, 14);
+  const tacos = allSales && allSales > 0 && v.now.cost > 0 ? (v.now.cost / allSales) * 100 : null;
+  const cols = ['Ad spend', 'Ad sales', 'ACOS', 'Orders', 'Clicks', 'Cost per click'];
+  const cells = (r: AdsView['now']) => <><td className={`${td} ${num}`}>{m(r.cost) || m(0)}</td><td className={`${td} ${num}`}>{m(r.sales) || m(0)}</td><td className={`${td} ${num}`}>{pct(r.acos)}</td><td className={`${td} ${num}`}>{count(r.orders)}</td><td className={`${td} ${num}`}>{count(r.clicks)}</td><td className={`${td} ${num}`}>{m(r.cpc)}</td></>;
+  const head = (first: string) => <thead><tr>{[first, ...cols].map((h, i) => <th key={h} className={`${th} ${i ? 'text-right' : ''}`}>{h}</th>)}</tr></thead>;
+  return (
+    <>
+      {!v.linked ? <Empty>Your Amazon Ads account for this store is not linked to Backbone yet, so there are no ads numbers to show here. Your account manager can link it.</Empty> : v.now.impressions === 0 && v.now.cost === 0 ? <Empty>No ads ran in these days{v.historyFrom && v.historyFrom > v.range.from ? `. Ads numbers here start on ${shortDay(v.historyFrom)}` : ''}.</Empty> : <>
+        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+          <Tile label="Ad spend" value={m(v.now.cost)} sub={v.delta.cost == null ? undefined : `${v.delta.cost > 0 ? 'up' : 'down'} ${Math.abs(v.delta.cost).toFixed(1)}% vs the days before`} />
+          <Tile label="Sales from ads" value={m(v.now.sales)} delta={v.delta.sales} />
+          <Tile label="ACOS" value={pct(v.now.acos) || 'No sales'} delta={v.delta.acos} lowerIsBetter sub="ad spend as a share of ad sales" />
+          <Tile label="Return on spend" value={v.now.roas == null ? '' : `${v.now.roas.toFixed(2)}×`} sub={v.now.roas == null ? undefined : `${m(1)} spent brings ${m(v.now.roas)} of sales`} />
+          <Tile label="Orders from ads" value={count(v.now.orders)} delta={v.delta.orders} />
+          <Tile label="Clicks" value={count(v.now.clicks)} sub={v.now.cpc == null ? undefined : `${m(v.now.cpc)} a click`} />
+        </div>
+        <p className="mt-3 text-xs text-gray-500">Sales from ads are the orders Amazon links to an ad click within 14 days.{tacos != null ? ` Ad spend was ${pct(tacos)} of all your sales on this store in these days.` : ''}{v.historyFrom && v.historyFrom > v.range.from ? ` Ads numbers here start on ${shortDay(v.historyFrom)}.` : ''}{v.weekly ? ' Days older than about two months are kept as weekly totals, shown on the Monday.' : ''}</p>
+        <Bars points={v.days.map((d) => ({ date: d.date, value: d.cost }))} label="Ad spend by day" format={(n) => m(n) || m(0)} />
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-semibold text-gray-900">By kind of ad</h2><Get href={file('ads-daily')}>Ads by day</Get></div>
+        <div className={`${card} mt-3 overflow-x-auto`}><table className="w-full min-w-[720px]">{head('Kind of ad')}<tbody>{v.types.map((t) => <tr key={t.type} className="border-t border-gray-100"><td className={td}>{t.label}</td>{cells(t)}</tr>)}</tbody></table></div>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-semibold text-gray-900">Campaigns</h2><Get href={file('ads-campaigns')}>All campaigns</Get></div>
+        <div className={`${card} mt-3 overflow-x-auto`}><table className="w-full min-w-[820px]">{head('Campaign')}<tbody>{v.campaigns.slice(0, 25).map((c, i) => <tr key={`${c.type}-${c.name}-${i}`} className="border-t border-gray-100"><td className={td}><span className="line-clamp-2 max-w-md text-gray-900">{c.name}</span><span className="block text-xs text-gray-500">{c.type === 'SP' ? 'Sponsored Products' : c.type === 'SB' ? 'Sponsored Brands' : c.type === 'SD' ? 'Sponsored Display' : c.type}</span></td>{cells(c)}</tr>)}</tbody></table></div>
+        {v.campaigns.length > 25 && <p className="mt-2 text-xs text-gray-500">The 25 campaigns that spent the most, of {count(v.campaigns.length)}. The download has all of them.</p>}
+        {v.terms.length > 0 && <>
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-semibold text-gray-900">What shoppers searched before buying</h2><Get href={file('ads-terms')}>Search terms</Get></div>
+          <div className={`${card} mt-3 overflow-x-auto`}><table className="w-full min-w-[720px]">{head('Search term')}<tbody>{v.terms.slice(0, 15).map((t) => <tr key={t.term} className="border-t border-gray-100"><td className={td}>{t.term}</td>{cells(t)}</tr>)}</tbody></table></div>
+        </>}
+      </>}
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-semibold text-gray-900">What your Backbone team did</h2>{things > 0 && <Get href={file('team-work')}>Team work</Get>}</div>
+      {!things ? <Empty>Your team&apos;s work will appear here as it is logged: changes to your ads, listings fixed, cases raised and the rest.</Empty> : <>
+        <p className="mt-1 text-xs text-gray-500">{count(things)} {things === 1 ? 'thing' : 'things'} done from {shortDay(v.range.from)} to today. Changes to your ads are made by your Backbone team; nothing on this page changes them.</p>
+        <div className="mt-3 flex flex-col gap-3">{shown.map((d) => (
+          <section key={d.day} className={`${card} p-4`}>
+            <h3 className="text-sm font-semibold text-[#2B246D]">{longDay(d.day)}</h3>
+            <ul className="mt-1 divide-y divide-gray-100">{d.items.map((i, k) => <li key={k} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2"><span className={`mt-0.5 rounded-full px-2 py-0.5 text-[11px] font-medium ${TAGS[i.tag] ?? 'bg-gray-100 text-gray-700'}`}>{i.tag}</span><div className="min-w-[220px] flex-1"><p className="text-sm text-gray-900">{i.title}</p>{i.who && <p className="text-xs text-gray-500">{i.who}</p>}</div></li>)}</ul>
+          </section>))}</div>
+        <p className="mt-3 text-xs text-gray-500">{v.feed.length > shown.length ? `The newest ${shown.length} days are shown. ` : ''}<Link href={daily} className="font-medium text-[#2B246D] underline">Daily work</Link> has everything your team did, with the cases raised with Amazon.</p>
       </>}
     </>
   );

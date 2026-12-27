@@ -3,19 +3,43 @@ import { addDays, todayIn } from '../../rows';
 import { marketplaceFor } from '../config';
 import { timezoneFor } from '../pull/specs';
 import { profitOf, type ProfitSummary } from './profit';
+import { adsSummary, feedOf, type AdsSummary, type FeedDay } from './ads';
+import { loadRows, previousRange } from '@/lib/amazon/read';
+import { weekStart } from '@/lib/amazon/rows';
+import { istDay } from '@/lib/clientDaily';
 import { CURRENCY, change, eachDay, isCustomerOrder, orderState, plainReason, rangeOf, share, stateName, sumOf, topBy, type Range, type Sums } from './shape';
 
 // Reads what the daily pulls stored and shapes it for the client's Amazon page and its downloads. Read-only.
 
-export interface AmazonAccount { id: string; kind: 'seller' | 'vendor'; country: string; label: string; currency: string; syncedAt: Date | null; historyFrom: string | null }
+export interface AmazonAccount {
+  id: string; kind: 'seller' | 'vendor' | 'ads'; country: string; label: string; currency: string; syncedAt: Date | null; historyFrom: string | null;
+  /** The client's Amazon Ads accounts for this store that Desk reads. Empty when none is linked. */
+  adIds: string[];
+}
 
-/** The Amazon accounts of one client that this login may see (a login limited to "UAE" sees only that store). */
+/**
+ * The Amazon accounts of one client that this login may see (a login limited to "UAE" sees only that store): its
+ * connected seller and vendor accounts, each with the ads accounts of the same store, and then any ads account of a
+ * store that has no seller or vendor account connected, as an ads-only entry.
+ */
 export async function accountsOf(clientId: string, regions: string[] = []): Promise<AmazonAccount[]> {
-  const rows = await prisma.amazonSellerConnection.findMany({ where: { clientId }, orderBy: { createdAt: 'asc' }, select: { id: true, country: true, accountType: true, dataSyncedAt: true, dataBackfilledAt: true } });
-  return rows.map((r) => {
-    const place = marketplaceFor(r.country)?.label ?? r.country, kind = r.accountType === 'vendor' ? 'vendor' as const : 'seller' as const;
-    return { id: r.id, kind, country: r.country, place, label: `Amazon ${place} · ${kind === 'vendor' ? 'Vendor' : 'Seller'}`, currency: CURRENCY[r.country] ?? 'USD', syncedAt: r.dataSyncedAt, historyFrom: r.dataBackfilledAt ? addDays(r.dataBackfilledAt.toISOString().slice(0, 10), -30) : null };
-  }).filter((a) => !regions.length || regions.includes(a.place)).map(({ place: _place, ...a }) => a);
+  const [rows, ads] = await Promise.all([
+    prisma.amazonSellerConnection.findMany({ where: { clientId }, orderBy: { createdAt: 'asc' }, select: { id: true, country: true, accountType: true, dataSyncedAt: true, dataBackfilledAt: true } }),
+    prisma.amazonAdAccount.findMany({ where: { clientId, isEnabled: true, hiddenAt: null }, orderBy: { createdAt: 'asc' }, select: { id: true, name: true, countryCode: true, currency: true, accountType: true, lastSyncedAt: true, syncedFrom: true } }),
+  ]);
+  const placeOf = (c: string) => marketplaceFor(c)?.label ?? c;
+  const out: (AmazonAccount & { place: string })[] = rows.map((r) => {
+    const place = placeOf(r.country), kind = r.accountType === 'vendor' ? 'vendor' as const : 'seller' as const;
+    const here = ads.filter((x) => x.countryCode === r.country), same = here.filter((x) => x.accountType === kind);
+    return { id: r.id, kind, country: r.country, place, label: `Amazon ${place} · ${kind === 'vendor' ? 'Vendor' : 'Seller'}`, currency: CURRENCY[r.country] ?? 'USD', syncedAt: r.dataSyncedAt, historyFrom: r.dataBackfilledAt ? addDays(r.dataBackfilledAt.toISOString().slice(0, 10), -30) : null, adIds: (same.length ? same : here).map((x) => x.id) };
+  });
+  const covered = new Set(rows.map((r) => r.country));
+  const alone = ads.filter((x) => !covered.has(x.countryCode));
+  for (const x of alone) {
+    const place = placeOf(x.countryCode), several = alone.filter((y) => y.countryCode === x.countryCode).length > 1;
+    out.push({ id: x.id, kind: 'ads', country: x.countryCode, place, label: `Amazon ${place} · Ads${several ? ` · ${x.name}` : ''}`, currency: x.currency || CURRENCY[x.countryCode] || 'USD', syncedAt: x.lastSyncedAt, historyFrom: x.syncedFrom, adIds: [x.id] });
+  }
+  return out.filter((a) => !regions.length || regions.includes(a.place)).map(({ place: _place, ...a }) => a);
 }
 
 export const todayFor = (a: Pick<AmazonAccount, 'country'>, now = new Date()) => todayIn(timezoneFor(a.country), now);
@@ -165,4 +189,39 @@ export async function saveCosts(connectionId: string, costs: { sku: string; cost
     n++;
   }
   return n;
+}
+
+export interface AdsView extends AdsSummary {
+  /** false: no ads account of this store is linked in Desk, so there are no ads numbers to show. */
+  linked: boolean; range: Range; syncedAt: Date | null; historyFrom: string | null; feed: FeedDay[];
+}
+
+/**
+ * The store's ads for the days in the range, and what the Backbone team did in those days (up to today). Read only:
+ * the ads themselves are changed by the team from the staff side of Desk, never from here.
+ */
+export async function adsView(a: AmazonAccount, clientId: string, rangeKey: string | null | undefined, now = new Date()): Promise<AdsView> {
+  const today = todayFor(a, now), range = rangeOf(rangeKey, today), r = { from: range.from, to: range.to }, ids = a.adIds;
+  const since = new Date(`${range.from}T00:00:00Z`);
+  since.setUTCDate(since.getUTCDate() - 1);
+  const [rows, prev, terms, meta, work, changes] = await Promise.all([
+    ids.length ? loadRows(ids, 'CAMPAIGN', r) : [],
+    ids.length ? loadRows(ids, 'CAMPAIGN', previousRange(r)) : [],
+    ids.length ? prisma.amazonAdsDaily.groupBy({
+      by: ['searchTerm'], where: { accountId: { in: ids }, level: 'SEARCH_TERM', sales: { gt: 0 }, OR: [{ period: 'D', date: { gte: r.from, lte: r.to } }, { period: 'W', date: { gte: weekStart(r.from), lte: r.to } }] },
+      _sum: { impressions: true, clicks: true, cost: true, sales: true, orders: true, units: true }, orderBy: { _sum: { sales: 'desc' } }, take: 100,
+    }) : [],
+    ids.length ? prisma.amazonAdAccount.findMany({ where: { id: { in: ids } }, select: { lastSyncedAt: true, syncedFrom: true } }) : [],
+    prisma.clientWork.findMany({ where: { clientId, status: 'APPROVED', date: { gte: range.from, lte: today } }, orderBy: { date: 'desc' }, take: 500, select: { date: true, title: true, team: true, doneByName: true } }),
+    ids.length ? prisma.amazonChangeLog.findMany({ where: { accountId: { in: ids }, status: { in: ['APPLIED', 'PARTIAL'] }, appliedAt: { gte: since } }, orderBy: { appliedAt: 'desc' }, take: 300, select: { type: true, items: true, appliedAt: true, appliedById: true } }) : [],
+  ]);
+  const people = changes.length ? await prisma.user.findMany({ where: { id: { in: [...new Set(changes.map((c) => c.appliedById).filter((x): x is string => !!x))] } }, select: { id: true, name: true } }) : [];
+  const nameOf = new Map(people.map((p) => [p.id, p.name]));
+  const sum = adsSummary(rows, prev, terms.filter((t) => t.searchTerm).map((t) => ({ term: t.searchTerm!, impressions: t._sum.impressions ?? 0, clicks: t._sum.clicks ?? 0, cost: t._sum.cost ?? 0, sales: t._sum.sales ?? 0, orders: t._sum.orders ?? 0, units: t._sum.units ?? 0 })), r);
+  const synced = meta.map((m) => m.lastSyncedAt).filter((d): d is Date => !!d).sort((x, y) => y.getTime() - x.getTime())[0] ?? null;
+  const from = meta.map((m) => m.syncedFrom).filter((d): d is string => !!d).sort()[0] ?? null;
+  return {
+    ...sum, linked: ids.length > 0, range, syncedAt: synced, historyFrom: from,
+    feed: feedOf(work, changes.filter((c) => c.appliedAt).map((c) => ({ day: istDay(c.appliedAt!), type: c.type, items: c.items, who: (c.appliedById && nameOf.get(c.appliedById)) || null })), range.from, today),
+  };
 }
