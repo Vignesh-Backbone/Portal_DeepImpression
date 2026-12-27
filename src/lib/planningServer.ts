@@ -2,7 +2,7 @@
 import { prisma } from '@/lib/prisma';
 import { canSee, type Scope } from '@/lib/commandCentreAccess';
 import { clientNames, slugMatches } from '@/lib/commandCentreScope';
-import { loadCommandCentre, loadLines } from '@/lib/commandCentreDrive';
+import { loadAmazonStock, loadCommandCentre, loadLines } from '@/lib/commandCentreDrive';
 import { istDayKey } from '@/lib/recurringSchedule';
 import { RETIRED_BRANDS, type PlanSheet } from '@/lib/kamHome';
 import { nextMonth, type ForecastEvent } from '@/lib/forecast';
@@ -44,6 +44,8 @@ export async function loadPlanning(scope: Scope, askedMonth?: string | null, fre
   const days = Math.ceil((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${months[0]}-01T00:00:00Z`)) / 864e5) + 1;
   const lines = await loadLines(today, Math.max(days, 35), only, fresh);
   const cc = await loadCommandCentre(today, false, undefined, only);
+  // as in My Brands: Amazon seller stock comes from the detail files wherever the daily files carry no stock figure
+  const amazonStock = await loadAmazonStock(fresh).catch(() => new Map<string, Map<string, number>>());
   const slugs = [...lines.keys()];
   const [clients, setups, inbound, targets, forecasts, budgets] = await Promise.all([
     prisma.client.findMany({ select: { id: true, name: true, brands: true, accountLead: { select: { id: true, name: true } } } }),
@@ -55,7 +57,8 @@ export async function loadPlanning(scope: Scope, askedMonth?: string | null, fre
   ]);
   const brands = slugs.sort().map((slug) => {
     const meta = cc.brands.find((b) => b.slug === slug), client = clients.find((c) => slugMatches(slug, clientNames(c)));
-    const bases = skuBases(lines.get(slug)!, months), currency = meta?.currency ?? 'INR';
+    const az = amazonStock.get(slug), currency = meta?.currency ?? 'INR';
+    const bases = skuBases(lines.get(slug)!, months).map((b) => (b.stock == null && az?.has(b.sku) && /amazon/i.test(b.platform) && !/vendor/i.test(b.platform) ? { ...b, stock: az.get(b.sku)!, stockDate: null } : b));
     const setup = new Map(setups.filter((s) => s.brand === slug).map((s) => [skuKey(s.platform, s.sku), { model: s.model as Model, casePack: s.casePack }]));
     const inb = new Map<string, number>();
     for (const r of inbound.filter((x) => x.brand === slug)) inb.set(skuKey(r.platform, r.sku), (inb.get(skuKey(r.platform, r.sku)) ?? 0) + r.qty);
