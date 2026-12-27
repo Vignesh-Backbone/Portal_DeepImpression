@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { gzipSync } from 'zlib';
 import {
-  localDayHour, parseFbaReturns, parseFbaStock, parseListings, parseMfnReturns, parseOrders, parseSalesTraffic, parseSettlement, parseTsv,
+  fileShape, localDayHour, parseFbaReturns, parseFbaStock, parseListings, parseMfnReturns, parseOrders, parseSalesTraffic, parseSettlement, parseTsv,
   parseVendorInventory, parseVendorSales, parseVendorTraffic, toDay,
 } from './parse';
 import { planJobs, reportRequest, SP_SPEC_BY_KEY } from './specs';
@@ -91,8 +91,10 @@ describe('reading Amazon files', () => {
       { startDate: '2026-12-18', asin: 'B02', orderedUnits: 0, shippedUnits: 0 },
     ] })).toEqual([{ kind: 'VS', date: '2026-12-18', asin: 'B01', units: 12, revenue: 2400, shippedUnits: 10, shippedRevenue: 2000, shippedCogs: 1400, returnedUnits: 1, currency: 'INR' }]);
     expect(parseVendorTraffic({ trafficByAsin: [{ startDate: '2026-12-18', asin: 'B01', glanceViews: 88 }] })).toEqual([{ kind: 'VT', date: '2026-12-18', asin: 'B01', pageViews: 88 }]);
-    expect(parseVendorInventory({ inventoryByAsin: [{ startDate: '2026-12-18', asin: 'B01', sellableOnHandUnits: 50, unsellableOnHandUnits: 2, openPurchaseOrderUnits: 30, sellableOnHandInventory: { amount: 7000 } }] }))
+    expect(parseVendorInventory({ inventoryByAsin: [{ startDate: '2026-12-18', asin: 'B01', sellableOnHandInventoryUnits: 50, unsellableOnHandInventoryUnits: 2, openPurchaseOrderUnits: 30, sellableOnHandInventoryCost: { amount: 7000 } }] }))
       .toEqual([{ kind: 'V', date: '2026-12-18', sku: 'B01', asin: 'B01', fulfillable: 50, unsellable: 2, reserved: 0, inbound: 30, total: 52, value: 7000 }]);
+    expect(fileShape(JSON.stringify({ reportSpecification: { a: 1 }, salesByAsin: [{ asin: 'B01', orderedRevenue: { amount: 5, currencyCode: 'INR' } }] }), 'json')).toBe('salesByAsin[1]: asin, orderedRevenue{amount,currencyCode}');
+    expect(fileShape('Order ID\tSKU\r\n402-1\tS1', 'tsv')).toBe('Order ID | SKU');
   });
 });
 
@@ -103,6 +105,7 @@ describe('planning what to ask for', () => {
     expect(daily.find((j) => j.specKey === 'orders')).toEqual({ specKey: 'orders', startDate: '2026-12-24', endDate: '2026-12-27' });
     expect(daily.find((j) => j.specKey === 'fba_stock')).toEqual({ specKey: 'fba_stock', startDate: '2026-12-27', endDate: '2026-12-27' });
     expect(daily.map((j) => j.specKey)).toContain('settlement_scan');
+    expect(daily[0]).toEqual({ specKey: 'sales_days', startDate: '2026-11-27', endDate: '2026-12-26' });
     const first = planJobs('seller', '2026-12-26', 'backfill');
     expect(first.filter((j) => j.specKey === 'sales_traffic')).toHaveLength(30);
     expect(first.find((j) => j.specKey === 'orders')!.startDate).toBe('2026-11-27');
@@ -254,6 +257,8 @@ describe('the daily pull', () => {
     const r = await runSpWorker(60_000, amazon as unknown as typeof fetch, now);
     expect(calls).toBe(2); // job b was not sent after the 429
     expect(db.jobs.find((j) => j.id === 'a')).toMatchObject({ status: 'QUEUED', attempts: 0 });
+    expect(String(db.jobs.find((j) => j.id === 'a')!.error)).toMatch(/slow down/);
+    expect(r.throttled).toBe(1);
     expect(db.jobs.find((j) => j.id === 'c')!.status).toBe('FAILED');
     expect(String(db.conn[1].dataError)).toMatch(/fba_stock: Amazon refused/);
     expect(r.failed).toBe(1);
@@ -273,5 +278,36 @@ describe('the daily pull', () => {
     dbSizeMb = 450;
     const stopped = await runSpWorker(60_000, amazon as unknown as typeof fetch, now);
     expect(stopped.storageFull).toMatch(/paused/);
+  });
+});
+
+describe('order of asking and the month of day totals', () => {
+  it('asks for the one-a-day reports before sales by product, newest day first', async () => {
+    const job = (id: string, specKey: string, startDate: string, at: number) => ({ id, connectionId: 'c1', specKey, startDate, endDate: startDate, status: 'QUEUED', attempts: 0, checks: 0, alt: false, reportId: null, createdAt: new Date(at) });
+    db.jobs.push(job('s1', 'sales_traffic', '2026-12-24', 1), job('s2', 'sales_traffic', '2026-12-26', 2), job('o', 'orders', '2026-12-24', 3), job('l', 'listings', '2026-12-27', 4));
+    const asked: string[] = [];
+    const amazon = vi.fn(async (_u: string | URL | Request, init?: RequestInit) => {
+      const b = JSON.parse(String(init?.body)) as { reportType: string; dataStartTime: string };
+      asked.push(`${b.reportType.slice(4, 12)} ${b.dataStartTime.slice(0, 10)}`);
+      return asked.length > 3 ? reply({ errors: [{ message: 'slow down' }] }, 429) : reply({ reportId: `R${asked.length}` });
+    });
+    await runSpWorker(60_000, amazon as unknown as typeof fetch, now);
+    expect(asked).toEqual(['FLAT_FIL 2026-12-24', 'MERCHANT 2026-12-27', 'SALES_AN 2026-12-26', 'SALES_AN 2026-12-24']);
+    expect(db.jobs.find((j) => j.id === 's1')).toMatchObject({ status: 'QUEUED', attempts: 0 });
+  });
+
+  it('keeps only the day totals from the month report and leaves product rows alone', async () => {
+    db.daily.push({ id: 'p', connectionId: 'c1', kind: 'ST', date: '2026-12-25', asin: 'B0C1', units: 4 }, { id: 't', connectionId: 'c1', kind: 'ST', date: '2026-12-25', asin: '*', units: 1 });
+    db.jobs.push({ id: 'm', connectionId: 'c1', specKey: 'sales_days', startDate: '2026-11-27', endDate: '2026-12-26', status: 'PENDING', attempts: 1, checks: 0, alt: false, reportId: 'R-M', createdAt: now });
+    const day = (date: string, units: number) => ({ date, salesByDate: { unitsOrdered: units, orderedProductSales: { amount: units * 100, currencyCode: 'INR' } }, trafficByDate: { sessions: 10 } });
+    const amazon = vi.fn(async (u: string | URL | Request) => {
+      const url = String(u);
+      if (url.endsWith('/reports/R-M')) return reply({ processingStatus: 'DONE', reportDocumentId: 'D-M' });
+      if (url.endsWith('/documents/D-M')) return reply({ url: 'https://files.test/m' });
+      return file(JSON.stringify({ salesAndTrafficByDate: [day('2026-12-25', 7), day('2026-12-26', 9)], salesAndTrafficByAsin: [{ parentAsin: 'B0P', salesByAsin: { unitsOrdered: 16 } }] }));
+    });
+    await runSpWorker(60_000, amazon as unknown as typeof fetch, now);
+    expect(db.daily.filter((d) => d.asin === '*').map((d) => [d.date, d.units]).sort()).toEqual([['2026-12-25', 7], ['2026-12-26', 9]]);
+    expect(db.daily.find((d) => d.id === 'p')).toBeTruthy();
   });
 });

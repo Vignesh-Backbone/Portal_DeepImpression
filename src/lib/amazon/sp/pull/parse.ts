@@ -220,9 +220,24 @@ export function parseVendorTraffic(json: unknown): DailyRow[] {
 }
 
 export function parseVendorInventory(json: unknown): StockRow[] {
+  // Amazon names these "...InventoryUnits" / "...InventoryCost"; the shorter names are kept in case a store differs
   return list(obj(json).inventoryByAsin).map((r): StockRow => {
-    const fulfillable = int(r.sellableOnHandUnits), unsellable = int(r.unsellableOnHandUnits), inbound = int(r.openPurchaseOrderUnits);
+    const fulfillable = int(r.sellableOnHandInventoryUnits ?? r.sellableOnHandUnits), unsellable = int(r.unsellableOnHandInventoryUnits ?? r.unsellableOnHandUnits), inbound = int(r.openPurchaseOrderUnits);
+    const cost = r.sellableOnHandInventoryCost ?? r.sellableOnHandInventory;
     const asin = String(r.asin ?? '').trim();
-    return { kind: 'V', date: toDay(r.startDate) ?? '', sku: asin, asin, fulfillable, unsellable, reserved: 0, inbound, total: fulfillable + unsellable, value: r.sellableOnHandInventory == null ? null : round2(money(r.sellableOnHandInventory)) };
+    return { kind: 'V', date: toDay(r.startDate) ?? '', sku: asin, asin, fulfillable, unsellable, reserved: 0, inbound, total: fulfillable + unsellable, value: cost == null ? null : round2(money(cost)) };
   }).filter((r) => r.date && r.sku && (r.total > 0 || r.inbound > 0));
+}
+
+/** The column or field names of a report, never its values: logged once per file so a store that names things differently shows up. */
+export function fileShape(file: string, format: 'json' | 'tsv'): string {
+  try {
+    if (format === 'tsv') return file.slice(0, 4000).split(/\r?\n/)[0].split('\t').map((h) => h.trim()).join(' | ').slice(0, 1500);
+    const j = obj(JSON.parse(file));
+    return Object.entries(j).filter(([k]) => k !== 'reportSpecification').map(([k, v]) => {
+      const first = obj(Array.isArray(v) ? v[0] : v);
+      const inner = Object.entries(first).map(([f, x]) => (x && typeof x === 'object' && !Array.isArray(x) ? `${f}{${Object.keys(x as object).join(',')}}` : f));
+      return `${k}${Array.isArray(v) ? `[${v.length}]` : ''}: ${inner.join(', ')}`;
+    }).join(' || ').slice(0, 1500);
+  } catch { return 'unreadable'; }
 }

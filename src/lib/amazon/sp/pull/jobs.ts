@@ -6,7 +6,7 @@ import { isSpKind, type SpKind } from '../config';
 import { getSellerAccessToken } from '../connection';
 import { createReport, downloadDocument, getReport, listReports } from './api';
 import {
-  localDayHour, parseFbaReturns, parseFbaStock, parseListings, parseMfnReturns, parseOrders, parseSalesTraffic, parseSettlement, parseTsv,
+  fileShape, localDayHour, parseFbaReturns, parseFbaStock, parseListings, parseMfnReturns, parseOrders, parseSalesTraffic, parseSettlement, parseTsv,
   parseVendorInventory, parseVendorSales, parseVendorTraffic, type DailyRow, type ReturnRow, type StockRow,
 } from './parse';
 import { KEEP_DAYS, KEEP_STOCK_DAYS, planJobs, reportRequest, SETTLEMENT_REPORT_TYPE, SP_SPEC_BY_KEY, timezoneFor, type JobPlan, type SpSpec } from './specs';
@@ -76,12 +76,12 @@ export async function storageFull(env: Record<string, string | undefined> = proc
 
 // ── Worker ────────────────────────────────────────────────────────────────────
 
-export interface SpWorkerResult { submitted: number; saved: number; failed: number; waiting: number; rows: number; outOfTime: boolean; storageFull?: string }
+export interface SpWorkerResult { submitted: number; saved: number; failed: number; waiting: number; throttled: number; rows: number; outOfTime: boolean; storageFull?: string }
 
 export async function runSpWorker(budgetMs = 240_000, fetchImpl: typeof fetch = fetch, now = new Date()): Promise<SpWorkerResult> {
   const started = Date.now();
   const timeLeft = () => budgetMs - (Date.now() - started);
-  const res: SpWorkerResult = { submitted: 0, saved: 0, failed: 0, waiting: 0, rows: 0, outOfTime: false };
+  const res: SpWorkerResult = { submitted: 0, saved: 0, failed: 0, waiting: 0, throttled: 0, rows: 0, outOfTime: false };
   const full = await storageFull();
   if (full) { await prisma.amazonSellerConnection.updateMany({ where: {}, data: { dataError: full } }); return { ...res, storageFull: full }; }
 
@@ -90,11 +90,20 @@ export async function runSpWorker(budgetMs = 240_000, fetchImpl: typeof fetch = 
   const tokens = new Map<string, Promise<Token>>();
   const tokenFor = (id: string) => { if (!tokens.has(id)) tokens.set(id, getSellerAccessToken(id, new Date(), fetchImpl)); return tokens.get(id)!; };
   const skip = new Set<string>(); // accounts Amazon is throttling, or whose login no longer works: leave them for the next run
+  const noCreate = new Set<string>(); // accounts that may not ask for more reports in this run; finished ones are still fetched
 
   /** true = carry on with this account; false = stop using it in this run. */
-  const trouble = async (job: AmazonSpJob, e: unknown): Promise<void> => {
+  const trouble = async (job: AmazonSpJob, e: unknown, creating = false): Promise<void> => {
     const msg = (e as Error).message.slice(0, 300);
-    if (e instanceof AmazonApiError && e.status === 429) { skip.add(job.connectionId); return; }
+    if (e instanceof AmazonApiError && e.status === 429) {
+      res.throttled++;
+      console.warn('amazon-sp throttled', JSON.stringify({ report: job.specKey, creating, code: e.code ?? null, detail: e.message }));
+      if (!creating) { skip.add(job.connectionId); return; }
+      // Amazon allows only a few new reports at a time per account: the rest wait for the next run, and it is not a failure
+      noCreate.add(job.connectionId);
+      await prisma.amazonSpJob.update({ where: { id: job.id }, data: { error: 'Amazon asked us to slow down. Trying again on the next run.' } }).catch(() => {});
+      return;
+    }
     if (e instanceof AmazonApiError && ['NOT_CONNECTED', 'NOT_CONFIGURED'].includes(e.code ?? '')) { skip.add(job.connectionId); return; }
     if (e instanceof AmazonApiError && (e.status === 400 && /invalid_grant|expired|withdrawn/i.test(msg) || e.status === 401)) {
       skip.add(job.connectionId);
@@ -118,7 +127,9 @@ export async function runSpWorker(budgetMs = 240_000, fetchImpl: typeof fetch = 
       const call = { endpoint: t.endpoint, accessToken: t.accessToken };
       const status = await getReport(call, job.reportId, fetchImpl);
       if (status.processingStatus === 'DONE' && status.reportDocumentId) {
-        const kept = await save(conn, spec, job, await downloadDocument(call, status.reportDocumentId, fetchImpl));
+        const file = await downloadDocument(call, status.reportDocumentId, fetchImpl);
+        const kept = await save(conn, spec, job, file);
+        console.log('amazon-sp saved', JSON.stringify({ report: spec.key, store: conn.country, from: job.startDate, to: job.endDate, rows: kept, bytes: file.length, shape: fileShape(file, spec.format) }));
         await prisma.amazonSpJob.update({ where: { id: job.id }, data: { status: 'SAVED', rows: kept, error: null } });
         await prisma.amazonSellerConnection.update({ where: { id: conn.id }, data: { dataSyncedAt: new Date(), dataError: null } });
         res.saved++; res.rows += kept;
@@ -139,13 +150,18 @@ export async function runSpWorker(budgetMs = 240_000, fetchImpl: typeof fetch = 
   }
 
   // 2) ask Amazon for the queued reports (about 15 at once per account, then one a minute: a 429 waits for the next run)
-  const queued = await prisma.amazonSpJob.findMany({ where: { status: 'QUEUED' }, orderBy: { createdAt: 'asc' }, take: 400 });
+  // The one-a-day reports go first, then sales by product from the newest day back, so a slow history never holds up today.
+  const queued = await prisma.amazonSpJob.findMany({ where: { status: 'QUEUED' }, orderBy: { createdAt: 'asc' }, take: 1000 });
+  const last = (j: AmazonSpJob) => (j.specKey === 'sales_traffic' ? 1 : 0);
+  queued.sort((a, b) => last(a) - last(b) || (last(a) ? b.startDate.localeCompare(a.startDate) : a.createdAt.getTime() - b.createdAt.getTime()));
   for (const job of queued) {
     if (timeLeft() < 10_000) { res.outOfTime = true; break; }
     if (skip.has(job.connectionId)) continue;
     const conn = conns.get(job.connectionId);
     const spec = SP_SPEC_BY_KEY.get(job.specKey);
     if (!conn || !spec) { await fail(job, 'The account or report type no longer exists.'); res.failed++; continue; }
+    const creating = spec.key !== 'settlement_scan';
+    if (creating && noCreate.has(job.connectionId)) continue;
     try {
       const t = await tokenFor(conn.id);
       const call = { endpoint: t.endpoint, accessToken: t.accessToken };
@@ -159,7 +175,7 @@ export async function runSpWorker(budgetMs = 240_000, fetchImpl: typeof fetch = 
       if (!made?.reportId) throw new AmazonApiError('Amazon did not return a report id.', 0);
       await prisma.amazonSpJob.update({ where: { id: job.id }, data: { status: 'PENDING', reportId: made.reportId, attempts: { increment: 1 }, error: null } });
       res.submitted++;
-    } catch (e) { await trouble(job, e); }
+    } catch (e) { await trouble(job, e, creating); }
   }
   return res;
 }
@@ -209,6 +225,13 @@ export async function save(conn: Pick<AmazonSellerConnection, 'id' | 'country'>,
   };
 
   switch (spec.key) {
+    case 'sales_days': {
+      // one report for the whole month: only the day totals are kept (its by-product part is summed over the month)
+      const rows = parseSalesTraffic(JSON.parse(file), job.startDate).filter((r) => r.asin === '*' && r.date >= job.startDate && r.date <= job.endDate);
+      if (!rows.length) return 0;
+      await prisma.amazonSpDaily.deleteMany({ where: { connectionId: a, kind: 'ST', asin: '*', date: { in: rows.map((r) => r.date) } } });
+      return insert(rows, (c) => prisma.amazonSpDaily.createMany({ data: c.map((r) => ({ connectionId: a, ...r })) }));
+    }
     case 'sales_traffic': return daily('ST', parseSalesTraffic(JSON.parse(file), job.startDate).map((r) => ({ ...r, date: job.startDate })));
     case 'vendor_sales': return daily('VS', parseVendorSales(JSON.parse(file)));
     case 'vendor_traffic': return daily('VT', parseVendorTraffic(JSON.parse(file)));

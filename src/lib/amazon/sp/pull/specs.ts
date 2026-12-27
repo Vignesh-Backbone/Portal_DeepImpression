@@ -5,7 +5,7 @@ import type { SpKind } from '../config';
 // Nothing here talks to Amazon or the database: it only plans.
 
 export type SpecKey =
-  | 'sales_traffic' | 'orders' | 'fba_stock' | 'listings' | 'fba_returns' | 'mfn_returns' | 'settlement_scan' | 'settlement'
+  | 'sales_traffic' | 'sales_days' | 'orders' | 'fba_stock' | 'listings' | 'fba_returns' | 'mfn_returns' | 'settlement_scan' | 'settlement'
   | 'vendor_sales' | 'vendor_traffic' | 'vendor_inventory';
 
 export interface SpSpec {
@@ -22,6 +22,7 @@ const vendorOptions = (alt: boolean) => ({ reportPeriod: 'DAY', distributorView:
 
 export const SP_SPECS: SpSpec[] = [
   { key: 'sales_traffic', kind: 'seller', reportType: 'GET_SALES_AND_TRAFFIC_REPORT', format: 'json', options: () => ({ dateGranularity: 'DAY', asinGranularity: 'CHILD' }) },
+  { key: 'sales_days', kind: 'seller', reportType: 'GET_SALES_AND_TRAFFIC_REPORT', format: 'json', options: () => ({ dateGranularity: 'DAY', asinGranularity: 'PARENT' }) },
   { key: 'orders', kind: 'seller', reportType: 'GET_FLAT_FILE_ALL_ORDERS_DATA_BY_LAST_UPDATE_GENERAL', format: 'tsv' },
   { key: 'fba_stock', kind: 'seller', reportType: 'GET_FBA_MYI_UNSUPPRESSED_INVENTORY_DATA', format: 'tsv' },
   { key: 'listings', kind: 'seller', reportType: 'GET_MERCHANT_LISTINGS_ALL_DATA', format: 'tsv' },
@@ -76,6 +77,8 @@ export function planJobs(kind: SpKind, dataDay: string, mode: 'daily' | 'backfil
   }
   const first = mode === 'backfill';
   return [
+    // day totals for the whole month in one report: the sales chart fills at once, and late corrections are picked up daily
+    { specKey: 'sales_days', startDate: back(BACKFILL_DAYS), endDate: dataDay },
     ...eachDay(back(first ? BACKFILL_DAYS : SALES_REPULL_DAYS), dataDay).reverse().map((d) => ({ specKey: 'sales_traffic' as const, startDate: d, endDate: d })),
     { specKey: 'orders', startDate: back(first ? BACKFILL_DAYS : ORDERS_REPULL_DAYS), endDate: today },
     { specKey: 'listings', startDate: today, endDate: today },
