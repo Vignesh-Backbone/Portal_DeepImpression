@@ -132,6 +132,10 @@
       "schedule": "0 11 * * *"
     },
     {
+      "path": "/api/cron/amazon-sp",
+      "schedule": "10,40 * * * *"
+    },
+    {
       "path": "/api/cron/product-actions",
       "schedule": "0 5 * * *"
     },

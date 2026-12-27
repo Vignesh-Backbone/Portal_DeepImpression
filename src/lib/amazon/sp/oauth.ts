@@ -77,6 +77,11 @@ export function readState(state: string | null | undefined, cookieNonce: string 
   return v;
 }
 
+/** Amazon's id for the account that authorised us: a merchant token (A1B2C3D4E5F6G7) or a vendor group (amzn1.vg.1234567). */
+export function isSellingPartnerId(v: string | null | undefined): v is string {
+  return !!v && /^[A-Za-z0-9][A-Za-z0-9._-]{5,79}$/.test(v);
+}
+
 // ── Addresses ─────────────────────────────────────────────────────────────────
 
 export function spRedirectUri(origin: string): string {

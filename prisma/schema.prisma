@@ -1281,11 +1281,178 @@ model AmazonSellerConnection {
   invitedById           String?   // the admin who made the invite link
   lastCheckedAt         DateTime? // last "Test" from the screen
   lastError             String?
+  // Daily data pulls (src/lib/amazon/sp/pull): which day was last queued, when history was first asked for, how it went.
+  dataQueuedDay         String?   // yyyy-MM-dd on the store's own calendar
+  dataBackfilledAt      DateTime?
+  dataSyncedAt          DateTime?
+  dataError             String?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
   @@unique([sellingPartnerId, country])
   @@index([clientId])
+}
+
+// ── Amazon seller and vendor data (SP-API Reports) ────────────────────────────
+// One row per report Desk asks Amazon for. Reports are asynchronous: QUEUED -> PENDING (Amazon is building it) -> SAVED.
+model AmazonSpJob {
+  id           String   @id @default(cuid()) @map("_id")
+  connectionId String   // AmazonSellerConnection.id
+  specKey      String   // sales_traffic, orders, fba_stock, listings, fba_returns, mfn_returns, settlement_scan, settlement, vendor_sales ...
+  startDate    String   // yyyy-MM-dd
+  endDate      String
+  purpose      String   @default("daily") // daily | backfill | manual
+  status       String   @default("QUEUED") // QUEUED | PENDING | SAVED | FAILED | TIMEOUT
+  reportId     String?
+  attempts     Int      @default(0)
+  checks       Int      @default(0)
+  rows         Int?
+  error        String?
+  alt          Boolean  @default(false) // second try with the fallback options (vendor: sourcing view)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([status, updatedAt])
+  @@index([connectionId, specKey, startDate, endDate])
+}
+
+// Sales and traffic, one row per account / day / product. kind: ST = seller sales and traffic, VS = vendor sales,
+// VT = vendor traffic. asin "*" is the account's total for the day (sessions do not add up across products).
+model AmazonSpDaily {
+  id           String  @id @default(cuid()) @map("_id")
+  connectionId String  @map("a")
+  kind         String  @map("k")
+  date         String  @map("d")
+  asin         String  @map("as")
+  parentAsin   String? @map("pa")
+  sku          String? @map("sk")
+  units        Int     @default(0) @map("un") // seller: units ordered; vendor: ordered units
+  revenue      Float   @default(0) @map("rv") // seller: ordered product sales; vendor: ordered revenue
+  orderItems   Int     @default(0) @map("oi")
+  sessions     Int     @default(0) @map("se")
+  pageViews    Int     @default(0) @map("pv") // vendor: glance views
+  buyBox       Float?  @map("bb") // percent
+  shippedUnits Int     @default(0) @map("su") // vendor only, as are the three below
+  shippedRevenue Float @default(0) @map("sr")
+  shippedCogs  Float   @default(0) @map("sc")
+  returnedUnits Int    @default(0) @map("cr")
+  currency     String? @map("cu")
+
+  @@index([connectionId, kind, date])
+  @@index([connectionId, asin, date])
+  @@map("AmazonSpDaily")
+}
+
+// One row per order item, without buyer name, address or pin code. State and city are kept for the geography report.
+model AmazonSpOrderLine {
+  id           String   @id @default(cuid()) @map("_id")
+  connectionId String   @map("a")
+  orderId      String   @map("o")
+  sku          String   @map("sk")
+  asin         String?  @map("as")
+  purchasedAt  DateTime @map("pt")
+  date         String   @map("d")  // the store's own calendar day
+  hour         Int      @map("h")  // 0-23 on the store's own clock
+  status       String?  @map("st") // Shipped | Pending | Cancelled ...
+  itemStatus   String?  @map("is")
+  channel      String?  @map("fc") // Amazon (FBA) | Merchant
+  salesChannel String?  @map("sc")
+  qty          Int      @default(0) @map("q")
+  price        Float    @default(0) @map("p")  // item price for the line
+  tax          Float    @default(0) @map("tx")
+  shipping     Float    @default(0) @map("sh")
+  promo        Float    @default(0) @map("pr")
+  currency     String?  @map("cu")
+  state        String?  @map("rs")
+  city         String?  @map("rc")
+  b2b          Boolean  @default(false) @map("b")
+
+  @@index([connectionId, date])
+  @@index([connectionId, orderId])
+}
+
+// Stock on hand, one row per account / day / product. kind: F = FBA (seller), V = vendor (units Amazon holds).
+model AmazonSpStock {
+  id           String  @id @default(cuid()) @map("_id")
+  connectionId String  @map("a")
+  kind         String  @map("k")
+  date         String  @map("d")
+  sku          String  @map("sk") // vendor: the asin
+  asin         String? @map("as")
+  fulfillable  Int     @default(0) @map("f")
+  unsellable   Int     @default(0) @map("u")
+  reserved     Int     @default(0) @map("r")
+  inbound      Int     @default(0) @map("i") // seller: working + shipped + receiving; vendor: open purchase order units
+  total        Int     @default(0) @map("t")
+  value        Float?  @map("v") // vendor: cost value of sellable stock
+
+  @@index([connectionId, kind, date])
+}
+
+// The seller's own catalogue: names and prices for every other table. Replaced whole each day.
+model AmazonSpProduct {
+  id           String  @id @default(cuid()) @map("_id")
+  connectionId String  @map("a")
+  sku          String  @map("sk")
+  asin         String? @map("as")
+  name         String? @map("n")
+  price        Float?  @map("p")
+  mfnQty       Int?    @map("q")
+  status       String? @map("st")
+  channel      String? @map("fc")
+
+  @@index([connectionId, sku])
+  @@index([connectionId, asin])
+}
+
+// Customer returns: FBA from Amazon's warehouse report, MFN (Easy Ship, self ship) from the returns report.
+model AmazonSpReturn {
+  id           String  @id @default(cuid()) @map("_id")
+  connectionId String  @map("a")
+  channel      String  @map("fc") // FBA | MFN
+  date         String  @map("d")
+  orderId      String? @map("o")
+  sku          String? @map("sk")
+  asin         String? @map("as")
+  qty          Int     @default(1) @map("q")
+  reason       String? @map("rn")
+  disposition  String? @map("dp")
+  status       String? @map("st")
+
+  @@index([connectionId, channel, date])
+}
+
+// One Amazon payout statement.
+model AmazonSpSettlement {
+  id           String   @id @default(cuid()) @map("_id")
+  connectionId String
+  settlementId String
+  reportId     String?
+  startDate    String?
+  endDate      String?
+  depositDate  String?
+  total        Float    @default(0)
+  currency     String?
+  createdAt    DateTime @default(now())
+
+  @@index([connectionId, settlementId])
+}
+
+// A payout statement added up by day / product / kind of amount: enough for profit, a fraction of the file's size.
+model AmazonSpSettlementLine {
+  id           String  @id @default(cuid()) @map("_id")
+  connectionId String  @map("a")
+  settlementId String  @map("s")
+  date         String  @map("d")  // posted date
+  sku          String? @map("sk")
+  txType       String  @map("tt") // Order | Refund | ServiceFee ...
+  amountType   String  @map("at") // ItemPrice | ItemFees | Promotion ...
+  description  String  @map("ad") // Principal | Commission | FBAPerUnitFulfillmentFee ...
+  amount       Float   @default(0) @map("am")
+  qty          Int     @default(0) @map("q")
+
+  @@index([connectionId, settlementId])
+  @@index([connectionId, date])
 }
 
 // One Amazon Ads profile (an advertiser in one marketplace), found through GET /v2/profiles on the three API hosts.
