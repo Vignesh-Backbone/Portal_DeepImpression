@@ -27,10 +27,10 @@ export interface CaseMailState {
   /** Mails already read for Flipkart POs (newest first), and the last look. */
   poMailSeen?: string[];
   lastPoScan?: { at: string; read: number; added: number; errors: number };
-  /** WhatsApp log (Mail Log sheet) read up to this message time (ms), and Desk chat up to this time (ISO). */
+  /** WhatsApp log (Mail Log sheet) read up to this message time (ms), the old Desk chat cursor is no longer used. */
   waLastTs?: number;
   chatLastAt?: string;
-  lastTalkScan?: { at: string; whatsapp: number; chat: number; moved: number; created: number };
+  lastTalkScan?: { at: string; whatsapp: number; chat?: number; moved: number; created: number };
 }
 
 export const gmailClient = (): OAuthClient | null => oauthClient();

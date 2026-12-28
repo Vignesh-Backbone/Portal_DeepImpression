@@ -1,5 +1,5 @@
 /**
- * What Desk's task readers (mail, WhatsApp/chat, Fathom) leave alone or must not give to the wrong person.
+ * What Desk's task readers (mail, WhatsApp, Fathom) leave alone or must not give to the wrong person.
  * - Mails from or to an out-of-scope address are not Desk's business (Vineeth, 17 Dec 2026): no task, no move.
  * - A team member whose namesake works outside Backbone: work outside their scope that names them is the
  *   namesake's, never theirs. Vignesh at Backbone does warehouse, shipping and dispatch, and accounting that Anju

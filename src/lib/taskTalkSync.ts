@@ -1,7 +1,6 @@
 /**
  * Moves tasks forward, and makes new ones, from what the team says outside mail:
- * - WhatsApp brand groups: the WhatsApp log tab of the n8n Mail Log sheet (read with the Command Centre robot);
- * - Desk chat: every chat's messages since the last run.
+ * - WhatsApp brand groups: the WhatsApp log tab of the n8n Mail Log sheet (read with the Command Centre robot).
  * Each run reads only what came in since the last one. Rules and prompt: taskTalk.ts; checks: taskMail.ts.
  * Also used for mails a brand sends to info@ (taskMailSync.ts): those can move the brand's tasks.
  */
@@ -192,14 +191,14 @@ export async function progressFromTalk(ctx: TalkContext, a: {
 const DAY = 86_400_000;
 const CHUNK = 40;
 
-export interface TalkScanResult { whatsapp: { messages: number; chunks: number; error?: string }; chat: { messages: number; chunks: number }; proposed: number; noAnswer: number; moved: number; created: number; moves: Progress['moves']; newTasks: Progress['newTasks']; wins: Progress['wins']; skipped?: string }
+export interface TalkScanResult { whatsapp: { messages: number; chunks: number; error?: string }; proposed: number; noAnswer: number; moved: number; created: number; moves: Progress['moves']; newTasks: Progress['newTasks']; wins: Progress['wins']; skipped?: string }
 
 /**
- * Reads WhatsApp group messages and Desk chat that came in since the last run (first run: the last day) and lets them
+ * Reads WhatsApp group messages that came in since the last run (first run: the last day) and lets them
  * move and make tasks. Stops at the time budget; what is left is read next time.
  */
 export async function scanTalk(budgetMs = 45_000, opts: { sinceHours?: number } = {}): Promise<TalkScanResult> {
-  const out: TalkScanResult = { whatsapp: { messages: 0, chunks: 0 }, chat: { messages: 0, chunks: 0 }, proposed: 0, noAnswer: 0, moved: 0, created: 0, moves: [], newTasks: [], wins: [] };
+  const out: TalkScanResult = { whatsapp: { messages: 0, chunks: 0 }, proposed: 0, noAnswer: 0, moved: 0, created: 0, moves: [], newTasks: [], wins: [] };
   if (!process.env.ANTHROPIC_API_KEY) return { ...out, skipped: 'no ANTHROPIC_API_KEY' };
   const t0 = Date.now();
   const st = await loadCaseMail();
@@ -258,33 +257,7 @@ export async function scanTalk(budgetMs = 45_000, opts: { sinceHours?: number } 
     waCursor = Math.max(waCursor, doneTo);
   }
 
-  // Desk chat.
-  let chatCursor = since ? new Date(since) : st.chatLastAt ? new Date(st.chatLastAt) : new Date(Date.now() - DAY);
-  if (Date.now() - t0 < budgetMs) {
-    const msgs = await prisma.chatMessage.findMany({ where: { ...LIVE, createdAt: { gt: chatCursor } }, orderBy: { createdAt: 'asc' }, take: 600, select: { roomId: true, authorId: true, text: true, createdAt: true } });
-    out.chat.messages = msgs.length;
-    const rooms = await prisma.chatRoom.findMany({ where: { id: { in: [...new Set(msgs.map((m) => m.roomId))] } }, select: { id: true, kind: true, name: true, clientId: true, memberIds: true } });
-    const byRoom = new Map<string, typeof msgs>();
-    for (const m of msgs) byRoom.set(m.roomId, [...(byRoom.get(m.roomId) ?? []), m]);
-    const chunks = [...byRoom.values()].flatMap((g) => chunk(g, CHUNK)).sort((x, y) => +x[0].createdAt - +y[0].createdAt);
-    let stopAt: Date | null = null;
-    for (const c of chunks) {
-      if (Date.now() - t0 > budgetMs) { stopAt = c[0].createdAt; break; }
-      const room = rooms.find((r) => r.id === c[0].roomId);
-      if (!room || c.every((m) => m.text.trim().length < 3)) { out.chat.chunks++; continue; }
-      const lines: TalkLine[] = c.map((m) => ({ at: m.createdAt, name: ctx.team.find((p) => p.id === m.authorId)?.name ?? 'Someone', userId: ctx.team.some((p) => p.id === m.authorId) ? m.authorId : null, team: true, text: m.text }));
-      const names = room.kind === 'DIRECT' ? room.memberIds.map((id) => ctx.team.find((p) => p.id === id)?.name?.split(' ')[0]).filter(Boolean).join(' and ') : null;
-      const place = room.kind === 'DIRECT' ? `the Desk chat between ${names}` : `the Desk chat "${room.name ?? 'group'}"`;
-      try {
-        add(await progressFromTalk(ctx, { source: 'CHAT', where: place.replace(/^the /, 'The '), place, lines, clientId: room.clientId ?? null, ref: `chat:${room.id}:${+c[c.length - 1].createdAt}` }));
-      } catch (e) { console.error('chat talk', (e as Error).message); stopAt = c[0].createdAt; break; }
-      out.chat.chunks++;
-    }
-    const lastDone = stopAt ? new Date(+stopAt - 1) : msgs.length ? msgs[msgs.length - 1].createdAt : chatCursor;
-    if (lastDone > chatCursor) chatCursor = lastDone;
-  }
-
-  await saveCaseMail({ waLastTs: waCursor, chatLastAt: chatCursor.toISOString(), lastTalkScan: { at: new Date().toISOString(), whatsapp: out.whatsapp.messages, chat: out.chat.messages, moved: out.moved, created: out.created } });
+  await saveCaseMail({ waLastTs: waCursor, lastTalkScan: { at: new Date().toISOString(), whatsapp: out.whatsapp.messages, moved: out.moved, created: out.created } });
   return out;
 }
 

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { toMeetingInput } from './fathom';
 import { sameMeeting } from './meetings';
-import { chatChoices } from './notifyPrefs';
 
 const staff = [{ id: 'a', name: 'Asha', email: 'asha@backboneindia.com' }];
 const base = { recording_id: 42, title: 'Brand call', recording_start_time: '2026-12-15T05:00:00Z', recording_end_time: '2026-12-15T05:45:00Z', recorded_by: { name: 'A', email: 'Asha@backboneindia.com' } };
@@ -20,12 +19,5 @@ describe('Fathom meetings', () => {
     expect(sameMeeting({ title: 'Brand call', attendees: 'Ravi' }, { title: 'brand call', attendees: 'Ravi, Tom' })).toBe(true);
     expect(sameMeeting({ title: 'Weekly sync', attendees: 'Ravi' }, { title: 'Weekly sync', attendees: 'Tom' })).toBe(false);
     expect(sameMeeting({ title: 'Impromptu Google Meet Meeting', attendees: null }, { title: 'Impromptu Google Meet Meeting', attendees: null })).toBe(false);
-  });
-});
-
-describe('chat alert choices', () => {
-  it('are on until turned off', () => {
-    expect(chatChoices(null)).toEqual({ popup: true, sound: true, device: true });
-    expect(chatChoices({ chat: { sound: false } })).toEqual({ popup: true, sound: false, device: true });
   });
 });
