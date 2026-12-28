@@ -79,7 +79,7 @@ describe('reimbursements', () => {
     expect(r.missing.find((m) => m.sku === 'S2')).toMatchObject({ damaged: 2, settled: 2, open: 0 });
     // S3: more found than lost, and an older payment: never negative, never more settled than went missing
     expect(r.missing.find((m) => m.sku === 'S3')).toMatchObject({ settled: 0, open: 0 });
-    expect(r).toMatchObject({ lost: 12, found: 4, damaged: 3, settled: 5, open: 7 });
+    expect(r).toMatchObject({ lost: 12, found: 4, damaged: 3, settled: 5, open: 7, gone: 12 }); // S3's extra found unit does not cancel S1's losses
     expect(r.missing[0].sku).toBe('S1');
   });
 });

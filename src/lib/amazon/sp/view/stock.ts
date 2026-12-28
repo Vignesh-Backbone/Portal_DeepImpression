@@ -109,6 +109,8 @@ export interface ReimburseSummary {
   won: { count: number; amount: number; units: number }; byReason: { name: string; amount: number; qty: number }[];
   /** Units by whole calendar month: lost or damaged at Amazon, against found again and paid for or replaced. */
   missing: MissingLine[]; lost: number; found: number; damaged: number; settled: number; open: number;
+  /** Units that went missing, product by product: lost and not found again, plus damaged. `open` is this less `settled`. */
+  gone: number;
 }
 
 /**
@@ -142,6 +144,6 @@ export function reimburseOf(paid: PaidLine[], cases: CaseIn[], ledger: LedgerIn[
     cases: lines, approved: r2(lines.reduce((s, c) => s + c.amount, 0)), unitsCash: lines.reduce((s, c) => s + c.qtyCash, 0), unitsStock: lines.reduce((s, c) => s + c.qtyStock, 0),
     won: { count: lines.filter((c) => c.won).length, amount: r2(lines.reduce((t, c) => t + (c.won ? c.amount : 0), 0)), units: lines.reduce((t, c) => t + (c.won ? c.qty || c.qtyCash + c.qtyStock : 0), 0) },
     byReason: group(lines, (c) => c.reason, (c) => c.amount, (c) => c.qty || c.qtyCash + c.qtyStock),
-    missing, lost: total((m) => m.lost), found: total((m) => m.found), damaged: total((m) => m.damaged), settled: total((m) => m.settled), open: total((m) => m.open),
+    missing, lost: total((m) => m.lost), found: total((m) => m.found), damaged: total((m) => m.damaged), settled: total((m) => m.settled), open: total((m) => m.open), gone: total((m) => m.settled + m.open),
   };
 }
