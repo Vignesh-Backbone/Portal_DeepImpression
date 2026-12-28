@@ -149,6 +149,7 @@ export function SalesByPeriod({ open, onOpen, only, onWork, isAdmin }: { open: s
         <div className="flex flex-wrap gap-2">
           {!brand ? (data?.dashboards ?? []).map((d) => <a key={d.key} className={solid} href={`/api/command-centre/dashboard/${d.key}`} target="_blank" rel="noreferrer">{d.label} ↗</a>) : brand.slug.startsWith('boat-') && data?.dashboards?.some((d) => d.key === 'boat') ? <a className={solid} href="/api/command-centre/dashboard/boat" target="_blank" rel="noreferrer">boAt full dashboard ↗</a> : null}
           {brand ? <button className={solid} onClick={() => onWork(brand.slug)}>Plan, stock and alerts</button> : null}
+          {brand ? <><a className={ghost} href={`/planning?brand=${encodeURIComponent(brand.slug)}&tab=plan`}>Monthly plan</a><a className={ghost} href={`/planning?brand=${encodeURIComponent(brand.slug)}&tab=stock`}>Stock and PO</a></> : null}
           {brand ? <button className={ghost} onClick={() => onOpen(null)}>← All brands</button> : null}
           {!brand && isAdmin ? <a className={ghost} href="/command-centre/pages">Dashboard pages</a> : null}
         </div>

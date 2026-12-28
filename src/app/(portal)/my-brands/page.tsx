@@ -10,6 +10,7 @@
  */
 import { BrandLogo } from '@/components/brands/BrandLogo';
 import { Fragment, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useUIStore } from '@/store/useUIStore';
@@ -158,6 +159,8 @@ function PlanPanel({ b, onSales }: { b: Brand; onSales: (slug: string) => void }
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           <button className={btn} onClick={() => onSales(b.slug)} title="This brand's sales for 7, 30 or 60 days or your own dates, by platform and product">Sales by period</button>
+          <Link className={btn} href={`/planning?brand=${encodeURIComponent(b.slug)}&tab=plan`}>Monthly plan (SKU-wise)</Link>
+          <Link className={btn} href={`/planning?brand=${encodeURIComponent(b.slug)}&tab=stock`}>Stock and PO</Link>
           {b.fullDashboard ? <a className={btn} href={`/api/command-centre/dashboard/${b.fullDashboard}`} target="_blank" rel="noreferrer">Full dashboard</a> : null}
         </div>
       </div>

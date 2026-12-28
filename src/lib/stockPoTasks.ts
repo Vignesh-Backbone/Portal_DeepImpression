@@ -1,7 +1,7 @@
 /**
  * Stock and PO check (Vineeth, 27 Dec 2026): every Monday, Wednesday and Thursday each KAM gets one priority task per
- * brand that needs something: a PO to raise (Vendor Central and other PO-based SKUs), stock to send to FBA, SKUs whose
- * type is not set, or stock figures that are missing. A brand with enough stock everywhere gets no task.
+ * brand that has something to order: a PO to raise (Vendor Central and other PO-based SKUs) or stock to send to FBA.
+ * A brand with nothing to order gets no task (28 Dec 2026: kept simple, missing figures alone make no task).
  * The working itself is on Planning → Stock and PO. Never makes the same task twice in a day.
  */
 import { Prisma } from '@prisma/client';
@@ -10,27 +10,27 @@ import { createNotification } from '@/lib/notifications';
 import { createTaskHistory } from '@/lib/taskHistory';
 import { generateHumanId } from '@/lib/taskIds';
 import { ESCALATION_LEAD_ID } from '@/lib/taskEscalation';
-import { ACTION_LABEL, isStockDay, stockSummary, type StockLine } from '@/lib/planning';
+import { RULES, isStockDay, stockSummary, stockToDo, type StockLine } from '@/lib/planning';
 import { loadPlanning } from '@/lib/planningServer';
 
 const dayLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 export const stockTaskTitle = (brand: string, day: string) => `Stock and PO check · ${brand} · ${dayLabel(day)}`.slice(0, 200);
 
-/** The task's text: the totals first, then the SKUs that need action, most urgent first (20 at most). */
+/**
+ * The task's text, kept short: what to order, the products (soonest to run out first, 20 at most), and the one thing to
+ * do. Null when there is nothing to order or send: missing stock figures alone do not make a task.
+ */
 export function stockTaskText(brand: string, slug: string, lines: StockLine[]): string | null {
-  const s = stockSummary(lines);
-  if (!s.po && !s.fba && !s.unset && !s.noStock) return null;
-  const act = lines.filter((l) => l.qty > 0).sort((a, b) => Number(b.urgent) - Number(a.urgent) || (a.cover ?? 0) - (b.cover ?? 0));
+  const s = stockSummary(lines), act = stockToDo(lines), n = (x: number) => x.toLocaleString('en-IN');
+  if (!act.length) return null;
+  const urgent = act.filter((l) => l.urgent).length, left = [s.noStock ? `${s.noStock} with no stock figure` : '', s.unset ? `${s.unset} not marked FBA or PO` : ''].filter(Boolean).join(', ');
   return [
-    `Stock and PO working for ${brand}.`,
-    s.po ? `Raise PO: ${s.po} SKU${s.po === 1 ? '' : 's'}, ${s.poQty.toLocaleString('en-IN')} units.` : '',
-    s.fba ? `Send to FBA: ${s.fba} SKU${s.fba === 1 ? '' : 's'}, ${s.fbaQty.toLocaleString('en-IN')} units.` : '',
-    s.urgent ? `${s.urgent} will run out before new stock can arrive.` : '',
-    s.unset ? `${s.unset} SKU${s.unset === 1 ? ' has' : 's have'} no type yet: mark FBA or PO based in SKU setup.` : '',
-    s.noStock ? `${s.noStock} SKU${s.noStock === 1 ? ' has' : 's have'} no stock figure, so nothing can be worked out for them.` : '',
-    act.length ? `\n${act.slice(0, 20).map((l) => `• ${l.platform} · ${l.product} (${l.sku}): ${ACTION_LABEL[l.action]} ${l.qty.toLocaleString('en-IN')} units; ${l.stock} in stock, ${Math.round(l.cover ?? 0)} days of cover${l.urgent ? ' (urgent)' : ''}`).join('\n')}${act.length > 20 ? `\n…and ${act.length - 20} more.` : ''}` : '',
-    `\nFull working, Excel and the approval link for the brand: Planning → ${brand} → Stock and PO (/planning?brand=${slug}&tab=stock).`,
-    'Get the brand\'s approval where a PO or a shipment needs it, then close this task.',
+    s.po ? `Raise PO: ${s.po} product${s.po === 1 ? '' : 's'}, ${n(s.poQty)} units.` : '',
+    s.fba ? `Send to FBA: ${s.fba} product${s.fba === 1 ? '' : 's'}, ${n(s.fbaQty)} units.` : '',
+    urgent ? `${urgent} will run out in under ${RULES.FBA.lead} days: do these first.` : '',
+    `\n${act.slice(0, 20).map((l) => `• ${l.product} (${l.sku}, ${l.platform}): ${l.action === 'RAISE_PO' ? 'raise PO for' : 'send'} ${n(l.qty)}. ${n(l.stock ?? 0)} in stock, lasts ${Math.round(l.cover ?? 0)} days${l.urgent ? ', urgent' : ''}`).join('\n')}${act.length > 20 ? `\n…and ${act.length - 20} more.` : ''}`,
+    `\nWhat to do: open Planning → ${brand} → Stock and PO (/planning?brand=${slug}&tab=stock), check the quantities, press "Send to the brand", then close this task.`,
+    left ? `Left out: ${left}.` : '',
   ].filter(Boolean).join('\n');
 }
 
