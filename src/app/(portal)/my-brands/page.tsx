@@ -4,13 +4,16 @@
  * "My Brands": the home page of a KAM. Their brands for the month so far: plan against achievement, what is going
  * wrong, highlights, what to do, stock health and the ads balance on each platform. Admins, Operations and the people
  * named in commandCentreAccess.ts see every brand, and can narrow the page to one KAM.
+ *
+ * One page per brand (28 Dec 2026): what was the Command Centre is two sections here, "Sales by period" (any dates
+ * against the ones before) and "Marketplace POs" for the people who run that tracker. ?view=sales and ?view=pos open them.
  */
 import { BrandLogo } from '@/components/brands/BrandLogo';
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useUIStore } from '@/store/useUIStore';
+import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/utils';
 import { ClockInStrip } from '@/components/dashboard/ClockInStrip';
 import { MyTasksList } from '@/components/dashboard/MyTasksList';
@@ -27,6 +30,9 @@ import { CasesBoard } from '@/components/cases/CasesBoard';
 import { ClientPortalUsers } from '@/components/clients/ClientPortalUsers';
 import { AlertsDialog, type AlertFilter } from '@/components/brands/AlertsDialog';
 import { BudgetsBoard } from '@/components/budgets/BudgetsBoard';
+import { SalesByPeriod } from '@/components/brands/SalesByPeriod';
+import { PoTracker } from '@/components/flipkartPo/PoTracker';
+import { PO_PEOPLE } from '@/lib/flipkartPo/rules';
 
 type Brand = KamHome['brands'][number];
 type Data = KamHome & { viewer: string };
@@ -112,10 +118,13 @@ function WalletEditor({ w, onSaved }: { w: WalletView; onSaved: () => void }) {
   );
 }
 
+type View = 'month' | 'sales' | 'pos';
+const VIEWS: [View, string][] = [['month', 'This month: plan and actions'], ['sales', 'Sales by period'], ['pos', 'Marketplace POs']];
+
 type PanelTab = 'plan' | 'actions' | 'skus' | 'stock' | 'forecast' | 'cases' | 'logins' | 'budgets';
 const PANEL_TABS: [PanelTab, string][] = [['plan', 'Plan and stock alerts'], ['actions', 'Product actions'], ['skus', 'SKU level'], ['stock', 'Inventory health'], ['forecast', 'Forecast'], ['cases', 'Cases'], ['logins', 'Brand logins'], ['budgets', 'Ad budgets']];
 
-function BrandPanel({ b, month, onSaved }: { b: Brand; month: string; onSaved: () => void }) {
+function BrandPanel({ b, month, onSaved, onSales }: { b: Brand; month: string; onSaved: () => void; onSales: (slug: string) => void }) {
   const [tab, setTab] = useState<PanelTab>('plan');
   return (
     <div className="bg-gray-50 p-4 dark:bg-white/[0.03]">
@@ -123,12 +132,12 @@ function BrandPanel({ b, month, onSaved }: { b: Brand; month: string; onSaved: (
         {b.clientId ? <a href={`/client?as=${encodeURIComponent(b.clientId)}`} target="_blank" rel="noopener" className="order-last ml-auto rounded-lg px-3 py-1.5 text-sm font-medium text-[#2B246D] hover:bg-gray-100 dark:text-violet-200 dark:hover:bg-white/10">See the brand&apos;s view ↗</a> : null}
         {PANEL_TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('rounded-lg px-3 py-1.5 text-sm font-medium', tab === k ? 'bg-[#2B246D] text-white dark:bg-[#7A71CF]' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/10')}>{l}</button>)}
       </div>
-      {tab === 'plan' ? <PlanPanel b={b} /> : tab === 'actions' ? <ProductActions brand={b.slug} name={b.name} currency={b.currency} /> : tab === 'skus' ? <SkuTable b={b} month={month} /> : tab === 'stock' ? <StockHealth b={b} month={month} onSaved={onSaved} /> : tab === 'forecast' ? <ForecastPanel b={b} onSaved={onSaved} /> : tab === 'logins' && b.clientId ? <ClientPortalUsers clientId={b.clientId} clientName={b.name} /> : tab === 'budgets' && b.clientId ? <BudgetsBoard clientId={b.clientId} /> : b.clientId ? <CasesBoard clientId={b.clientId} /> : <div className="text-sm text-gray-600 dark:text-gray-300">This brand is not linked to a client in the portal yet, so it has no cases or logins here.</div>}
+      {tab === 'plan' ? <PlanPanel b={b} onSales={onSales} /> : tab === 'actions' ? <ProductActions brand={b.slug} name={b.name} currency={b.currency} /> : tab === 'skus' ? <SkuTable b={b} month={month} /> : tab === 'stock' ? <StockHealth b={b} month={month} onSaved={onSaved} /> : tab === 'forecast' ? <ForecastPanel b={b} onSaved={onSaved} /> : tab === 'logins' && b.clientId ? <ClientPortalUsers clientId={b.clientId} clientName={b.name} /> : tab === 'budgets' && b.clientId ? <BudgetsBoard clientId={b.clientId} /> : b.clientId ? <CasesBoard clientId={b.clientId} /> : <div className="text-sm text-gray-600 dark:text-gray-300">This brand is not linked to a client in the portal yet, so it has no cases or logins here.</div>}
     </div>
   );
 }
 
-function PlanPanel({ b }: { b: Brand }) {
+function PlanPanel({ b, onSales }: { b: Brand; onSales: (slug: string) => void }) {
   const c = b.currency, unit = b.plan.by === 'qty' ? '' : c;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -148,7 +157,7 @@ function PlanPanel({ b }: { b: Brand }) {
           {b.plan.sheetUrl ? <> <a className="text-violet-700 underline dark:text-violet-300" href={b.plan.sheetUrl} target="_blank" rel="noreferrer">Open the plan sheet</a></> : null}
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Link className={btn} href="/command-centre">Open in Command Centre</Link>
+          <button className={btn} onClick={() => onSales(b.slug)} title="This brand's sales for 7, 30 or 60 days or your own dates, by platform and product">Sales by period</button>
           {b.fullDashboard ? <a className={btn} href={`/api/command-centre/dashboard/${b.fullDashboard}`} target="_blank" rel="noreferrer">Full dashboard</a> : null}
         </div>
       </div>
@@ -185,6 +194,17 @@ export default function MyBrandsPage() {
   const [alertsOf, setAlertsOf] = useState<{ slug: string; tone: AlertFilter } | null>(null);
   const alertBrand = alertsOf ? data?.brands.find((b) => b.slug === alertsOf.slug) : undefined;
   const tasks = useMyTasks();
+  // The sections of the page. Marketplace POs (Flipkart Minutes, Blinkit) are for the people who run that tracker:
+  // admins, the Operations and Warehousing teams, Afaq and Waseem (canUsePos on the server).
+  const { role, user } = useAuth(); const isAdmin = role === 'ADMIN';
+  const [view, setView] = useState<View>('month'), [salesOpen, setSalesOpen] = useState<string | null>(null);
+  const { data: opsTeam } = useQuery({ queryKey: ['wms-access'], enabled: !isAdmin, queryFn: async () => { const r = await fetch('/api/wms/access'); return r.ok ? !!(await r.json()).data?.allowed : false; } });
+  const seesPos = isAdmin || !!opsTeam || PO_PEOPLE.includes(user?.id ?? '');
+  const shown: View = view === 'pos' && !seesPos ? 'month' : view;
+  useEffect(() => { const q = new URLSearchParams(window.location.search), v = q.get('view'); if (v === 'sales' || v === 'pos') { setView(v); if (v === 'sales') setSalesOpen(q.get('brand')); } }, []);
+  const go = (v: View) => { setView(v); window.history.replaceState(null, '', v === 'month' ? '/my-brands' : `/my-brands?view=${v}`); };
+  const openSales = (slug: string) => { setSalesOpen(slug); go('sales'); window.scrollTo({ top: 0 }); };
+  const openWork = (slug: string) => { go('month'); setOpen(slug); setTimeout(() => document.getElementById(`brand-${slug}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150); };
   useEffect(() => { setPageTitle(data?.allBrands ? 'All Brands' : 'My Brands'); }, [setPageTitle, data?.allBrands]);
 
   const kams = useMemo(() => [...new Set((data?.brands ?? []).map((b) => b.kam).filter((k): k is string => !!k))].sort(), [data]);
@@ -193,7 +213,7 @@ export default function MyBrandsPage() {
   useEffect(() => {
     if (linked || !data) return;
     setLinked(true);
-    const slug = new URLSearchParams(window.location.search).get('brand');
+    const q = new URLSearchParams(window.location.search), slug = q.get('view') === 'sales' ? null : q.get('brand');
     if (!slug || !data.brands.some((b) => b.slug === slug)) return;
     setOpen(slug);
     setTimeout(() => document.getElementById(`brand-${slug}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
@@ -216,7 +236,7 @@ export default function MyBrandsPage() {
       <div className={cn(card, 'flex flex-wrap items-center justify-between gap-3')}>
         <div>
           <div className="text-lg font-semibold text-gray-900 dark:text-white">{hello}{data?.viewer ? `, ${data.viewer.split(' ')[0]}` : ''}</div>
-          <div className={muted}>{data ? <>{data.allBrands ? 'Every brand' : 'Your brands'}, this month so far against the same days last month. Figures up to {day(data.lastRun)}.</> : 'Loading your brands…'}</div>
+          <div className={muted}>{data ? <>{data.allBrands ? 'Every brand' : 'Your brands'}, this month so far against the same days last month. Figures up to {day(data.lastRun)}.</> : error ? 'Brands, sales and marketplace POs in one place.' : 'Loading your brands…'}</div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {data?.allBrands && kams.length > 1 ? (
@@ -236,10 +256,20 @@ export default function MyBrandsPage() {
 
       {alertsOf && alertBrand ? <AlertsDialog key={`${alertsOf.slug}${alertsOf.tone}`} b={alertBrand} start={alertsOf.tone} refreshing={isFetching} onClose={() => setAlertsOf(null)} onSaved={() => void qc.invalidateQueries({ queryKey: ['my-brands'] })} onRefresh={() => setFresh((n) => n + 1)}
         walletEditor={(w) => <WalletEditor w={w} onSaved={() => void qc.invalidateQueries({ queryKey: ['my-brands'] })} />} /> : null}
-      {error ? <div className={cn(card, 'text-sm text-red-700 dark:text-red-300')}>{(error as Error).message}</div> : null}
-      {isLoading ? <div className={cn(card, muted, 'text-sm')}>Reading the brand files from Google Drive. This takes a few seconds.</div> : null}
+      <div className="flex flex-wrap gap-1 border-b border-gray-200 dark:border-white/10" role="tablist" aria-label="Sections of this page">
+        {VIEWS.filter(([k]) => k !== 'pos' || seesPos).map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={shown === k} onClick={() => go(k)}
+            className={cn('-mb-px border-b-2 px-4 py-2.5 text-sm font-medium', shown === k ? 'border-[#2B236C] text-[#2B236C] dark:border-violet-400 dark:text-violet-200' : 'border-transparent text-gray-500 hover:text-gray-800 dark:text-violet-300/55 dark:hover:text-white')}>{label}</button>
+        ))}
+      </div>
 
-      {data ? (
+      {shown === 'pos' ? <PoTracker inline /> : null}
+      {shown === 'sales' ? <SalesByPeriod open={salesOpen} onOpen={setSalesOpen} only={data && kam !== 'all' ? new Set(brands.map((b) => b.slug)) : null} onWork={openWork} isAdmin={isAdmin} /> : null}
+
+      {shown === 'month' && error ? <div className={cn(card, 'text-sm text-red-700 dark:text-red-300')}>{(error as Error).message}</div> : null}
+      {shown === 'month' && isLoading ? <div className={cn(card, muted, 'text-sm')}>Reading the brand files from Google Drive. This takes a few seconds.</div> : null}
+
+      {shown === 'month' && data ? (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             {([['Brands', String(brands.length), 'plain'], ['Need attention', String(wrong.filter((s) => s.tone === 'bad').length), wrong.some((s) => s.tone === 'bad') ? 'bad' : 'good'], ['Behind plan', String(behind), behind ? 'warn' : 'good'], ['Plan not entered', String(noPlan), noPlan ? 'warn' : 'good'], ['Ads balance low', String(lowWallets), lowWallets ? 'bad' : 'good']] as [string, string, Tone][]).map(([label, value, t]) => (
@@ -270,7 +300,7 @@ export default function MyBrandsPage() {
                         <td className={td}><Spark values={b.spark} /></td>
                         <td className={td}>{day(b.lastDate)}</td>
                       </tr>
-                      {open === b.slug ? <tr><td colSpan={data.allBrands ? 11 : 10} className="p-0"><BrandPanel b={b} month={data.month} onSaved={() => qc.invalidateQueries({ queryKey: ['my-brands'] })} /></td></tr> : null}
+                      {open === b.slug ? <tr><td colSpan={data.allBrands ? 11 : 10} className="p-0"><BrandPanel b={b} month={data.month} onSaved={() => qc.invalidateQueries({ queryKey: ['my-brands'] })} onSales={openSales} /></td></tr> : null}
                     </Fragment>
                   );
                 })}

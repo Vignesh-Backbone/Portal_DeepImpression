@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { NotebookPen, Siren } from 'lucide-react';
 import { ESCALATION_LEAD_ID } from '@/lib/taskEscalation';
 import { seesTeamTasks } from '@/lib/seesAll';
-import { X, BadgeCheck, CalendarRange, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Gauge, Warehouse, Target, Trophy, LifeBuoy, type LucideIcon, Activity, Eye, ShoppingCart, Truck } from 'lucide-react';
+import { X, BadgeCheck, CalendarRange, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Warehouse, Target, Trophy, LifeBuoy, type LucideIcon, Activity, Eye, ShoppingCart, Truck } from 'lucide-react';
 import {
   LayoutDashboard,
   CalendarDays,
@@ -205,12 +205,12 @@ export function Sidebar() {
     // Items tied to a module show only for the people that module allows
     .map((g) => ({ ...g, items: g.items.filter((i) => (i.module === 'agreements' ? !!agreements?.allowed : i.module === 'finance' ? !!finance?.finance || !!finance?.asked || !!finance?.upload : i.module === 'activity' ? moduleAccess.includes('activity') : !i.module || isAdmin || (i.module === 'sales' && moduleAccess.includes('sales')))) }))
     .filter((g) => g.items.length > 0)
-    // The work pages sit at the top for everyone who has them: Dashboard, Task Board, Command Centre, My Brands, Warehouse
+    // The work pages sit at the top for everyone who has them: Dashboard, Task Board, My Brands (which holds what was the Command Centre), Warehouse
     .map((g) => (g.key === 'MAIN'
       ? { ...g, items: [
           // Everyone's tasks, apart from their own board: Vineeth, Arun, Anju and Waseem
           ...g.items.flatMap((i) => (i.href === '/tasks' && seesTeamTasks(user) ? [i, { label: 'Team Tasks', href: '/tasks/team', icon: Users }] : [i])),
-          ...(isAdmin || hasCommandCentre ? [{ label: 'Command Centre', href: '/command-centre', icon: Gauge }, { label: 'My Brands', href: '/my-brands', icon: Target }, { label: 'Planning', href: '/planning', icon: CalendarRange }, { label: 'Client dashboards', href: '/client-dashboards', icon: Eye }] : []),
+          ...(isAdmin || hasCommandCentre ? [{ label: 'My Brands', href: '/my-brands', icon: Target }, { label: 'Planning', href: '/planning', icon: CalendarRange }, { label: 'Client dashboards', href: '/client-dashboards', icon: Eye }] : []),
           ...(isAdmin || hasWms ? [{ label: 'Warehouse', href: '/wms', icon: Warehouse }] : []),
           // Retail partner POs (RK World): the same people as the warehouse (admins and Operations)
           ...(isAdmin || hasWms ? [{ label: 'Retail', href: '/retail', icon: Truck }] : []),

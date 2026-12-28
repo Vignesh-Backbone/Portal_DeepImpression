@@ -3,7 +3,7 @@
 /**
  * Marketplace POs (Flipkart Minutes and Blinkit): from the PO to its invoices, each invoice's GRN and its payment. Waseem's team and admins, Afaq by name. Rules: src/lib/flipkartPo/rules.ts.
  * With `client` it is that client's tab on its own page (/clients/[id]?tab=pos) and shows only its POs; without, every PO:
- * as a page of its own (/flipkart-pos), or `inline` as the Marketplace POs section of the Command Centre (/command-centre?view=pos).
+ * as a page of its own (/flipkart-pos), or `inline` as the Marketplace POs section of My Brands (/my-brands?view=pos; /command-centre?view=pos still leads there).
  */
 import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
