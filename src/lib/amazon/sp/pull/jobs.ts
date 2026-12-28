@@ -6,7 +6,7 @@ import { isSpKind, type SpKind } from '../config';
 import { getSellerAccessToken } from '../connection';
 import { createReport, downloadDocument, getReport, listReports } from './api';
 import {
-  fileShape, localDayHour, parseFbaReturns, parseFbaStock, parseListings, parseMfnReturns, parseOrders, parseSalesTraffic, parseSettlement, parseTsv,
+  fileShape, localDayHour, parseFbaReturns, parseFbaStock, parseLedger, parseListings, parseMfnReturns, parseOrders, parseReimbursements, parseSalesTraffic, parseSettlement, parseTsv,
   parseVendorInventory, parseVendorSales, parseVendorTraffic, type DailyRow, type ReturnRow, type StockRow,
 } from './parse';
 import { KEEP_DAYS, KEEP_STOCK_DAYS, planJobs, reportRequest, SETTLEMENT_REPORT_TYPE, SP_SPEC_BY_KEY, timezoneFor, type JobPlan, type SpSpec } from './specs';
@@ -244,6 +244,17 @@ export async function save(conn: Pick<AmazonSellerConnection, 'id' | 'country'>,
     case 'fba_stock': return stock('F', parseFbaStock(parseTsv(file), job.endDate));
     case 'fba_returns': return returns('FBA', parseFbaReturns(parseTsv(file)));
     case 'mfn_returns': return returns('MFN', parseMfnReturns(parseTsv(file)));
+    case 'reimbursements': {
+      const rows = parseReimbursements(parseTsv(file)).filter((r) => r.date >= job.startDate && r.date <= job.endDate);
+      await prisma.amazonSpReimbursement.deleteMany({ where: { connectionId: a, date: range } });
+      return insert(rows, (c) => prisma.amazonSpReimbursement.createMany({ data: c.map((r) => ({ connectionId: a, ...r })) }));
+    }
+    case 'stock_ledger': {
+      const month = job.startDate.slice(0, 7);
+      const rows = parseLedger(parseTsv(file), month);
+      await prisma.amazonSpLedger.deleteMany({ where: { connectionId: a, month } });
+      return insert(rows, (c) => prisma.amazonSpLedger.createMany({ data: c.map((r) => ({ connectionId: a, ...r })) }));
+    }
     case 'listings': {
       const rows = parseListings(parseTsv(file));
       if (!rows.length) return 0; // an empty file never wipes the catalogue
@@ -280,6 +291,8 @@ export async function tidy(now = new Date()): Promise<{ deleted: number }> {
     prisma.amazonSpReturn.deleteMany({ where: { date: old } }),
     prisma.amazonSpSettlementLine.deleteMany({ where: { date: old } }),
     prisma.amazonSpStock.deleteMany({ where: { date: { lt: addDays(today, -KEEP_STOCK_DAYS) } } }),
+    prisma.amazonSpReimbursement.deleteMany({ where: { date: old } }),
+    prisma.amazonSpLedger.deleteMany({ where: { month: { lt: old.lt.slice(0, 7) } } }),
     prisma.amazonSpJob.deleteMany({ where: { updatedAt: { lt: new Date(now.getTime() - 30 * 86_400_000) } } }),
   ]);
   return { deleted: counts.reduce((s, c) => s + c.count, 0) };

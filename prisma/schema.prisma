@@ -1438,6 +1438,41 @@ model AmazonSpSettlement {
   @@index([connectionId, settlementId])
 }
 
+// What Amazon paid back (or gave back as stock) for units it lost or damaged. One row per line of Amazon's reimbursements report.
+model AmazonSpReimbursement {
+  id              String  @id @default(cuid()) @map("_id")
+  connectionId    String  @map("a")
+  date            String  @map("d")  // the day Amazon approved it
+  reimbursementId String  @map("ri")
+  caseId          String? @map("ci")
+  orderId         String? @map("o")
+  reason          String? @map("rn")
+  sku             String? @map("sk")
+  asin            String? @map("as")
+  amount          Float   @default(0) @map("am")
+  qtyCash         Int     @default(0) @map("qc") // units paid for in money
+  qtyStock        Int     @default(0) @map("qi") // units given back as stock
+  qty             Int     @default(0) @map("q")
+  currency        String? @map("cu")
+
+  @@index([connectionId, date])
+}
+
+// Units Amazon's warehouses lost, found again, damaged or disposed of, per product and calendar month (from the stock ledger).
+model AmazonSpLedger {
+  id           String  @id @default(cuid()) @map("_id")
+  connectionId String  @map("a")
+  month        String  @map("m")  // yyyy-MM
+  sku          String  @map("sk")
+  asin         String? @map("as")
+  lost         Int     @default(0) @map("l")
+  found        Int     @default(0) @map("f")
+  damaged      Int     @default(0) @map("dm")
+  disposed     Int     @default(0) @map("dp")
+
+  @@index([connectionId, month])
+}
+
 // A payout statement added up by day / product / kind of amount: enough for profit, a fraction of the file's size.
 // What one unit of a product costs the seller, entered by the client or by Backbone. Profit = Amazon's payout lines less this.
 model AmazonSpCost {
