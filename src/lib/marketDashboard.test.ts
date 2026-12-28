@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankPageFor, buildPage, deltaFile, lastDay, mergeTabs, metaOf, splitPage, stockTabs, type Tabs } from './marketDashboard';
+import { blankPageFor, buildPage, deltaFile, lastDay, mergeTabs, metaOf, splitPage, stockTabs, withOtherPages, withPlatformBar, type Tabs } from './marketDashboard';
 import { dashboardsFor } from './clientPortal/dashboards';
 
 const SKU = ['date', 'sku', 'revenue'];
@@ -121,4 +121,25 @@ describe('stockTabs', () => {
     expect(status({ available: 200, units: [30, 0, 0, 0] })).toBe('Slow moving');
   });
   it('asks for enough to reach the cover target, less what is on the way', () => expect(stockTabs('Amazon.in', [row({ available: 5, inbound: 5, units: [30, 0, 0, 0] })]).DB_Inventory[1][14]).toBe(10));
+});
+
+describe('withOtherPages', () => {
+  const page = withPlatformBar('<html><head></head><body><h1>BSY Noni Marketplace Dashboard</h1></body></html>', ['Amazon.com'], ['Amazon.com']);
+  it('adds a tile for each of the client\'s other marketplace pages, after the page\'s own platform bar', () => {
+    const out = withOtherPages(page, 'BSY Noni', [
+      { label: 'BSY India', platform: 'Amazon.in', href: '/api/client/dashboard/market-bsy-india?as=c1' },
+      { label: 'BSY UK', platform: 'Amazon.co.uk', href: '/api/client/dashboard/market-bsy-uk?as=c1' },
+    ]);
+    expect(out).toContain('"href":"/api/client/dashboard/market-bsy-india?as=c1"');
+    expect(out).toContain('"label":"BSY UK"');
+    expect(out).toContain('/platform-logos/amazon-in.webp');
+    expect(out.indexOf('bb-go')).toBeGreaterThan(0);
+    // its script runs after the one that builds the bar
+    expect(out.lastIndexOf('var P=')).toBeGreaterThan(out.lastIndexOf('var C='));
+    expect(out.match(/<\/body>/g)).toHaveLength(1);
+  });
+  it('leaves a page with no other pages as it is, and keeps markup out of the names', () => {
+    expect(withOtherPages(page, 'BSY Noni', [])).toBe(page);
+    expect(withOtherPages(page, 'A</script>', [{ label: '<b>', platform: 'X', href: '/x' }])).not.toContain('A</script>');
+  });
 });
