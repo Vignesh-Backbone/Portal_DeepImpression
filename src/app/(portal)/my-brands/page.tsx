@@ -148,6 +148,8 @@ function PlanPanel({ b }: { b: Brand }) {
           {b.plan.sheetUrl ? <> <a className="text-violet-700 underline dark:text-violet-300" href={b.plan.sheetUrl} target="_blank" rel="noreferrer">Open the plan sheet</a></> : null}
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
+          <Link className={btn} href={`/planning?brand=${encodeURIComponent(b.slug)}&tab=plan`}>Monthly plan (SKU-wise)</Link>
+          <Link className={btn} href={`/planning?brand=${encodeURIComponent(b.slug)}&tab=stock`}>Stock and PO</Link>
           <Link className={btn} href="/command-centre">Open in Command Centre</Link>
           {b.fullDashboard ? <a className={btn} href={`/api/command-centre/dashboard/${b.fullDashboard}`} target="_blank" rel="noreferrer">Full dashboard</a> : null}
         </div>

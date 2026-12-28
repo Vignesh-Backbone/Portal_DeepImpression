@@ -14,7 +14,7 @@ import { errBody } from '@/lib/errBody';
 import { card, th, td, muted, h2, btn, primary, field, Chip, money, int, dayText, type Tone } from '@/components/brands/ui';
 import { CreateModal, approvalWaLink, approvalWaText, type ApprovalPreset } from '@/components/clients/ClientApprovals';
 import { monthLabel } from '@/lib/budgets/adBudgets';
-import { ACTION_LABEL, MODELS, MODEL_LABEL, RULES, draftPlan, masterRows, planRows, readMaster, skuKey, stockRows, stockSummary, totalsOf, type Model, type StockAction, type TargetLine } from '@/lib/planning';
+import { ACTION_LABEL, MODELS, MODEL_LABEL, RULES, draftPlan, masterRows, planRows, readMaster, skuKey, stockRows, stockSummary, stockToDo, totalsOf, type Model, type StockAction, type TargetLine } from '@/lib/planning';
 import type { Planning, PlanningBrand } from '@/lib/planningServer';
 
 type Tab = 'plan' | 'stock' | 'setup';
@@ -115,7 +115,7 @@ export function PlanningPage() {
       </div>
 
       {tab === 'plan' && <PlanTab key={brand.slug} b={brand} data={data} onSaved={refresh} />}
-      {tab === 'stock' && <StockTab key={brand.slug} b={brand} data={data} />}
+      {tab === 'stock' && <StockTab key={brand.slug} b={brand} data={data} onSetup={() => setTab('setup')} />}
       {tab === 'setup' && <SetupTab key={brand.slug} b={brand} onSaved={refresh} />}
     </div>
   );
@@ -205,51 +205,75 @@ function PlanTab({ b, data, onSaved }: { b: PlanningBrand; data: Planning; onSav
   );
 }
 
-function StockTab({ b, data }: { b: PlanningBrand; data: Planning }) {
+function StockTab({ b, data, onSetup }: { b: PlanningBrand; data: Planning; onSetup: () => void }) {
   const [all, setAll] = useState(false);
   const [preset, setPreset] = useState<ApprovalPreset | null>(null);
   const [made, setMade] = useState<Made | null>(null);
-  const s = stockSummary(b.stock), act = b.stock.filter((l) => l.qty > 0), rows = all ? b.stock : b.stock.filter((l) => l.action !== 'ENOUGH' && l.action !== 'NO_SALES' && l.action !== 'SELLER_FULFILLED');
+  const s = stockSummary(b.stock), act = stockToDo(b.stock);
   const file = (lines = b.stock) => xlsxFile(`${b.name} stock and PO ${data.today}.xlsx`, [{ name: 'Stock and PO', rows: stockRows(lines) }]);
+  const what = [s.po ? 'PO request' : '', s.fba ? 'FBA plan' : ''].filter(Boolean).join(' and ');
   const send = async () => {
     setPreset({
-      kind: 'STOCK_PO', ref: `${b.slug}|${data.today}`, files: [await file(act)], title: `${b.name}: PO and replenishment plan, ${dayText(data.today)}`,
-      details: `Please review and approve the stock plan below.\n\n${s.po ? `PO to raise: ${int(s.poQty)} units across ${s.po} SKUs.\n` : ''}${s.fba ? `Stock to send to FBA: ${int(s.fbaQty)} units across ${s.fba} SKUs.\n` : ''}\nThe attached sheet has each SKU with its daily sales, stock at the platform, days of cover and the quantity needed. Quantities bring stock to ${RULES.PO.cover} days for PO-based SKUs and ${RULES.FBA.cover} days for FBA, plus ${RULES.FBA.lead} days for it to arrive.`,
+      kind: 'STOCK_PO', ref: `${b.slug}|${data.today}`, files: [await file(act)], title: `${b.name}: ${what}, ${dayText(data.today)}`,
+      details: `Please approve the quantities below.\n\n${s.po ? `PO to raise: ${int(s.poQty)} units across ${s.po} products.\n` : ''}${s.fba ? `Stock to send to FBA: ${int(s.fbaQty)} units across ${s.fba} products.\n` : ''}\nThe attached sheet lists each product with its stock, how many days it lasts and the quantity needed.`,
     });
   };
   return (
     <div className="space-y-3">
-      <div className={cn(card, 'flex flex-wrap items-center gap-2')}>
-        {s.po > 0 && <Chip t="bad">Raise PO: {s.po} SKUs · {int(s.poQty)} units</Chip>}
-        {s.fba > 0 && <Chip t="bad">Send to FBA: {s.fba} SKUs · {int(s.fbaQty)} units</Chip>}
-        {s.urgent > 0 && <Chip t="bad">{s.urgent} will run out before stock arrives</Chip>}
-        {s.unset > 0 && <Chip t="warn">{s.unset} need FBA or PO set</Chip>}
-        {s.noStock > 0 && <Chip t="warn">{s.noStock} with no stock figure</Chip>}
-        {!s.po && !s.fba && !s.unset && !s.noStock && <Chip t="good">Enough stock on every SKU</Chip>}
-        <span className="flex-1" />
-        <label className="flex items-center gap-1 text-sm text-gray-700 dark:text-gray-200"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />Show all SKUs</label>
-        <button type="button" className={btn} onClick={async () => save(await file())}><Download className="mr-1 inline h-4 w-4" />Excel</button>
-        <button type="button" className={primary} disabled={!act.length || !b.clientId} onClick={send}><Send className="mr-1 inline h-4 w-4" />Send to brand for approval</button>
+      <div className={cn(card, 'flex flex-wrap items-center gap-x-4 gap-y-2')}>
+        <div className="min-w-[240px] flex-1 text-sm text-gray-800 dark:text-gray-100">
+          {s.po > 0 && <p>Raise PO for <b>{s.po} product{s.po === 1 ? '' : 's'}</b>: {int(s.poQty)} units.</p>}
+          {s.fba > 0 && <p>Send <b>{s.fba} product{s.fba === 1 ? '' : 's'}</b> to FBA: {int(s.fbaQty)} units.</p>}
+          {act.some((l) => l.urgent) && <p className="font-medium text-red-600 dark:text-red-400">{act.filter((l) => l.urgent).length} will run out in under {RULES.FBA.lead} days. Do these first.</p>}
+          {!act.length && <p>Nothing to order today{s.noStock || s.unset ? ' on the products Desk can work out' : ': stock is enough on every product'}.</p>}
+        </div>
+        <button type="button" className={btn} onClick={async () => save(await file(all ? b.stock : act.length ? act : b.stock))}><Download className="mr-1 inline h-4 w-4" />Excel</button>
+        <button type="button" className={primary} disabled={!act.length || !b.clientId} title={b.clientId ? '' : 'This brand is not linked to a client in Desk yet.'} onClick={send}><Send className="mr-1 inline h-4 w-4" />Send {what || 'request'} to the brand</button>
       </div>
-      <p className={muted}>Units a day are the last 30 days. PO-based SKUs are topped up to {RULES.PO.cover} days of stock and FBA SKUs to {RULES.FBA.cover}, plus {RULES.FBA.lead} days for the stock to arrive, less what is already on the way (My Brands → inbound), in full cartons. Desk makes a task for this every Monday, Wednesday and Thursday.</p>
       {made && <MadeLink made={made} />}
-      <div className={cn(card, 'overflow-x-auto p-0')}>
-        <table className="min-w-full">
-          <thead><tr>{['Platform', 'SKU', 'Product', 'Type', 'Units a day', 'Stock', 'On the way', 'Days of cover', 'What to do', 'Quantity', 'Value'].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
-          <tbody className="divide-y divide-gray-100 dark:divide-white/5">
-            {rows.map((l) => (
-              <tr key={`${l.platform}|${l.sku}`}>
-                <td className={td}>{l.platform}</td><td className={cn(td, 'font-mono text-xs')}>{l.sku}</td><td className={cn(td, 'max-w-[240px] truncate')} title={l.product}>{l.product}</td>
-                <td className={td}>{MODEL_LABEL[l.model]}</td><td className={td}>{l.drr.toFixed(1)}</td><td className={td}>{int(l.stock)}</td><td className={td}>{l.inbound ? int(l.inbound) : '—'}</td>
-                <td className={cn(td, l.urgent && 'font-semibold text-red-600 dark:text-red-400')}>{l.cover == null ? '—' : Math.round(l.cover)}</td>
-                <td className={td}><Chip t={ACTION_TONE[l.action]}>{ACTION_LABEL[l.action]}</Chip></td>
-                <td className={cn(td, 'font-semibold')}>{l.qty ? int(l.qty) : '—'}</td><td className={td}>{l.value ? money(l.value, b.currency) : '—'}</td>
-              </tr>
-            ))}
-            {!rows.length && <tr><td className={td} colSpan={11}>Nothing needs doing. Tick "Show all SKUs" to see every line.</td></tr>}
-          </tbody>
-        </table>
+      {act.length > 0 && !all && (
+        <div className={cn(card, 'overflow-x-auto p-0')}>
+          <table className="min-w-full">
+            <thead><tr>{['Product', 'In stock', 'Lasts', 'Order now'].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-gray-100 dark:divide-white/5">
+              {act.map((l) => (
+                <tr key={`${l.platform}|${l.sku}`}>
+                  <td className={td}><span className="block max-w-[420px] truncate font-medium" title={l.product}>{l.product}</span><span className="text-xs text-gray-500">{l.platform} · {l.sku}</span></td>
+                  <td className={td}>{int(l.stock)}{l.inbound ? <span className="text-xs text-gray-500"> + {int(l.inbound)} on the way</span> : null}</td>
+                  <td className={cn(td, l.urgent && 'font-semibold text-red-600 dark:text-red-400')}>{Math.round(l.cover ?? 0)} days</td>
+                  <td className={td}><Chip t={l.urgent ? 'bad' : 'warn'}>{l.action === 'RAISE_PO' ? 'Raise PO' : 'Send to FBA'} · {int(l.qty)}</Chip></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className={cn(muted, 'min-w-[240px] flex-1')}>
+          Desk keeps {RULES.PO.cover} days of stock on PO products and {RULES.FBA.cover} days on FBA products, counted from the last 30 days of sales.
+          {s.noStock > 0 ? ` ${s.noStock} product${s.noStock === 1 ? ' has' : 's have'} no stock figure, so ${s.noStock === 1 ? 'it is' : 'they are'} left out.` : ''}
+          {s.unset > 0 ? <> {s.unset} {s.unset === 1 ? 'is' : 'are'} not marked FBA or PO yet: <button type="button" className="text-violet-700 underline dark:text-violet-300" onClick={onSetup}>mark them in SKU setup</button>.</> : null}
+        </p>
+        <label className="flex items-center gap-1 text-sm text-gray-700 dark:text-gray-200"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />Show every product and the working</label>
       </div>
+      {all && (
+        <div className={cn(card, 'overflow-x-auto p-0')}>
+          <table className="min-w-full">
+            <thead><tr>{['Platform', 'SKU', 'Product', 'Type', 'Units a day', 'Stock', 'On the way', 'Days of cover', 'What to do', 'Quantity', 'Value'].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-gray-100 dark:divide-white/5">
+              {b.stock.map((l) => (
+                <tr key={`${l.platform}|${l.sku}`}>
+                  <td className={td}>{l.platform}</td><td className={cn(td, 'font-mono text-xs')}>{l.sku}</td><td className={cn(td, 'max-w-[240px] truncate')} title={l.product}>{l.product}</td>
+                  <td className={td}>{MODEL_LABEL[l.model]}</td><td className={td}>{l.drr.toFixed(1)}</td><td className={td}>{int(l.stock)}</td><td className={td}>{l.inbound ? int(l.inbound) : '—'}</td>
+                  <td className={cn(td, l.urgent && 'font-semibold text-red-600 dark:text-red-400')}>{l.cover == null ? '—' : Math.round(l.cover)}</td>
+                  <td className={td}><Chip t={ACTION_TONE[l.action]}>{ACTION_LABEL[l.action]}</Chip></td>
+                  <td className={cn(td, 'font-semibold')}>{l.qty ? int(l.qty) : '—'}</td><td className={td}>{l.value ? money(l.value, b.currency) : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       {preset && b.clientId && <CreateModal clientId={b.clientId} preset={preset} onClose={() => setPreset(null)} onMade={(m) => { setPreset(null); setMade(m); }} />}
     </div>
   );

@@ -143,6 +143,9 @@ export const stockSummary = (lines: StockLine[]) => ({
   urgent: lines.filter((l) => l.urgent).length, unset: lines.filter((l) => l.action === 'SET_TYPE').length, noStock: lines.filter((l) => l.action === 'NO_STOCK_FIGURE').length,
 });
 
+/** What to order or send today, the ones that run out soonest first. */
+export const stockToDo = (lines: StockLine[]) => lines.filter((l) => l.qty > 0).sort((a, b) => Number(b.urgent) - Number(a.urgent) || (a.cover ?? 0) - (b.cover ?? 0));
+
 /** India time: is today a stock and PO day (Monday, Wednesday, Thursday)? */
 export function isStockDay(now = new Date()): boolean {
   return [1, 3, 4].includes(new Date(now.getTime() + 330 * 60_000).getUTCDay());
