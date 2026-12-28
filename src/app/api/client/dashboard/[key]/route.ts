@@ -6,6 +6,11 @@ import { commandCentreAccount, dashboardFiles, loadDashboardPage, loadMarketDash
 import { withDownloads } from '@/lib/dashboardDownload';
 import { dashboardBeebiOn, withBeebi } from '@/lib/dashboardBeebi';
 import { MARKET_KEY, withBrandLogo } from '@/lib/marketDashboard';
+import { prisma } from '@/lib/prisma';
+import { istToday } from '@/lib/retail/server';
+import { clientRow, clientTotals, type ClientPoRow } from '@/lib/flipkartPo/rules';
+import { factsOf } from '@/lib/flipkartPo/server';
+import { withPoPanel } from '@/lib/flipkartPo/dashboardPanel';
 
 export const maxDuration = 60;
 
@@ -27,7 +32,15 @@ export async function GET(req: NextRequest, props: { params: Promise<{ key: stri
     const as = req.nextUrl.searchParams.get('as');
     const label = dashboardsFor(viewer.client.names).find((d) => d.key === key)?.label ?? 'Dashboard';
     const query = as ? `?as=${encodeURIComponent(as)}` : '';
-    const withMenu = withDownloads(key.startsWith(MARKET_KEY) ? withBrandLogo(page.html, viewer.client.logoUrl) : page.html,
+    // A client that sells on purchase orders (Flipkart Minutes, Blinkit) gets them as a tab on its full dashboard too:
+    // the same rows as its Orders page. Vineeth, 28 Dec 2026.
+    let body = key.startsWith(MARKET_KEY) ? withBrandLogo(page.html, viewer.client.logoUrl) : page.html;
+    if (key.startsWith(MARKET_KEY) && viewer.client.orders) {
+      const today = istToday();
+      const rows = (await prisma.flipkartPo.findMany({ where: { clientId: viewer.client.id }, orderBy: { poDate: 'desc' }, take: 500 })).map((p) => clientRow(factsOf(p), today)).filter((r): r is ClientPoRow => !!r);
+      body = withPoPanel(body, rows, clientTotals(rows), `/client/orders${query}`);
+    }
+    const withMenu = withDownloads(body,
       dashboardFiles(key, `/api/client/dashboard/${key}`, query), `${viewer.client.name} ${label}`);
     // pilot: Ask Beebi for the clients named in BEEBI_DASHBOARD_CLIENTS
     const html = dashboardBeebiOn(viewer.client.name, process.env.BEEBI_DASHBOARD_CLIENTS, viewer.preview) ? withBeebi(withMenu, `/api/client/dashboard/${encodeURIComponent(key)}/ask${query}`, `${viewer.client.name} ${label}`) : withMenu;
