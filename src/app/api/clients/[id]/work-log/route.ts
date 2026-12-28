@@ -4,6 +4,7 @@ import { canManageClient, loadClient } from '@/lib/clientAccess';
 import { taskVisibilityFilter } from '@/lib/taskVisibility';
 import { taskViewer } from '@/lib/taskViewer';
 import { teamOf, workSchema } from '@/lib/clientWork';
+import { syncTaskWork } from '@/lib/clientWorkAuto';
 
 /**
  * GET - the record of work done for this client (everything but removed entries), newest first, plus the finished
@@ -13,6 +14,7 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ id: stri
   const { id } = await props.params;
   const { user, client, error } = await loadClient(id);
   if (error) return error;
+  if (!/\binternal\b/i.test(client.name)) await syncTaskWork(id);
   const [entries, tasks] = await Promise.all([
     prisma.clientWork.findMany({ where: { clientId: id, status: { not: 'REMOVED' } }, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], take: 500 }),
     prisma.task.findMany({
