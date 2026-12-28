@@ -219,7 +219,7 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
                 </li>
               ))}
             </ol>
-            <p className="mt-4 text-sm text-gray-600">{po.pos ? 'Your Flipkart Minutes and Blinkit orders: each PO, its delivery, the GRN, the payment due date and every payment received.' : 'Your Flipkart Minutes and Blinkit purchase orders will show here from the first one: the PO, its delivery, the GRN, the payment due date and every payment received.'}</p>
+            <p className="mt-4 text-sm text-gray-600">{po.pos ? 'Your Blinkit, Flipkart Minutes and First Club orders: each PO, its delivery, the GRN, the payment due date and every payment received.' : 'Your Blinkit, Flipkart Minutes and First Club purchase orders will show here from the first one: the PO, its delivery, the GRN, the payment due date and every payment received.'}</p>
           </Link>
         </>)}
 

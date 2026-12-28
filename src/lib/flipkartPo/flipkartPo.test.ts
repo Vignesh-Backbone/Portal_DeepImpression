@@ -97,7 +97,7 @@ describe('Flipkart POs in mails', () => {
   });
 });
 
-import { PLATFORMS, brandKey, clientFor, clientRow, clientTotals, platformOf } from './rules';
+import { PLATFORMS, PLATFORM_KEYS, brandKey, clientFor, clientRow, clientTotals, onPlatform, platformOf, raisedAt } from './rules';
 describe('a PO and its client', () => {
   const clients = [{ id: 'sk', name: 'Shrikrishna Sweets' }, { id: 'dh', name: 'Double Horse' }, { id: 's1', name: 'Salpido' }, { id: 's2', name: 'Salpido UAE' }];
   it('finds the client from the name on the PO, and none when unsure', () => {
@@ -119,6 +119,26 @@ describe('a PO and its client', () => {
     expect(clientRow(po({}, { receipts: [paid(900, true)] }), '2027-01-03')?.invoices[0]).toMatchObject({ status: 'Closed with a deduction', deducted: 100, late: 0 });
     const rows = [po(), po({}, { receipts: [paid(1000)] }), po({ cancelledAt: 'x' })].map((p) => clientRow(p, '2027-01-03')!);
     expect(clientTotals(rows)).toEqual({ pos: 2, poValue: 2400, invoiced: 2200, grnValue: 2000, received: 1000, pending: 1000, overdue: 1000 });
+  });
+});
+
+describe('First Club beside Blinkit and Flipkart Minutes', () => {
+  it('is a marketplace of its own, in the order the chooser shows', () => {
+    expect(PLATFORM_KEYS).toEqual(['BLINKIT', 'FLIPKART', 'FIRSTCLUB']);
+    expect(platformOf('FIRSTCLUB')).toBe('FIRSTCLUB');
+    expect(PLATFORMS.FIRSTCLUB).toMatchObject({ name: 'First Club', days: 30, escalation: 'PORTAL' });
+    expect(remindersFor(po({ platform: 'FIRSTCLUB' }), '2026-12-31')[0].line).toMatch(/^First Club, Brand FK1/);
+  });
+  it('says where an overdue payment is raised', () => {
+    expect(raisedAt(PLATFORMS.BLINKIT.raise)).toBe('on the Blinkit Partners Biz portal');
+    expect(raisedAt(PLATFORMS.FIRSTCLUB.raise)).toBe('with the First Club team');
+  });
+  it('keeps a client\'s rows to the marketplace it chose', () => {
+    const rows = [po({ platform: 'BLINKIT' }), po({ platform: 'FIRSTCLUB' }), po()].map((p) => clientRow(p, '2027-01-03')!);
+    expect(onPlatform(rows, 'FIRSTCLUB').map((r) => r.platform)).toEqual(['FIRSTCLUB']);
+    expect(onPlatform(rows, 'nonsense')).toHaveLength(3);
+    expect(onPlatform(rows, null)).toHaveLength(3);
+    expect(clientTotals(onPlatform(rows, 'BLINKIT')).pos).toBe(1);
   });
 });
 

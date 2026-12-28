@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cronUnauthorized } from '@/lib/cronAuth';
 import { prisma } from '@/lib/prisma';
 import { istToday } from '@/lib/retail/server';
-import { AFAQ, PLATFORMS, WASEEM, platformOf, posLink, remindersFor, type Reminder } from '@/lib/flipkartPo/rules';
+import { AFAQ, PLATFORMS, PLATFORM_KEYS, WASEEM, platformOf, posLink, raisedAt, remindersFor, type Reminder } from '@/lib/flipkartPo/rules';
 import { escalate, factsOf, poSettings, tell } from '@/lib/flipkartPo/server';
 
 export const maxDuration = 60;
@@ -36,7 +36,12 @@ export async function GET(req: NextRequest) {
   }
   if (sent.length) await tell([AFAQ, WASEEM], `Escalated to Flipkart Minutes: ${sent.length}`, lines(sent), link(sent), true);
   if (ask.length) await tell([AFAQ, WASEEM], `Flipkart payment overdue: send the escalation`, `${lines(ask)}\nIf it was paid, record the payment. If not, press Escalate.`, link(ask), true);
-  if (portal.length) await tell([AFAQ, WASEEM], 'Blinkit payment overdue: raise it on the Partners Biz portal', `${lines(portal)}\nIf it was paid, record the payment. If not, raise a payment query on the Partners Biz portal, then press Raised with Blinkit on the invoice.`, link(portal), true);
+  const blinkit = portal.filter((r) => platformOf(latest.get(r.id)!.platform) === 'BLINKIT');
+  for (const k of PLATFORM_KEYS) {
+    const own = k === 'BLINKIT' ? [] : portal.filter((r) => platformOf(latest.get(r.id)!.platform) === k);
+    if (own.length) await tell([AFAQ, WASEEM], `${PLATFORMS[k].short} payment overdue: raise it ${raisedAt(PLATFORMS[k].raise)}`, `${lines(own)}\nIf it was paid, record the payment. If not, raise it ${raisedAt(PLATFORMS[k].raise)}, then press Raised with ${PLATFORMS[k].short} on the invoice.`, link(own), true);
+  }
+  if (blinkit.length) await tell([AFAQ, WASEEM], 'Blinkit payment overdue: raise it on the Partners Biz portal', `${lines(blinkit)}\nIf it was paid, record the payment. If not, raise a payment query on the Partners Biz portal, then press Raised with Blinkit on the invoice.`, link(blinkit), true);
   if (by.chase.length) await tell([AFAQ, WASEEM], 'PO payments still unpaid', lines(by.chase), link(by.chase), true);
   return NextResponse.json({ ok: true, today, todo: todo.length, due: by.due.length, sent: sent.length, ask: ask.length, portal: portal.length, chase: by.chase.length });
 }
