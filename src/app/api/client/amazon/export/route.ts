@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { clientViewer } from '@/lib/clientPortal/access';
-import { accountsOf, adsView, profitView, reimburseView, sellerView, stockView, vendorView } from '@/lib/amazon/sp/view/data';
+import { accountsOf, adsView, pnlView, profitView, reimburseView, sellerView, stockView, vendorView } from '@/lib/amazon/sp/view/data';
 import { BUCKETS, CHARGES, INCOME } from '@/lib/amazon/sp/view/profit';
 import { csv } from '@/lib/amazon/sp/view/shape';
+import { pnlBook } from '@/lib/amazon/sp/view/pnlBook';
 import { STOCK_STATES } from '@/lib/amazon/sp/view/stock';
 
 export const dynamic = 'force-dynamic';
@@ -20,6 +21,11 @@ export async function GET(req: NextRequest) {
     const account = (await accountsOf(viewer.client.id, viewer.regions)).find((a) => a.id === p.get('account'));
     if (!account) return NextResponse.json({ error: 'Not found.' }, { status: 404 });
     const kind = p.get('kind') ?? 'daily';
+    if (kind === 'pnl' && account.kind === 'seller') {
+      const v = await pnlView(account);
+      const name = `amazon-${account.country.toLowerCase()}-pnl-${v.monthKeys[0]}-to-${v.monthKeys[v.monthKeys.length - 1]}.xlsx`;
+      return new NextResponse(new Uint8Array(pnlBook(v, `${viewer.client.name} · ${account.label}`, account.currency)), { headers: { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'content-disposition': `attachment; filename="${name}"`, 'cache-control': 'private, no-store' } });
+    }
     let head: string[] = [], rows: (string | number | null)[][] = [], range: { from: string; to: string };
     const adKinds = ['ads-daily', 'ads-campaigns', 'ads-terms', 'team-work'];
     let what = ['products', 'orders', 'returns', 'profit', 'profit-products', 'stock', 'reimbursements', 'lost-stock', ...adKinds].includes(kind) ? kind : 'daily';

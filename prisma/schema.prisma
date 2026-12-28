@@ -1475,6 +1475,19 @@ model AmazonSpLedger {
 
 // A payout statement added up by day / product / kind of amount: enough for profit, a fraction of the file's size.
 // What one unit of a product costs the seller, entered by the client or by Backbone. Profit = Amazon's payout lines less this.
+// Other costs of a month that are not on Amazon's statements (salaries, agency fee, packing...), for the P&L sheet.
+model AmazonSpExpense {
+  id           String   @id @default(cuid()) @map("_id")
+  connectionId String
+  month        String   // 2026-12
+  amount       Float    // a positive number, in the store's currency
+  note         String?
+  updatedBy    String?
+  updatedAt    DateTime @updatedAt
+
+  @@index([connectionId, month])
+}
+
 model AmazonSpCost {
   id           String   @id @default(cuid()) @map("_id")
   connectionId String

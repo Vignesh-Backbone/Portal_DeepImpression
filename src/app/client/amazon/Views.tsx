@@ -1,16 +1,18 @@
 import Link from 'next/link';
 import { Download } from 'lucide-react';
-import type { AdsView, AmazonAccount, ProfitView, ReimburseView, SellerView, StockView, VendorView } from '@/lib/amazon/sp/view/data';
+import type { AdsView, AmazonAccount, PnlView, ProfitView, ReimburseView, SellerView, StockView, VendorView } from '@/lib/amazon/sp/view/data';
 import { BUCKETS, CHARGES, INCOME } from '@/lib/amazon/sp/view/profit';
+import { monthLabel, sheetOf, type SheetRow } from '@/lib/amazon/sp/view/pnl';
 import { HIGH_DAYS, LOW_DAYS, STOCK_STATES, type StockState } from '@/lib/amazon/sp/view/stock';
 import { Costs } from './Costs';
+import { Expenses } from './Expenses';
 import { count, money, pct, shortDay } from '@/lib/amazon/sp/view/shape';
 
 // What the client's Amazon page draws for a seller account and for a vendor account. No data loading here.
 
 const th = 'px-3 py-2 text-left text-[11px] font-medium uppercase tracking-wider text-gray-500', td = 'px-3 py-2.5 align-top text-sm text-gray-800', num = 'text-right tabular-nums';
 export const card = 'rounded-xl border border-gray-200 bg-white';
-export const TABS = { products: 'Products', orders: 'Orders', returns: 'Returns', stock: 'Stock', profit: 'Profit', reimbursements: 'Reimbursements', ads: 'Ads' } as const;
+export const TABS = { products: 'Products', orders: 'Orders', returns: 'Returns', stock: 'Stock', profit: 'Profit', pnl: 'P&L', reimbursements: 'Reimbursements', ads: 'Ads' } as const;
 export type Tab = keyof typeof TABS;
 
 function Tile({ label, value, delta, sub, lowerIsBetter }: { label: string; value: string; delta?: number | null; sub?: string; lowerIsBetter?: boolean }) {
@@ -47,7 +49,7 @@ const Product = ({ name, asin, sku }: { name: string | null; asin: string | null
   <><span className="line-clamp-2 max-w-md text-gray-900">{name ?? asin ?? sku}</span><span className="block text-xs text-gray-500">{[asin, sku].filter(Boolean).join(' · ')}</span></>
 );
 
-export function Seller({ v, a, tab, link, file, profit, as = null, ads, daily = '/client/daily', stock, back }: { v: SellerView; a: AmazonAccount; tab: Tab; link: (o: { tab?: Tab }) => string; file: (kind: string) => string; profit?: ProfitView | null; as?: string | null; ads?: AdsView | null; daily?: string; stock?: StockView | null; back?: ReimburseView | null }) {
+export function Seller({ v, a, tab, link, file, profit, pnl, as = null, ads, daily = '/client/daily', stock, back }: { v: SellerView; a: AmazonAccount; tab: Tab; link: (o: { tab?: Tab }) => string; file: (kind: string) => string; profit?: ProfitView | null; pnl?: PnlView | null; as?: string | null; ads?: AdsView | null; daily?: string; stock?: StockView | null; back?: ReimburseView | null }) {
   const m = (n: number | null) => money(n, a.currency);
   const peak = v.orders.hours.indexOf(Math.max(...v.orders.hours));
   return (
@@ -142,6 +144,7 @@ export function Seller({ v, a, tab, link, file, profit, as = null, ads, daily = 
       {tab === 'stock' && stock && <Stock s={stock} a={a} file={file} />}
       {tab === 'reimbursements' && back && <Reimbursements r={back} a={a} file={file} />}
       {tab === 'profit' && profit && <Profit p={profit} a={a} file={file} as={as} />}
+      {tab === 'pnl' && pnl && <PnlSheet p={pnl} a={a} file={file} profitTab={link({ tab: 'profit' })} as={as} />}
       {tab === 'ads' && ads && <Ads v={ads} a={a} file={file} daily={daily} allSales={v.now.revenue} />}
     </>
   );
@@ -281,6 +284,46 @@ export function Profit({ p, a, file, as }: { p: ProfitView; a: AmazonAccount; fi
         <div className="mt-6 flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-semibold text-gray-900">Profit by product</h2><Get href={file('profit-products')}>Profit by product</Get></div>
         <Costs account={a.id} as={as} currency={a.currency} rows={p.products.slice(0, 300).map((r) => ({ sku: r.sku, name: p.names[r.sku]?.name ?? null, asin: p.names[r.sku]?.asin ?? null, units: r.units, sales: m(r.sales), net: m(r.net), cost: r.cost, profit: r.profit == null ? '' : m(r.profit), margin: pct(r.margin) }))} />
       </>}
+    </>
+  );
+}
+
+/** The monthly P&L sheet: one column a month, from payout statements, the ads account and the costs entered. View and download only. */
+export function PnlSheet({ p, a, file, profitTab, as }: { p: PnlView; a: AmazonAccount; file: (kind: string) => string; profitTab: string; as: string | null }) {
+  const m = (n: number | null) => (n == null ? '' : money(n, a.currency) || money(0, a.currency));
+  if (!p.hasPayouts) return <Empty>The P&amp;L shows here once Amazon&apos;s first payout statement has been read. That usually takes a few hours after the account is connected.</Empty>;
+  const rows = sheetOf(p), t = p.total, missing = t.pay.unitsSold - t.pay.unitsWithCost;
+  const cell = (r: SheetRow, v: number | null) => (v == null ? '' : r.percent ? pct(v) : r.plain ? count(v) : m(v));
+  return (
+    <>
+      <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Tile label="Product sales" value={m(t.pay.buckets.sales)} sub={`${count(t.pay.unitsSold)} units paid out`} />
+        <Tile label={p.adsLinked ? 'Left after Amazon and ads' : 'Left after Amazon'} value={m(t.afterAds)} sub={t.pay.buckets.sales > 0 ? `${pct((t.afterAds / t.pay.buckets.sales) * 100)} of product sales` : undefined} />
+        <Tile label="Cost of goods" value={t.pay.unitsWithCost ? m(t.pay.costOfGoods) : 'Not entered'} sub={missing > 0 ? `${count(missing)} units have no cost yet` : 'every unit has a cost'} />
+        <Tile label="Profit" value={t.profit == null ? 'Needs costs' : m(t.profit)} sub={t.profit == null ? 'add the missing costs on the Profit tab' : t.margin == null ? undefined : `${pct(t.margin)} of product sales`} />
+      </div>
+      <p className="mt-3 text-xs text-gray-500">
+        The last {p.months.length} months, from Amazon&apos;s payout statements by the day Amazon posted each amount{p.payouts.newest ? `; the newest statement ends ${shortDay(p.payouts.newest)}` : ''}.
+        {p.firstDay && p.firstDay > `${p.monthKeys[0]}-01` ? ` Statements here start on ${shortDay(p.firstDay)}, so earlier months are empty or part months.` : ''} The newest month is not complete until its last payout arrives.
+        {p.adsLinked ? '' : ' No Amazon Ads account of this store is linked to Backbone yet, so only the advertising Amazon took from a payout is counted.'}
+        {missing > 0 && <> Costs are entered on the <Link href={profitTab} className="font-medium text-[#2B246D] underline">Profit tab</Link>.</>}
+      </p>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-semibold text-gray-900">Profit and loss by month</h2><Get href={file('pnl')}>P&amp;L sheet (Excel)</Get></div>
+      <div className={`${card} mt-3 overflow-x-auto`}>
+        <table className="w-full min-w-[720px]">
+          <thead><tr className="bg-gray-50 text-left text-[11px] uppercase tracking-wider text-gray-500"><th className={td}>&nbsp;</th>{p.monthKeys.map((k) => <th key={k} className={`${td} ${num}`}>{monthLabel(k)}</th>)}<th className={`${td} ${num}`}>Total</th></tr></thead>
+          <tbody>
+            {rows.map((r) => r.kind === 'head'
+              ? <tr key={r.label} className="border-t border-gray-200"><td colSpan={p.monthKeys.length + 2} className={`${td} pt-4 text-[11px] font-semibold uppercase tracking-wider text-gray-500`}>{r.label}</td></tr>
+              : <tr key={r.label} className={`border-t border-gray-100 ${r.kind === 'strong' ? 'bg-gray-50 font-semibold' : ''}`}>
+                <td className={td}><span className={r.kind === 'note' ? 'text-gray-600' : 'text-gray-900'}>{r.label}</span>{r.about && <span className="block max-w-xs text-xs font-normal text-gray-500">{r.about}</span>}</td>
+                {r.values.map((v, i) => <td key={p.monthKeys[i]} className={`${td} ${num} ${(v ?? 0) < 0 ? 'text-red-700' : r.kind === 'note' ? 'text-gray-600' : 'text-gray-900'}`}>{cell(r, v)}</td>)}
+                <td className={`${td} ${num} ${(r.total ?? 0) < 0 ? 'text-red-700' : 'text-gray-900'}`}>{cell(r, r.total)}</td>
+              </tr>)}
+          </tbody>
+        </table>
+      </div>
+      <Expenses account={a.id} as={as} currency={a.currency} months={p.months.map((x) => ({ month: x.month, label: monthLabel(x.month), amount: -x.expenses, note: p.notes[x.month] ?? '' }))} />
     </>
   );
 }
