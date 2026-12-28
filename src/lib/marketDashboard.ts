@@ -260,6 +260,36 @@ sync();})();</script>`;
   return end >= 0 ? withCss.slice(0, end) + script + withCss.slice(end) : withCss + script;
 }
 
+/**
+ * A client with a page per marketplace (BSY: United States, India, UK, each in its own money) sees them all in the
+ * platform bar: the other pages as tiles that open them. A page with one platform loses its "All platforms" tile, so
+ * the bar reads as the list of marketplaces, this page's own marked.
+ */
+export function withOtherPages(html: string, own: string, pages: { label: string; platform: string; href: string }[]): string {
+  if (!pages.length) return html;
+  const cfg = pages.map((p) => ({ label: p.label, href: p.href, name: p.platform, logo: platformLogo(p.platform)?.logo }));
+  const css = `<style>
+.bb-plat.bb-go{text-decoration:none}
+.bb-plat.bb-go:hover{border-color:#2B236C}
+.bb-plats.bb-one .bb-plat[data-p]{border-color:#2B236C;box-shadow:0 0 0 2px rgba(43,35,108,.15)}
+</style>`;
+  const script = `<script>(function(){
+var P=${JSON.stringify(cfg).replace(/</g, '\\u003c')},OWN=${JSON.stringify(own).replace(/</g, '\\u003c')};
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+var bar=document.querySelector('.bb-plats');if(!bar)return;
+var mine=[].filter.call(bar.querySelectorAll('.bb-plat'),function(x){return x.getAttribute('data-p');});
+if(mine.length===1){var all=bar.querySelector('.bb-plat[data-p=""]');if(all)all.remove();bar.classList.add('bb-one');
+  if(!mine[0].querySelector('small')){var s=document.createElement('small');s.textContent=OWN;mine[0].appendChild(s);}}
+bar.setAttribute('aria-label','Marketplaces');
+P.forEach(function(p){var a=document.createElement('a');a.className='bb-plat bb-go';a.href=p.href;a.title='Open '+p.label;
+  a.innerHTML=(p.logo?'<img src="'+esc(p.logo)+'" alt="'+esc(p.name)+'">':esc(p.name))+'<small>'+esc(p.label)+' \\u203a</small>';bar.appendChild(a);});
+})();</script>`;
+  const head = html.lastIndexOf('</head>');
+  const withCss = head >= 0 ? html.slice(0, head) + css + html.slice(head) : css + html;
+  const end = withCss.lastIndexOf('</body>');
+  return end >= 0 ? withCss.slice(0, end) + script + withCss.slice(end) : withCss + script;
+}
+
 /** The page with the client's own logo (as kept on the Desk) named for its header. */
 export function withBrandLogo(html: string, logoUrl: string | null | undefined): string {
   if (!logoUrl || !/^(https:\/\/|\/)[^"<>\s]*$/.test(logoUrl)) return html;

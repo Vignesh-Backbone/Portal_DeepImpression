@@ -6,7 +6,7 @@ import { commandCentreAccount, dashboardFiles, loadDashboardPage, loadMarketDash
 import { withDownloads } from '@/lib/dashboardDownload';
 import { withLook } from '@/lib/dashboardLook';
 import { dashboardBeebiOn, withBeebi } from '@/lib/dashboardBeebi';
-import { MARKET_KEY, withBrandLogo } from '@/lib/marketDashboard';
+import { MARKET, MARKET_KEY, withBrandLogo, withOtherPages } from '@/lib/marketDashboard';
 import { prisma } from '@/lib/prisma';
 import { istToday } from '@/lib/retail/server';
 import { clientRow, clientTotals, type ClientPoRow } from '@/lib/flipkartPo/rules';
@@ -36,6 +36,14 @@ export async function GET(req: NextRequest, props: { params: Promise<{ key: stri
     // A client that sells on purchase orders (Flipkart Minutes, Blinkit) gets them as a tab on its full dashboard too:
     // the same rows as its Orders page. Vineeth, 28 Dec 2026.
     let body = key.startsWith(MARKET_KEY) ? withBrandLogo(page.html, viewer.client.logoUrl) : page.html;
+    if (key.startsWith(MARKET_KEY)) {
+      // the client's other marketplace pages (BSY: United States, India, UK) are one click away, in the platform bar
+      const slug = key.slice(MARKET_KEY.length);
+      const others = inRegions(dashboardsFor(viewer.client.names), viewer.regions).filter((d) => d.key.startsWith(MARKET_KEY) && d.key !== key)
+        .map((d) => d.key.slice(MARKET_KEY.length)).filter((s) => Object.hasOwn(MARKET, s))
+        .map((s) => ({ label: MARKET[s].label, platform: MARKET[s].platforms[0], href: `/api/client/dashboard/${MARKET_KEY}${s}${query}` }));
+      body = withOtherPages(body, MARKET[slug]?.label ?? '', others);
+    }
     if (key.startsWith(MARKET_KEY) && viewer.client.orders) {
       const today = istToday();
       const rows = (await prisma.flipkartPo.findMany({ where: { clientId: viewer.client.id }, orderBy: { poDate: 'desc' }, take: 500 })).map((p) => clientRow(factsOf(p), today)).filter((r): r is ClientPoRow => !!r);
