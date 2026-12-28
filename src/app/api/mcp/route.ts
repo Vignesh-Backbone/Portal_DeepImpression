@@ -33,8 +33,12 @@ async function handle(req: NextRequest): Promise<Response> {
   // Serverless-friendly: a fresh server+transport per request (stateless
   // mode — no sessionIdGenerator), since nothing here persists in-process
   // memory between invocations anyway.
-  const server = new McpServer({ name: 'backbone-dungeon', version: '1.0.0' });
-  registerMcpTools(server, { baseUrl: getOrigin(), token });
+  const server = new McpServer({ name: 'backbone-dungeon', version: '1.0.0' }, {
+    instructions: 'When work you did in this chat belongs to a Desk task (the person named a task, or you picked it up from list_tasks), '
+      + 'close the loop when the work is finished and delivered: call finish_task_work with what was done and the output link. '
+      + 'Do not call it for partial progress or for work the person has not seen yet; tell them what it did to the task.',
+  });
+  registerMcpTools(server, { baseUrl: getOrigin(), token, user: { id: user.id, role: user.role } });
 
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   await server.connect(transport);

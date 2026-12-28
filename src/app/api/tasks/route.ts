@@ -136,6 +136,7 @@ export async function GET(req: NextRequest) {
   const priority     = sp.get('priority')     as Priority   | null;
   const myTasks      = sp.get('myTasks') === 'true';
   const search       = sp.get('search')       ?? undefined;
+  const humanId      = sp.get('humanId')      ?? undefined;
   const itemType     = sp.get('itemType')     as ItemType   | null;
   const severity     = sp.get('severity')     as BugSeverity | null;
   const clientId     = sp.get('clientId')     ?? undefined;
@@ -181,6 +182,7 @@ export async function GET(req: NextRequest) {
         ...(team         ? { team }                                                   : {}),
         ...(assigneeId === 'unassigned'                  ? { assigneeId: null }       : {}),
         ...(search       ? { title: { contains: search, mode: 'insensitive' } }       : {}),
+        ...(humanId      ? { humanId }                                                : {}),
     };
     let data = await prisma.task.findMany({ where, select: TASK_LIST_SELECT, orderBy: { updatedAt: 'desc' }, take: limit });
     if (data.length === LIST_MAX) {
