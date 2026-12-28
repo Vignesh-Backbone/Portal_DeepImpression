@@ -3,6 +3,7 @@ import { addDays, todayIn } from '../../rows';
 import { marketplaceFor } from '../config';
 import { timezoneFor } from '../pull/specs';
 import { bucketOf, profitOf, type ProfitSummary } from './profit';
+import { lastDayOf, monthsBack, pnlOf, type Ordered, type Pnl } from './pnl';
 import { caseKey, reimburseOf, stockOf, type RaisedCase, type ReimburseSummary, type StockSummary } from './stock';
 import { adsSummary, feedOf, type AdsSummary, type FeedDay } from './ads';
 import { loadRows, previousRange } from '@/lib/amazon/read';
@@ -178,6 +179,34 @@ export async function profitView(a: AmazonAccount, rangeKey: string | null | und
   for (const p of sum.products) names[p.sku] = cat.bySku.get(p.sku) ?? { name: null, asin: null };
   const ends = heads.map((h) => h.endDate ?? h.depositDate).filter((d): d is string => !!d).sort();
   return { ...sum, range, names, payouts: { count: heads.length, newest: ends.length ? ends[ends.length - 1] : null }, firstDay: first?.date ?? null };
+}
+
+export interface PnlView extends Pnl { monthKeys: string[]; names: Record<string, { name: string | null; asin: string | null }>; payouts: { count: number; newest: string | null }; firstDay: string | null; orderedFrom: string | null }
+export const PNL_MONTHS = 6;
+
+/** The monthly P&L of a seller account: the last six calendar months, from payout statements, the ads account and the costs entered. */
+export async function pnlView(a: AmazonAccount, now = new Date()): Promise<PnlView> {
+  const today = todayFor(a, now), months = monthsBack(today, PNL_MONTHS), id = a.id, from = `${months[0]}-01`;
+  const [byMonth, costs, cat, heads, first, sold, ads] = await Promise.all([
+    Promise.all(months.map((m) => prisma.amazonSpSettlementLine.groupBy({ by: ['sku', 'txType', 'amountType', 'description'], where: { connectionId: id, date: { gte: `${m}-01`, lte: lastDayOf(m) } }, _sum: { amount: true, qty: true } }))),
+    prisma.amazonSpCost.findMany({ where: { connectionId: id }, orderBy: { updatedAt: 'asc' }, select: { sku: true, cost: true } }),
+    catalogue(id),
+    prisma.amazonSpSettlement.findMany({ where: { connectionId: id }, select: { endDate: true, depositDate: true } }),
+    prisma.amazonSpSettlementLine.findFirst({ where: { connectionId: id }, orderBy: { date: 'asc' }, select: { date: true } }),
+    prisma.amazonSpDaily.findMany({ where: { connectionId: id, kind: 'ST', asin: '*', date: { gte: from, lt: today } }, select: { date: true, units: true, revenue: true } }),
+    a.adIds.length ? loadRows(a.adIds, 'CAMPAIGN', { from, to: today }) : null,
+  ]);
+  const lines = new Map(months.map((m, i) => [m, byMonth[i].map((l) => ({ sku: l.sku, txType: l.txType, amountType: l.amountType, description: l.description, amount: l._sum.amount ?? 0, qty: l._sum.qty ?? 0 }))]));
+  const ordered = new Map<string, Ordered>();
+  for (const d of sold) { const m = d.date.slice(0, 7), o = ordered.get(m) ?? { sales: 0, units: 0, days: 0 }; o.sales = Math.round((o.sales + d.revenue) * 100) / 100; o.units += d.units; o.days++; ordered.set(m, o); }
+  // ads rows older than about 60 days are weekly totals dated their Monday: a week across a month end counts in the month it starts in
+  const spend = ads ? new Map<string, number>() : null;
+  for (const r of ads ?? []) { const m = String(r.date).slice(0, 7); if (months.includes(m)) spend!.set(m, (spend!.get(m) ?? 0) + (r.cost ?? 0)); }
+  const p = pnlOf(months, lines, new Map(costs.map((c) => [c.sku, c.cost])), spend, ordered);
+  const names: PnlView['names'] = {};
+  for (const x of p.products) names[x.sku] = cat.bySku.get(x.sku) ?? { name: null, asin: null };
+  const ends = heads.map((h) => h.endDate ?? h.depositDate).filter((d): d is string => !!d).sort();
+  return { ...p, monthKeys: months, names, payouts: { count: heads.length, newest: ends.length ? ends[ends.length - 1] : null }, firstDay: first?.date ?? null, orderedFrom: sold.length ? sold.map((d) => d.date).sort()[0] : null };
 }
 
 /** Saves the cost of one unit for some SKUs of one account; null clears it. Returns how many changed. */
