@@ -46,6 +46,16 @@ describe('the monthly P&L', () => {
     expect(sheetOf(p).map((r) => r.label)).toContain('Advertising');   // the ads Amazon took from the payout still show
   });
 
+  it('takes the other expenses of a month off its profit and off the total', () => {
+    const p = pnlOf(months, lines, costs, null, new Map(), new Map([['2026-12', 150]]));
+    expect(p.months[0].expenses).toBe(0);
+    expect(p.months[1].expenses).toBe(-150);
+    expect(p.months[1].profit).toBe(350);    // 1300 - 800 cost - 150
+    expect(p.total.profit).toBe(p.months[0].profit! + p.months[1].profit!);
+    expect(sheetOf(p).find((r) => r.label === 'Other expenses')!.values).toEqual([0, -150]);
+    expect(sheetOf(pnlOf(months, lines, costs, null, new Map())).map((r) => r.label)).not.toContain('Other expenses');
+  });
+
   it('gives no profit for a month where a unit has no cost', () => {
     const p = pnlOf(months, new Map([['2026-11', sale('B', 500, 1)]]), costs, null, new Map());
     expect(p.months[0].profit).toBeNull();

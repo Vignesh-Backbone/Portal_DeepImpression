@@ -5,6 +5,7 @@ import { BUCKETS, CHARGES, INCOME } from '@/lib/amazon/sp/view/profit';
 import { monthLabel, sheetOf, type SheetRow } from '@/lib/amazon/sp/view/pnl';
 import { HIGH_DAYS, LOW_DAYS, STOCK_STATES, type StockState } from '@/lib/amazon/sp/view/stock';
 import { Costs } from './Costs';
+import { Expenses } from './Expenses';
 import { count, money, pct, shortDay } from '@/lib/amazon/sp/view/shape';
 
 // What the client's Amazon page draws for a seller account and for a vendor account. No data loading here.
@@ -143,7 +144,7 @@ export function Seller({ v, a, tab, link, file, profit, pnl, as = null, ads, dai
       {tab === 'stock' && stock && <Stock s={stock} a={a} file={file} />}
       {tab === 'reimbursements' && back && <Reimbursements r={back} a={a} file={file} />}
       {tab === 'profit' && profit && <Profit p={profit} a={a} file={file} as={as} />}
-      {tab === 'pnl' && pnl && <PnlSheet p={pnl} a={a} file={file} profitTab={link({ tab: 'profit' })} />}
+      {tab === 'pnl' && pnl && <PnlSheet p={pnl} a={a} file={file} profitTab={link({ tab: 'profit' })} as={as} />}
       {tab === 'ads' && ads && <Ads v={ads} a={a} file={file} daily={daily} allSales={v.now.revenue} />}
     </>
   );
@@ -288,7 +289,7 @@ export function Profit({ p, a, file, as }: { p: ProfitView; a: AmazonAccount; fi
 }
 
 /** The monthly P&L sheet: one column a month, from payout statements, the ads account and the costs entered. View and download only. */
-export function PnlSheet({ p, a, file, profitTab }: { p: PnlView; a: AmazonAccount; file: (kind: string) => string; profitTab: string }) {
+export function PnlSheet({ p, a, file, profitTab, as }: { p: PnlView; a: AmazonAccount; file: (kind: string) => string; profitTab: string; as: string | null }) {
   const m = (n: number | null) => (n == null ? '' : money(n, a.currency) || money(0, a.currency));
   if (!p.hasPayouts) return <Empty>The P&amp;L shows here once Amazon&apos;s first payout statement has been read. That usually takes a few hours after the account is connected.</Empty>;
   const rows = sheetOf(p), t = p.total, missing = t.pay.unitsSold - t.pay.unitsWithCost;
@@ -322,6 +323,7 @@ export function PnlSheet({ p, a, file, profitTab }: { p: PnlView; a: AmazonAccou
           </tbody>
         </table>
       </div>
+      <Expenses account={a.id} as={as} currency={a.currency} months={p.months.map((x) => ({ month: x.month, label: monthLabel(x.month), amount: -x.expenses, note: p.notes[x.month] ?? '' }))} />
     </>
   );
 }

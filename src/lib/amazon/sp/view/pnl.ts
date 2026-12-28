@@ -26,26 +26,29 @@ export interface PnlMonth {
   adsOutside: number;
   /** Left after Amazon's charges and all advertising, before the cost of the goods. */
   afterAds: number;
-  /** After the cost of the goods. Null until every unit paid out in the month has a cost. */
+  /** Other costs of the month typed in by the brand or its Backbone team, as a negative amount (0 when none). */
+  expenses: number;
+  /** After the cost of the goods and the other expenses. Null until every unit paid out in the month has a cost. */
   profit: number | null; margin: number | null;
   ordered: Ordered | null;
 }
 export interface Pnl { months: PnlMonth[]; total: PnlMonth; products: ProductProfit[]; adsLinked: boolean; hasPayouts: boolean }
 
-const monthOf = (month: string, lines: PayLine[], costs: Map<string, number>, adSpend: number | null, ordered: Ordered | null): PnlMonth => {
+const monthOf = (month: string, lines: PayLine[], costs: Map<string, number>, adSpend: number | null, ordered: Ordered | null, spent = 0): PnlMonth => {
   const pay = profitOf(lines, costs);
   // ads Amazon took from the payout are already inside the charges; only the rest is added, so no rupee is counted twice
   const adsOutside = adSpend == null ? 0 : -r2(Math.max(0, adSpend - Math.abs(pay.buckets.ads)));
-  const afterAds = r2(pay.net + adsOutside), profit = pay.profit == null ? null : r2(pay.profit + adsOutside);
-  return { month, pay, adSpend, adsOutside, afterAds, profit, margin: profit != null && pay.buckets.sales > 0 ? r2((profit / pay.buckets.sales) * 100) : null, ordered };
+  const expenses = spent > 0 ? -r2(spent) : 0;
+  const afterAds = r2(pay.net + adsOutside), profit = pay.profit == null ? null : r2(pay.profit + adsOutside + expenses);
+  return { month, pay, adSpend, adsOutside, afterAds, expenses, profit, margin: profit != null && pay.buckets.sales > 0 ? r2((profit / pay.buckets.sales) * 100) : null, ordered };
 };
 
 /**
  * `lines` are payout lines by the month Amazon posted them; `adSpend` the ads account's spend by month (null: no ads
  * account linked); `ordered` the sales by order date for the months Desk holds them.
  */
-export function pnlOf(months: string[], lines: Map<string, PayLine[]>, costs: Map<string, number>, adSpend: Map<string, number> | null, ordered: Map<string, Ordered>): Pnl {
-  const rows = months.map((m) => monthOf(m, lines.get(m) ?? [], costs, adSpend ? r2(adSpend.get(m) ?? 0) : null, ordered.get(m) ?? null));
+export function pnlOf(months: string[], lines: Map<string, PayLine[]>, costs: Map<string, number>, adSpend: Map<string, number> | null, ordered: Map<string, Ordered>, expenses: Map<string, number> = new Map()): Pnl {
+  const rows = months.map((m) => monthOf(m, lines.get(m) ?? [], costs, adSpend ? r2(adSpend.get(m) ?? 0) : null, ordered.get(m) ?? null, expenses.get(m) ?? 0));
   const all = months.flatMap((m) => lines.get(m) ?? []);
   const spend = adSpend ? r2(rows.reduce((s, r) => s + (r.adSpend ?? 0), 0)) : null;
   const sold = rows.filter((r) => r.ordered).map((r) => r.ordered!);
@@ -53,7 +56,8 @@ export function pnlOf(months: string[], lines: Map<string, PayLine[]>, costs: Ma
   // the months' own ads figures add up; a payout in one month can carry another month's ads, so the total is their sum
   total.adsOutside = r2(rows.reduce((s, r) => s + r.adsOutside, 0));
   total.afterAds = r2(total.pay.net + total.adsOutside);
-  total.profit = total.pay.profit == null ? null : r2(total.pay.profit + total.adsOutside);
+  total.expenses = r2(rows.reduce((s, r) => s + r.expenses, 0));
+  total.profit = total.pay.profit == null ? null : r2(total.pay.profit + total.adsOutside + total.expenses);
   total.margin = total.profit != null && total.pay.buckets.sales > 0 ? r2((total.profit / total.pay.buckets.sales) * 100) : null;
   return { months: rows, total, products: total.pay.products, adsLinked: !!adSpend, hasPayouts: all.length > 0 };
 }
@@ -76,6 +80,7 @@ export function sheetOf(p: Pnl): SheetRow[] {
     out.push(row('Left after Amazon and ads', (m) => m.afterAds, { kind: 'strong' }));
   }
   out.push(row('Cost of goods', (m) => (m.pay.unitsWithCost ? -m.pay.costOfGoods : null), { about: 'Units paid out × your cost per unit' }));
+  if (used((m) => m.expenses)) out.push(row('Other expenses', (m) => m.expenses, { about: 'Costs of the month that are not on Amazon\'s statements, as entered below' }));
   out.push(row('Profit', (m) => m.profit, { kind: 'strong', about: 'Shown once every unit paid out has a cost' }));
   out.push(row('Profit % of product sales', (m) => m.margin, { percent: true }));
   out.push({ label: 'For reference', values: [], total: null, kind: 'head' });

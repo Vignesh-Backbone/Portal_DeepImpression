@@ -8,8 +8,10 @@ const safe = (v: string | null) => (v && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
 export function pnlBook(p: PnlView, title: string, currency: string): Buffer {
   const wb = XLSX.utils.book_new();
   const head = ['', ...p.monthKeys.map(monthLabel), 'Total'];
+  const noted = p.monthKeys.filter((k) => p.notes[k]);
   const body = sheetOf(p).map((r) => (r.kind === 'head' ? [r.label.toUpperCase()] : [r.label, ...r.values, r.total, r.about ?? '']));
   const a = XLSX.utils.aoa_to_sheet([[safe(title)], [`Profit and loss by month, in ${currency}. From Amazon's payout statements, by the day Amazon posted each amount.`], [], [...head, 'What it is'], ...body]);
+  if (noted.length) XLSX.utils.sheet_add_aoa(a, [[], ['Other expenses: notes'], ...noted.map((k) => [monthLabel(k), safe(p.notes[k])])], { origin: -1 });
   a['!cols'] = [{ wch: 40 }, ...p.monthKeys.map(() => ({ wch: 14 })), { wch: 14 }, { wch: 70 }];
   XLSX.utils.book_append_sheet(wb, a, 'P&L by month');
   const b = XLSX.utils.aoa_to_sheet([
