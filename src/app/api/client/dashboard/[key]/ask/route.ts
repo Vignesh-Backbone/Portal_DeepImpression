@@ -22,7 +22,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ key: str
   const { key } = await props.params;
   const { viewer } = await clientViewer(req.nextUrl.searchParams.get('as'));
   // not signed in, not this client's dashboard, or the client is not in the pilot: all the same answer
-  if (!viewer || !inRegions(dashboardsFor(viewer.client.names), viewer.regions).some((d) => d.key === key) || !dashboardBeebiOn(viewer.client.name, process.env.BEEBI_DASHBOARD_CLIENTS)) {
+  if (!viewer || !inRegions(dashboardsFor(viewer.client.names), viewer.regions).some((d) => d.key === key) || !dashboardBeebiOn(viewer.client.name, process.env.BEEBI_DASHBOARD_CLIENTS, viewer.preview)) {
     return json({ error: 'Not available. Open the dashboard again and retry.' }, 404);
   }
   if (!process.env.ANTHROPIC_API_KEY) return json({ error: 'Beebi is not switched on yet.' }, 503);

@@ -8,12 +8,19 @@
  */
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
-/** Which clients have it: comma separated client names, or * for all. Empty or unset: nobody. */
-export function dashboardBeebiOn(clientName: string, setting: string | undefined): boolean {
-  const names = (setting ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-  if (names.includes('*')) return true;
+/**
+ * Which clients have it: comma separated client names, or * for all. Empty or unset: nobody.
+ * A name followed by ":preview" ("Boat:preview") shows it only to staff previewing that client's page, so the answers
+ * can be checked before the client's own logins see the button.
+ */
+export function dashboardBeebiOn(clientName: string, setting: string | undefined, preview = false): boolean {
   const me = norm(clientName);
-  return !!me && names.some((n) => norm(n) === me);
+  return (setting ?? '').split(',').map((s) => s.trim()).filter(Boolean).some((entry) => {
+    const staffOnly = /:\s*preview$/i.test(entry);
+    if (staffOnly && !preview) return false;
+    const name = entry.replace(/:\s*preview$/i, '').trim();
+    return name === '*' || (!!me && norm(name) === me);
+  });
 }
 
 /** Questions a day for one client, across all its dashboards and logins. Each one costs money. */

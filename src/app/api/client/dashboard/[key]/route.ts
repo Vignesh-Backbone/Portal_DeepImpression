@@ -30,7 +30,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ key: stri
     const withMenu = withDownloads(key.startsWith(MARKET_KEY) ? withBrandLogo(page.html, viewer.client.logoUrl) : page.html,
       dashboardFiles(key, `/api/client/dashboard/${key}`, query), `${viewer.client.name} ${label}`);
     // pilot: Ask Beebi for the clients named in BEEBI_DASHBOARD_CLIENTS
-    const html = dashboardBeebiOn(viewer.client.name, process.env.BEEBI_DASHBOARD_CLIENTS) ? withBeebi(withMenu, `/api/client/dashboard/${encodeURIComponent(key)}/ask${query}`, `${viewer.client.name} ${label}`) : withMenu;
+    const html = dashboardBeebiOn(viewer.client.name, process.env.BEEBI_DASHBOARD_CLIENTS, viewer.preview) ? withBeebi(withMenu, `/api/client/dashboard/${encodeURIComponent(key)}/ask${query}`, `${viewer.client.name} ${label}`) : withMenu;
     const headers: Record<string, string> = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' };
     if (!/\bgzip\b/.test(req.headers.get('accept-encoding') ?? '')) return new Response(new Blob([html]).stream(), { headers });
     return new Response(new Uint8Array(gzipSync(html)), { headers: { ...headers, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } });

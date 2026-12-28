@@ -14,6 +14,16 @@ describe('dashboardBeebiOn', () => {
     expect(dashboardBeebiOn('Fulva', 'double horse,Boat')).toBe(false);
     expect(dashboardBeebiOn('Fulva', '*')).toBe(true);
   });
+
+  it('keeps a ":preview" client to staff previewing it', () => {
+    expect(dashboardBeebiOn('Boat', 'Boat:preview')).toBe(false);
+    expect(dashboardBeebiOn('Boat', 'Boat:preview', true)).toBe(true);
+    expect(dashboardBeebiOn('Boat', 'Double Horse, boat : Preview', true)).toBe(true);
+    expect(dashboardBeebiOn('Double Horse', 'Double Horse, Boat:preview')).toBe(true);
+    expect(dashboardBeebiOn('Fulva', '*:preview')).toBe(false);
+    expect(dashboardBeebiOn('Fulva', '*:preview', true)).toBe(true);
+    expect(dashboardBeebiOn('Boat', 'Boat', true)).toBe(true);
+  });
 });
 
 describe('withBeebi', () => {
