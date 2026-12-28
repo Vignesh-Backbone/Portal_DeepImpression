@@ -91,14 +91,20 @@ const inWarehouse = (reason: string) => /warehouse/i.test(reason) && /^(Lost|Dam
 
 export interface PaidLine { sku: string | null; description: string; amount: number }
 export interface CaseIn { date: string; reimbursementId: string; caseId: string | null; orderId: string | null; reason: string | null; sku: string | null; asin: string | null; amount: number; qtyCash: number; qtyStock: number; qty: number }
-export interface CaseLine extends Omit<CaseIn, 'reason'> { reason: string }
+/** A case the Backbone team raised with Amazon, by the case number Amazon gave. */
+export interface RaisedCase { subject: string | null; by: string | null }
+export interface CaseLine extends Omit<CaseIn, 'reason'> { reason: string; /** Set when this reimbursement carries the number of a case the Backbone team raised. */ won: RaisedCase | null }
+/** Case numbers are compared by their digits, so "Case 150-1234" and "1501234" are the same case. */
+export const caseKey = (raw: string | null | undefined) => (raw ?? '').replace(/\D+/g, '');
 export interface LedgerIn { month: string; sku: string; asin: string | null; lost: number; found: number; damaged: number; disposed: number }
 export interface MissingLine { sku: string; asin: string | null; lost: number; found: number; damaged: number; settled: number; open: number }
 export interface ReimburseSummary {
   /** Money in the payout statements of the period: what actually reached the bank, by reason. */
   paid: number; paidBy: { name: string; amount: number }[];
   /** Amazon's own list of reimbursements approved in the period. */
-  cases: CaseLine[]; approved: number; unitsCash: number; unitsStock: number; byReason: { name: string; amount: number; qty: number }[];
+  cases: CaseLine[]; approved: number; unitsCash: number; unitsStock: number;
+  /** Of those, the ones approved on a case the Backbone team raised. */
+  won: { count: number; amount: number; units: number }; byReason: { name: string; amount: number; qty: number }[];
   /** Units by whole calendar month: lost or damaged at Amazon, against found again and paid for or replaced. */
   missing: MissingLine[]; lost: number; found: number; damaged: number; settled: number; open: number;
 }
@@ -107,13 +113,13 @@ export interface ReimburseSummary {
  * `cases` are the reimbursements approved in the period; `settling` are all those approved since the first ledger
  * month, used only to see which lost or damaged units Amazon has already made good.
  */
-export function reimburseOf(paid: PaidLine[], cases: CaseIn[], ledger: LedgerIn[], settling: CaseIn[] = cases): ReimburseSummary {
+export function reimburseOf(paid: PaidLine[], cases: CaseIn[], ledger: LedgerIn[], settling: CaseIn[] = cases, raised: Map<string, RaisedCase> = new Map()): ReimburseSummary {
   const group = <T,>(rows: T[], key: (r: T) => string, amount: (r: T) => number, qty: (r: T) => number = () => 0) => {
     const m = new Map<string, { name: string; amount: number; qty: number }>();
     for (const r of rows) { const name = key(r), e = m.get(name) ?? { name, amount: 0, qty: 0 }; e.amount += amount(r); e.qty += qty(r); m.set(name, e); }
     return [...m.values()].map((e) => ({ ...e, amount: r2(e.amount) })).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
   };
-  const lines: CaseLine[] = cases.map((c) => ({ ...c, reason: plainWhy(c.reason) })).sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount);
+  const lines: CaseLine[] = cases.map((c) => ({ ...c, reason: plainWhy(c.reason), won: (caseKey(c.caseId).length >= 6 && raised.get(caseKey(c.caseId))) || null })).sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount);
 
   const made = new Map<string, number>();
   for (const c of settling) if (c.sku && inWarehouse(plainWhy(c.reason))) made.set(c.sku, (made.get(c.sku) ?? 0) + (c.qty || c.qtyCash + c.qtyStock));
@@ -132,6 +138,7 @@ export function reimburseOf(paid: PaidLine[], cases: CaseIn[], ledger: LedgerIn[
   return {
     paid: r2(paid.reduce((s, p) => s + p.amount, 0)), paidBy: group(paid, (p) => plainWhy(p.description), (p) => p.amount).map(({ name, amount }) => ({ name, amount })),
     cases: lines, approved: r2(lines.reduce((s, c) => s + c.amount, 0)), unitsCash: lines.reduce((s, c) => s + c.qtyCash, 0), unitsStock: lines.reduce((s, c) => s + c.qtyStock, 0),
+    won: { count: lines.filter((c) => c.won).length, amount: r2(lines.reduce((t, c) => t + (c.won ? c.amount : 0), 0)), units: lines.reduce((t, c) => t + (c.won ? c.qty || c.qtyCash + c.qtyStock : 0), 0) },
     byReason: group(lines, (c) => c.reason, (c) => c.amount, (c) => c.qty || c.qtyCash + c.qtyStock),
     missing, lost: total((m) => m.lost), found: total((m) => m.found), damaged: total((m) => m.damaged), settled: total((m) => m.settled), open: total((m) => m.open),
   };

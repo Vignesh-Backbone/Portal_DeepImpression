@@ -3,7 +3,7 @@ import { addDays, todayIn } from '../../rows';
 import { marketplaceFor } from '../config';
 import { timezoneFor } from '../pull/specs';
 import { bucketOf, profitOf, type ProfitSummary } from './profit';
-import { reimburseOf, stockOf, type ReimburseSummary, type StockSummary } from './stock';
+import { caseKey, reimburseOf, stockOf, type RaisedCase, type ReimburseSummary, type StockSummary } from './stock';
 import { adsSummary, feedOf, type AdsSummary, type FeedDay } from './ads';
 import { loadRows, previousRange } from '@/lib/amazon/read';
 import { weekStart } from '@/lib/amazon/rows';
@@ -251,18 +251,24 @@ export async function stockView(a: AmazonAccount, rangeKey: string | null | unde
 export interface ReimburseView extends ReimburseSummary { range: Range; names: Record<string, string | null>; months: string[]; ledgerMonths: string[]; listed: boolean }
 
 /** What Amazon paid back in the range, and the units its warehouses lost or damaged in the calendar months the range touches. */
-export async function reimburseView(a: AmazonAccount, rangeKey: string | null | undefined, now = new Date()): Promise<ReimburseView> {
+export async function reimburseView(a: AmazonAccount, clientId: string, rangeKey: string | null | undefined, now = new Date()): Promise<ReimburseView> {
   const range = rangeOf(rangeKey, todayFor(a, now)), id = a.id;
   const months = [...new Set(eachDay(range.from, range.to).map((d) => d.slice(0, 7)))];
-  const [pay, since, ledger, cat, any] = await Promise.all([
+  const [pay, since, ledger, cat, any, teamCases] = await Promise.all([
     prisma.amazonSpSettlementLine.groupBy({ by: ['sku', 'txType', 'amountType', 'description'], where: { connectionId: id, date: { gte: range.from, lte: range.to } }, _sum: { amount: true } }),
     prisma.amazonSpReimbursement.findMany({ where: { connectionId: id, date: { gte: `${months[0]}-01` } }, orderBy: { date: 'desc' }, take: 20_000 }),
     prisma.amazonSpLedger.findMany({ where: { connectionId: id, month: { in: months } }, select: { month: true, sku: true, asin: true, lost: true, found: true, damaged: true, disposed: true } }),
     catalogue(id),
     prisma.amazonSpJob.findFirst({ where: { connectionId: id, specKey: 'reimbursements', status: 'SAVED' }, select: { id: true } }),
+    prisma.brandCase.findMany({ where: { clientId }, take: 2000, select: { caseId: true, subject: true, showClient: true, raisedById: true, platform: true } }),
   ]);
+  // A reimbursement is the team's win when Amazon's list carries the number of a case the team raised for this client.
+  const amazonCases = teamCases.filter((c) => /amazon/i.test(c.platform) && caseKey(c.caseId).length >= 6);
+  const people = amazonCases.length ? await prisma.user.findMany({ where: { id: { in: [...new Set(amazonCases.map((c) => c.raisedById))] } }, select: { id: true, name: true } }) : [];
+  const nameOf = new Map(people.map((p) => [p.id, p.name]));
+  const raised = new Map<string, RaisedCase>(amazonCases.map((c) => [caseKey(c.caseId), { subject: c.showClient ? c.subject : null, by: nameOf.get(c.raisedById) ?? null }]));
   const paid = pay.filter((l) => bucketOf(l) === 'reimbursements').map((l) => ({ sku: l.sku, description: /^(transaction)?total|amount$/i.test(l.description) ? l.amountType : l.description, amount: l._sum.amount ?? 0 }));
-  const sum = reimburseOf(paid, since.filter((c) => c.date >= range.from && c.date <= range.to), ledger, since);
+  const sum = reimburseOf(paid, since.filter((c) => c.date >= range.from && c.date <= range.to), ledger, since, raised);
   const names: ReimburseView['names'] = {};
   for (const sku of [...sum.cases.map((c) => c.sku), ...sum.missing.map((m) => m.sku)]) if (sku) names[sku] = cat.bySku.get(sku)?.name ?? null;
   return { ...sum, range, names, months, ledgerMonths: [...new Set(ledger.map((l) => l.month))].sort(), listed: !!any };

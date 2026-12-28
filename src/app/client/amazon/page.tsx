@@ -30,7 +30,7 @@ export default async function ClientAmazonPage(props: { searchParams: Promise<{ 
     a.kind === 'seller' && tab === 'profit' ? profitView(a, sp.range) : null,
     wantAds ? adsView(a, viewer.client.id, sp.range) : null,
     a.kind === 'seller' && tab === 'stock' ? stockView(a, sp.range) : null,
-    a.kind === 'seller' && tab === 'reimbursements' ? reimburseView(a, sp.range) : null,
+    a.kind === 'seller' && tab === 'reimbursements' ? reimburseView(a, viewer.client.id, sp.range) : null,
   ]);
   const range: Range = (v ?? ads)!.range;
   const updated = a.kind === 'ads' ? ads?.syncedAt ?? a.syncedAt : a.syncedAt;

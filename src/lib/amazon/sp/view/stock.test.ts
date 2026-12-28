@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { plainWhy, reimburseOf, stockOf } from './stock';
+import { caseKey, plainWhy, reimburseOf, stockOf } from './stock';
 import { parseLedger, parseReimbursements, parseTsv } from '../pull/parse';
 import { ledgerMonths, planJobs, reportRequest, SP_SPEC_BY_KEY } from '../pull/specs';
 
@@ -77,6 +77,19 @@ describe('reimbursements', () => {
     expect(r.missing.find((m) => m.sku === 'S3')).toMatchObject({ settled: 0, open: 0 });
     expect(r).toMatchObject({ lost: 12, found: 4, damaged: 3, settled: 5, open: 7 });
     expect(r.missing[0].sku).toBe('S1');
+  });
+});
+
+describe('reimbursements won on a case the team raised', () => {
+  const c = (caseId: string | null, amount: number, qty: number) => ({ date: '2026-12-10', reimbursementId: `R${amount}`, caseId, orderId: null, reason: 'Lost_Warehouse', sku: 'S1', asin: null, amount, qtyCash: qty, qtyStock: 0, qty });
+  it('counts only those that carry the number of a team case', () => {
+    const raised = new Map([[caseKey('Case 150-1234567'), { subject: 'Lost units', by: 'Waseem' }]]);
+    const r = reimburseOf([], [c('1501234567', 900, 3), c('1509999999', 400, 1), c(null, 250, 1), c('', 50, 1)], [], undefined, raised);
+    expect(r.won).toEqual({ count: 1, amount: 900, units: 3 });
+    expect(r.cases.find((x) => x.amount === 900)!.won).toEqual({ subject: 'Lost units', by: 'Waseem' });
+    expect(r.cases.filter((x) => x.won)).toHaveLength(1);
+    // a case saved with no real number never matches reimbursements that have none
+    expect(reimburseOf([], [c(null, 250, 1), c('12', 5, 1)], [], undefined, new Map([['', { subject: 'x', by: null }], ['12', { subject: 'y', by: null }]])).won.count).toBe(0);
   });
 });
 

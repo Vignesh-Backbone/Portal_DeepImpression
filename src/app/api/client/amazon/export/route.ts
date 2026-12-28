@@ -52,14 +52,14 @@ export async function GET(req: NextRequest) {
       head = ['Product', 'ASIN', 'SKU', 'Held by', 'Ready to sell', 'On the way to Amazon', 'Reserved', 'Cannot be sold', 'Units sold', 'Sold per day', 'Days of stock left', 'Status', 'Stock value at your cost'];
       rows = v.lines.map((l) => [l.name, l.asin, l.skus.join(' / '), l.place, l.sellable, l.inbound, l.reserved, l.unsellable, l.sold, l.perDay, l.daysLeft, STOCK_STATES[l.state], l.value]);
     } else if (account.kind === 'seller' && (kind === 'reimbursements' || kind === 'lost-stock')) {
-      const v = await reimburseView(account, p.get('range')); range = v.range;
+      const v = await reimburseView(account, viewer.client.id, p.get('range')); range = v.range;
       if (kind === 'lost-stock') {
         head = ['Product', 'SKU', 'ASIN', 'Lost', 'Found again', 'Damaged', 'Paid for or replaced', 'Not yet found or paid for'];
         rows = v.missing.map((r) => [v.names[r.sku] ?? null, r.sku, r.asin, r.lost, r.found, r.damaged, r.settled, r.open]);
         range = { from: `${v.months[0]}-01`, to: v.range.to };
       } else {
-        head = ['Approved on', 'Reimbursement', 'Amazon case', 'Order', 'Product', 'SKU', 'ASIN', 'Reason', 'Amount', 'Units paid for', 'Units given back as stock'];
-        rows = v.cases.map((r) => [r.date, r.reimbursementId, r.caseId, r.orderId, r.sku ? v.names[r.sku] ?? null : null, r.sku, r.asin, r.reason, r.amount, r.qtyCash, r.qtyStock]);
+        head = ['Approved on', 'Reimbursement', 'Amazon case', 'Order', 'Product', 'SKU', 'ASIN', 'Reason', 'Amount', 'Units paid for', 'Units given back as stock', 'Won by Backbone', 'Case raised by', 'Case'];
+        rows = v.cases.map((r) => [r.date, r.reimbursementId, r.caseId, r.orderId, r.sku ? v.names[r.sku] ?? null : null, r.sku, r.asin, r.reason, r.amount, r.qtyCash, r.qtyStock, r.won ? 'Yes' : '', r.won?.by ?? null, r.won?.subject ?? null]);
       }
     } else {
       const v = await sellerView(account as typeof account & { kind: 'seller' }, p.get('range'), new Date(), true); range = v.range;

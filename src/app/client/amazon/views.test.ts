@@ -67,6 +67,7 @@ const backV = (o: Partial<ReimburseView> = {}): ReimburseView => ({
     [{ sku: 'CHIPS-400', description: 'WAREHOUSE_DAMAGE', amount: 798 }, { sku: 'CHIPS-400', description: 'WAREHOUSE_LOST', amount: 2394 }, { sku: 'MIX-200', description: 'REVERSAL_REIMBURSEMENT', amount: -299 }],
     [rc('2026-12-18', 'Lost_Warehouse', 'CHIPS-400', 2394, 6), rc('2026-12-09', 'Damaged_Warehouse', 'CHIPS-400', 798, 2, 0, '15012345671'), rc('2026-12-03', 'CustomerReturn', 'MIX-200', 0, 0, 1)],
     [{ month: '2026-11', sku: 'CHIPS-400', asin: 'B0C1AAAAAA', lost: 5, found: 2, damaged: 1, disposed: 0 }, { month: '2026-12', sku: 'CHIPS-400', asin: 'B0C1AAAAAA', lost: 9, found: 0, damaged: 3, disposed: 0 }, { month: '2026-12', sku: 'MIX-200', asin: null, lost: 1, found: 1, damaged: 0, disposed: 0 }],
+    undefined, new Map([['15012345671', { subject: 'Damaged units not reimbursed', by: 'Waseem' }]]),
   ),
   range, names: { 'CHIPS-400': name, 'MIX-200': null }, months: ['2026-11', '2026-12'], ledgerMonths: ['2026-11', '2026-12'], listed: true, ...o,
 });
@@ -178,6 +179,10 @@ describe('the client Amazon page', () => {
     expect(html).toContain('for November and December');
     expect(html).toContain('Amazon case 15012345671');
     expect(html).toContain('1 as stock');
+    expect(html).toContain('Won back by Backbone');
+    expect((html.match(/Won by Backbone/g) ?? []).length).toBe(1); // only the reimbursement on the team's case
+    expect(html).toContain('Damaged units not reimbursed, raised by Waseem');
+    expect(html).toContain('1 reimbursement, 2 units, on cases your team raised');
     expect(html).toMatch(/Not yet found or paid for<\/p><p[^>]*>8</); // 12 lost net of found + 4 damaged = 16, less the 8 paid for
     for (const k of ['reimbursements', 'lost-stock']) expect(html).toContain(`kind=${k}`);
     const none = renderToStaticMarkup(h(Seller, { v: sv, a: seller, tab: 'reimbursements', link, file, back: backV({ ...reimburseOf([], [], []), ledgerMonths: [], listed: false }) }));

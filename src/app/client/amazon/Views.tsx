@@ -190,13 +190,14 @@ export function Reimbursements({ r, a, file }: { r: ReimburseView; a: AmazonAcco
   if (!r.paidBy.length && !r.cases.length && !r.missing.length) return <Empty>{r.listed ? 'Amazon paid nothing back in these days, and its warehouses report no lost or damaged units.' : 'Reimbursements show here once Amazon has sent its first reimbursements list. That usually takes a few hours.'}</Empty>;
   return (
     <>
-      <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className={`mt-4 grid grid-cols-2 gap-3 ${r.listed ? 'md:grid-cols-3 lg:grid-cols-5' : 'md:grid-cols-4'}`}>
         <Tile label="Paid back in your payouts" value={m(r.paid) || m(0)} sub="in the statements of these days" />
         <Tile label="Approved by Amazon" value={r.listed ? m(r.approved) || m(0) : 'Not read yet'} sub={r.listed ? `${count(r.cases.length)} reimbursement${r.cases.length === 1 ? '' : 's'}${r.unitsStock ? `, ${count(r.unitsStock)} units given back as stock` : ''}` : undefined} />
+        {r.listed && <Tile label="Won back by Backbone" value={m(r.won.amount) || m(0)} sub={r.won.count ? `${count(r.won.count)} reimbursement${r.won.count === 1 ? '' : 's'}, ${count(r.won.units)} units, on cases your team raised` : 'no reimbursement on a team case in these days'} />}
         <Tile label="Lost or damaged at Amazon" value={r.ledgerMonths.length ? count(Math.max(r.lost - r.found, 0) + r.damaged) : 'Not read yet'} sub={r.ledgerMonths.length ? `${count(r.lost)} lost, ${count(r.found)} found again, ${count(r.damaged)} damaged` : undefined} />
         <Tile label="Not yet found or paid for" value={r.ledgerMonths.length ? count(r.open) : 'Not read yet'} sub={r.ledgerMonths.length ? 'units' : undefined} />
       </div>
-      <p className="mt-3 text-xs text-gray-500">An approved reimbursement reaches the bank in a later payout, so the first two figures differ.{r.ledgerMonths.length ? ` Lost and damaged units are counted by whole month, here for ${monthsText(r.ledgerMonths)}. Amazon usually finds or pays for them by itself within about 45 days; older ones need a case with Amazon.` : ''}</p>
+      <p className="mt-3 text-xs text-gray-500">An approved reimbursement reaches the bank in a later payout, so the first two figures differ.{r.listed ? ' "Won back by Backbone" counts the approved reimbursements that carry the number of a case your Backbone team raised with Amazon.' : ''}{r.ledgerMonths.length ? ` Lost and damaged units are counted by whole month, here for ${monthsText(r.ledgerMonths)}. Amazon usually finds or pays for them by itself within about 45 days; older ones need a case with Amazon.` : ''}</p>
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-5">
         <div className="lg:col-span-2">
           <h2 className="text-sm font-semibold text-gray-900">Paid back, by reason</h2>
@@ -219,7 +220,7 @@ export function Reimbursements({ r, a, file }: { r: ReimburseView; a: AmazonAcco
           <thead><tr>{['Approved on', 'Product', 'Reason', 'Units', 'Amount'].map((h) => <th key={h} className={`${th} ${/Units|Amount/.test(h) ? 'text-right' : ''}`}>{h}</th>)}</tr></thead>
           <tbody>{r.cases.slice(0, 100).map((c, i) => <tr key={`${c.reimbursementId}-${c.sku}-${i}`} className="border-t border-gray-100">
             <td className={`${td} whitespace-nowrap`}>{shortDay(c.date)}</td><td className={td}><Product name={c.sku ? r.names[c.sku] ?? null : null} asin={c.asin} sku={c.sku} /></td>
-            <td className={td}>{c.reason}{c.caseId && <span className="block text-xs text-gray-500">Amazon case {c.caseId}</span>}</td>
+            <td className={td}>{c.reason}{c.caseId && <span className="block text-xs text-gray-500">Amazon case {c.caseId}</span>}{c.won && <><span className="mt-1 inline-block whitespace-nowrap rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">Won by Backbone</span>{(c.won.subject || c.won.by) && <span className="block text-xs text-gray-500">{[c.won.subject, c.won.by ? `raised by ${c.won.by}` : null].filter(Boolean).join(', ')}</span>}</>}</td>
             <td className={`${td} ${num}`}>{count(c.qty || c.qtyCash + c.qtyStock)}{c.qtyStock ? <span className="block text-xs text-gray-500">{count(c.qtyStock)} as stock</span> : null}</td><td className={`${td} ${num}`}>{m(c.amount) || m(0)}</td>
           </tr>)}</tbody>
         </table></div>
