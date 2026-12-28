@@ -12,15 +12,23 @@
 import { addDays, r2 } from '@/lib/retail/math';
 
 export const PAYMENT_DAYS = 30;
-export type Platform = 'FLIPKART' | 'BLINKIT';
-/** days: the payment terms when the PO does not state them. Blinkit's PO states "Payment Terms: 30 Days". */
-export const PLATFORMS: Record<Platform, { name: string; short: string; days: number; escalation: 'MAIL' | 'PORTAL' }> = {
-  FLIPKART: { name: 'Flipkart Minutes', short: 'Flipkart', days: PAYMENT_DAYS, escalation: 'MAIL' },
-  BLINKIT: { name: 'Blinkit', short: 'Blinkit', days: 30, escalation: 'PORTAL' },
+export type Platform = 'BLINKIT' | 'FLIPKART' | 'FIRSTCLUB';
+/**
+ * days: the payment terms when the PO does not state them. Blinkit's PO states "Payment Terms: 30 Days"; First Club's
+ * are taken as 30 until a PO says otherwise (First Club added on Vineeth's word, 28 Dec 2026).
+ * escalation: MAIL = Desk mails the marketplace. PORTAL = a person raises the overdue payment themselves, at `raise`,
+ * and marks it here; Desk sends nothing.
+ */
+export const PLATFORMS: Record<Platform, { name: string; short: string; days: number; escalation: 'MAIL' | 'PORTAL'; raise: string }> = {
+  BLINKIT: { name: 'Blinkit', short: 'Blinkit', days: 30, escalation: 'PORTAL', raise: 'Blinkit Partners Biz portal' },
+  FLIPKART: { name: 'Flipkart Minutes', short: 'Flipkart', days: PAYMENT_DAYS, escalation: 'MAIL', raise: 'Flipkart Minutes team' },
+  FIRSTCLUB: { name: 'First Club', short: 'First Club', days: 30, escalation: 'PORTAL', raise: 'First Club team' },
 };
 export const PLATFORM_KEYS = Object.keys(PLATFORMS) as Platform[];
 /** A PO saved before Blinkit was added has no platform: it is Flipkart's. */
-export const platformOf = (v: string | null | undefined): Platform => (v === 'BLINKIT' ? 'BLINKIT' : 'FLIPKART');
+export const platformOf = (v: string | null | undefined): Platform => ((PLATFORM_KEYS as string[]).includes(v ?? '') ? (v as Platform) : 'FLIPKART');
+/** 'on the Blinkit Partners Biz portal', 'with the First Club team': where a person raises an overdue payment. */
+export const raisedAt = (to: string) => `${/portal/i.test(to) ? 'on' : 'with'} the ${to}`;
 export const AFAQ = 'cfx5bv0klin2qf0ug50rfbcj6', WASEEM = 'ctyoulvxxqoct8mrrpau0zcu8';
 /** Who opens the tracker by name, besides admins and the Operations team: Afaq and Waseem run it; Arun Das leads Shrikrishna Sweets (Vineeth, 24 Dec 2026). Reminders still go only to Afaq and Waseem. */
 export const PO_PEOPLE: readonly string[] = [AFAQ, WASEEM, 'cbsdang7pee2e9bgyb6iohs97'];
@@ -230,6 +238,9 @@ export function clientRow(p: PoFacts & { poNo: string; poDate: string }, today: 
   return { platform, poNo: p.poNo, poDate: p.poDate, poValue: p.value, deliveryDate: p.deliveryDate, invoices, invoiced: $.invoiced, grnValue: $.payable, received: $.paid, pending: $.outstanding,
     overdue: r2(invoices.reduce((s, i) => s + (i.late > 0 ? i.pending : 0), 0)), status, tone };
 }
+
+/** A client's rows for the marketplace it chose; anything that is not a marketplace means all of them. */
+export const onPlatform = (rows: ClientPoRow[], k: string | null | undefined): ClientPoRow[] => ((PLATFORM_KEYS as string[]).includes(k ?? '') ? rows.filter((r) => r.platform === k) : rows);
 
 /** The totals above a client's list (cancelled POs left out). */
 export function clientTotals(rows: ClientPoRow[]) {

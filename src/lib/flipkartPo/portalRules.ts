@@ -8,7 +8,7 @@
  * saved is what was shown. No database, no network.
  */
 import { r2 } from '@/lib/retail/math';
-import { PLATFORMS, cleanPoNo, dueDate, moneyOf, type Invoice, type Platform, type PoLine, type Receipt } from './rules';
+import { PLATFORMS, PLATFORM_KEYS, cleanPoNo, dueDate, moneyOf, type Invoice, type Platform, type PoLine, type Receipt } from './rules';
 
 export interface PortalPo { platform: Platform; poNo: string; poDate: string | null; expiryDate: string | null; paymentDays: number | null; brand: string | null; location: string | null; value: number | null; units: number | null; file: string | null;
   /** from a portal export: the appointment day, the products, and whether it expired there with nothing received */ deliveryDate?: string | null; lines?: PoLine[]; expired?: boolean }
@@ -34,8 +34,8 @@ export function acceptPortal(answer: unknown): PortalFound {
   const pos = new Map<string, PortalPo>();
   for (const p of list(x.purchase_orders ?? x.pos)) {
     const poNo = poNoOf(p.po_number ?? p.poNo), by = p.issued_by ?? p.platform, days = p.payment_terms_days ?? p.paymentDays;
-    if (!poNo || (by !== 'FLIPKART' && by !== 'BLINKIT') || pos.has(poNo)) continue;
-    pos.set(poNo, { platform: by, poNo, poDate: isDay(p.po_date ?? p.poDate) ? ((p.po_date ?? p.poDate) as string) : null, expiryDate: isDay(p.expiry_date ?? p.expiryDate) ? ((p.expiry_date ?? p.expiryDate) as string) : null,
+    if (!poNo || !(PLATFORM_KEYS as unknown[]).includes(by) || pos.has(poNo)) continue;
+    pos.set(poNo, { platform: by as Platform, poNo, poDate: isDay(p.po_date ?? p.poDate) ? ((p.po_date ?? p.poDate) as string) : null, expiryDate: isDay(p.expiry_date ?? p.expiryDate) ? ((p.expiry_date ?? p.expiryDate) as string) : null,
       paymentDays: typeof days === 'number' && Number.isInteger(days) && days >= 1 && days <= 180 ? days : null, brand: str(p.brand, 80), location: str(p.delivery_location ?? p.location, 200),
       value: amount(p.total_value ?? p.value), units: amount(p.total_units ?? p.units), file: str(p.file_name ?? p.file, 200),
       deliveryDate: isDay(p.deliveryDate) ? p.deliveryDate : null, expired: p.expired === true,

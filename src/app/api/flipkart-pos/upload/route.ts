@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
   const clientId = String(form?.get('clientId') ?? '') || null;
   try {
     const data = await addUploadedPos(files, user, clientId);
-    if (!data.added.length && !data.known.length) return bad('No Flipkart Minutes or Blinkit PO was found in the file. Check it is the PO itself, or add the PO by hand.', 422);
+    if (!data.added.length && !data.known.length) return bad('No Blinkit, Flipkart Minutes or First Club PO was found in the file. Check it is the PO itself, or add the PO by hand.', 422);
     return NextResponse.json({ data: { ...data, added: data.added.map(view) } });
   } catch (e) { return e instanceof PoError ? bad(e.message, e.status) : failure(e); }
 }

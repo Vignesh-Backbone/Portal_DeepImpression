@@ -13,7 +13,7 @@ import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/utils';
 import {
-  PLATFORMS, PLATFORM_KEYS, STAGES, STAGE_LABEL, WASEEM, WA_KIND_LABEL, byMonth, cleanPoNo, clientFor, daysLate, dueDate, escalationMail, invStage, moneyOf, platformOf, poMoney, stageOf, summary, type Invoice, type Platform, type PoFacts, type PoLine, type Stage, type WaKind, type WaRead,
+  PLATFORMS, PLATFORM_KEYS, STAGES, STAGE_LABEL, WASEEM, WA_KIND_LABEL, byMonth, cleanPoNo, clientFor, daysLate, dueDate, escalationMail, invStage, moneyOf, platformOf, poMoney, raisedAt, stageOf, summary, type Invoice, type Platform, type PoFacts, type PoLine, type Stage, type WaKind, type WaRead,
 } from '@/lib/flipkartPo/rules';
 
 interface Po extends PoFacts {
@@ -135,7 +135,7 @@ function FlipkartPos({ client, inline }: { client?: Of; inline?: boolean }) {
         <div>
           <Title className={cn(inside ? 'text-base' : 'text-xl', 'font-semibold', strong)}>Marketplace POs</Title>
           <p className={cn('text-sm', muted)}>
-            Flipkart Minutes and Blinkit. PO → delivery date → invoice → GRN and slip against the invoice → payment due 30 days after the GRN → paid, or escalated.{' '}
+            Blinkit, Flipkart Minutes and First Club. PO → delivery date → invoice → GRN and slip against the invoice → payment due 30 days after the GRN → paid, or escalated.{' '}
             {data.mail.connected ? data.mail.last ? `Mail last checked ${when(data.mail.last.at)}${data.mail.last.errors ? `, ${data.mail.last.errors} could not be read` : ''}.` : 'Mail not checked yet.' : 'The info@ mailbox is not connected: add POs by hand.'}
           </p>
         </div>
@@ -212,7 +212,7 @@ function PortalUpload({ clientId, onClose, onSaved }: { clientId?: string; onClo
     <Dialog title="Upload portal files" onClose={onClose} wide>
       {!read ? (
         <div className="space-y-4">
-          <p className={cn('text-sm', muted)}>Pick what you downloaded from the Blinkit or Flipkart Minutes portal: the PO list or PO files, the GRN report, the payment advice. PDF, Excel, CSV or a screenshot, up to 5 files. Desk reads them and shows you every entry before anything is saved.</p>
+          <p className={cn('text-sm', muted)}>Pick what you downloaded from the Blinkit, Flipkart Minutes or First Club portal: the PO list or PO files, the GRN report, the payment advice. PDF, Excel, CSV or a screenshot, up to 5 files. Desk reads them and shows you every entry before anything is saved.</p>
           <label className={cn(ghost, 'cursor-pointer')}><Upload className="h-4 w-4" /> Choose files
             <input type="file" multiple accept=".pdf,.xlsx,.xls,.csv,image/*" className="sr-only" disabled={!!busy} onChange={(e) => { setFiles(Array.from(e.target.files ?? []).slice(0, 5)); e.target.value = ''; }} />
           </label>
@@ -436,20 +436,23 @@ function Board({ pos, clients, onOpen, of }: { pos: Po[]; clients: Data['clients
   };
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Marketplace">
+        {([['', 'All platforms'], ...PLATFORM_KEYS.map((k) => [k, PLATFORMS[k].name])] as [string, string][]).map(([k, name]) => { const n = pos.filter((p) => (!brand || p.brandName === brand) && (!k || platformOf(p.platform) === k)).length; return (
+          <button key={k || 'all'} onClick={() => setPlatform(k)} aria-pressed={platform === k} className={cn('rounded-full border px-4 py-1.5 text-sm font-medium', platform === k ? 'border-brand bg-brand text-white' : cn(card, 'hover:border-brand', strong))}>{name}<span className="ml-1.5 font-normal opacity-70">{n}</span></button>
+        ); })}
+      </div>
+      {/* four across at most, so a full rupee figure fits on one line */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {tiles.map((t) => (
-          <button key={t.k} onClick={() => setFilter(t.k)} aria-pressed={filter === t.k} className={cn(card, 'p-4 text-left hover:border-brand', filter === t.k && 'border-brand ring-1 ring-brand')}>
+          <button key={t.k} onClick={() => setFilter(t.k)} aria-pressed={filter === t.k} className={cn(card, 'min-w-0 p-4 text-left hover:border-brand', filter === t.k && 'border-brand ring-1 ring-brand')}>
             <span className={cn('block text-xs', muted)}>{t.l}</span>
-            <span className={cn('mt-1 block text-xl font-semibold tabular-nums', t.bad ? 'text-red-600 dark:text-red-400' : strong)}>{t.v}</span>
+            <span className={cn('mt-1 block whitespace-nowrap text-base font-semibold tabular-nums sm:text-xl', t.bad ? 'text-red-600 dark:text-red-400' : strong)}>{t.v}</span>
             <span className={cn('block text-xs', muted)}>{t.n}</span>
           </button>
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <input className={cn(input, 'max-w-56')} placeholder="PO, invoice, brand or warehouse" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select className={cn(input, 'max-w-44')} aria-label="Marketplace" value={platform} onChange={(e) => setPlatform(e.target.value)}>
-          <option value="">All marketplaces</option>{PLATFORM_KEYS.map((k) => <option key={k} value={k}>{PLATFORMS[k].name}</option>)}
-        </select>
         {!of && <select className={cn(input, 'max-w-52')} aria-label="Brand" value={brand} onChange={(e) => setBrand(e.target.value)}>
           <option value="">All brands</option>{[...new Set([...pos.map((p) => p.brandName), ...(brand ? [brand] : [])])].sort().map((b) => <option key={b}>{b}</option>)}
         </select>}
@@ -735,14 +738,14 @@ function InvoiceCard({ p, i, contacts, busy, run }: { p: Po; i: Invoice; contact
               <Field l="UTR"><input className={input} value={pay.utr} onChange={(e) => setPay({ ...pay, utr: e.target.value })} /></Field>
               <Field l="Note"><input className={input} value={pay.note} onChange={(e) => setPay({ ...pay, note: e.target.value })} /></Field>
               {short && <label className={cn('flex items-center gap-2 text-sm sm:col-span-2', strong)}><input type="checkbox" checked={pay.settles} onChange={(e) => setPay({ ...pay, settles: e.target.checked })} /> {on.short} deducted the rest ({rs(Math.round((m.outstanding - Number(pay.amount)) * 100) / 100)}). Close this invoice.</label>}
-              <div className="flex flex-wrap gap-2 sm:col-span-2"><button className={primary} disabled={busy}>Save payment</button>{canEscalate && mode !== 'escalate' && <button type="button" className={ghost} onClick={() => setMode('escalate')}><Send className="h-4 w-4" /> {byMail ? (i.escalation?.count ? 'Escalate again' : 'Escalate to Flipkart Minutes') : i.escalation?.count ? 'Raised with Blinkit again' : 'Raised with Blinkit'}</button>}</div>
+              <div className="flex flex-wrap gap-2 sm:col-span-2"><button className={primary} disabled={busy}>Save payment</button>{canEscalate && mode !== 'escalate' && <button type="button" className={ghost} onClick={() => setMode('escalate')}><Send className="h-4 w-4" /> {byMail ? (i.escalation?.count ? 'Escalate again' : 'Escalate to Flipkart Minutes') : `Raised with ${on.short}${i.escalation?.count ? ' again' : ''}`}</button>}</div>
             </form>
           )}
-          {i.escalation?.at && <p className={cn('mt-3 text-xs', muted)}>{byMail ? 'Escalated' : 'Raised'} {when(i.escalation.at)} by {i.escalation.by} {byMail ? 'to' : 'on the'} {i.escalation.to.join(', ')}{i.escalation.count > 1 && ` (${i.escalation.count} times)`}</p>}
+          {i.escalation?.at && <p className={cn('mt-3 text-xs', muted)}>{byMail ? 'Escalated' : 'Raised'} {when(i.escalation.at)} by {i.escalation.by} {byMail ? `to ${i.escalation.to.join(', ')}` : raisedAt(i.escalation.to.join(', '))}{i.escalation.count > 1 && ` (${i.escalation.count} times)`}</p>}
           {mode === 'escalate' && canEscalate && !byMail && (
             <div className="mt-3 space-y-3 rounded-lg border border-red-200 p-3 dark:border-red-500/30">
-              <p className={cn('text-sm', strong)}>Blinkit takes payment queries only on its Partners Biz portal, not by mail.<span className={cn('block text-xs', muted)}>Raise a payment query there for PO {p.poNo}, invoice {i.no} ({rs(m.outstanding)} pending, due {day(i.dueOn)}), then mark it here. Desk sends nothing to Blinkit.</span></p>
-              <div className="flex gap-2"><button className={primary} disabled={busy} onClick={() => void act({ action: 'escalate', invoiceId: i.id }, 'Marked as raised with Blinkit')}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} I have raised it on the portal</button><button className={ghost} onClick={() => setMode(null)}>Not now</button></div>
+              <p className={cn('text-sm', strong)}>{platformOf(p.platform) === 'BLINKIT' ? 'Blinkit takes payment queries only on its Partners Biz portal, not by mail.' : `Raise this payment ${raisedAt(on.raise)}.`}<span className={cn('block text-xs', muted)}>Raise it {platformOf(p.platform) === 'BLINKIT' ? 'there' : 'with them'} for PO {p.poNo}, invoice {i.no} ({rs(m.outstanding)} pending, due {day(i.dueOn)}), then mark it here. Desk sends nothing to {on.short}.</span></p>
+              <div className="flex gap-2"><button className={primary} disabled={busy} onClick={() => void act({ action: 'escalate', invoiceId: i.id }, `Marked as raised with ${on.short}`)}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} I have raised it</button><button className={ghost} onClick={() => setMode(null)}>Not now</button></div>
             </div>
           )}
           {mode === 'escalate' && mail && (
@@ -780,7 +783,7 @@ function Contacts({ s, onClose, onSaved }: { s: PoSettings; onClose: () => void;
         <Field l="Flipkart Minutes emails, one per line"><textarea rows={4} disabled={!may} className={input} value={list} onChange={(e) => setList(e.target.value)} /></Field>
         <label className={cn('flex items-start gap-2 text-sm', strong)}><input type="checkbox" className="mt-1" disabled={!may || !contacts.length} checked={auto && contacts.length > 0} onChange={(e) => setAuto(e.target.checked)} />
           <span>Send the escalation by itself, two days after the due date<span className={cn('block text-xs', muted)}>Off: Afaq and Waseem are reminded, and one of them presses Escalate.</span></span></label>
-        <p className={cn('text-xs', muted)}>Blinkit needs no contact here: its payment queries are raised on the Partners Biz portal, and Afaq and Waseem are reminded to do it.</p>
+        <p className={cn('text-xs', muted)}>Blinkit and First Club need no contact here: a Blinkit payment query is raised on the Partners Biz portal and a First Club one with its team, and Afaq and Waseem are reminded to do it.</p>
         {may ? <button className={primary} disabled={busy}>Save</button> : <p className={cn('text-sm', muted)}>Only an admin or Waseem can change this.</p>}
         {s.updatedByName && <p className={cn('text-xs', muted)}>Last changed by {s.updatedByName}</p>}
       </form>

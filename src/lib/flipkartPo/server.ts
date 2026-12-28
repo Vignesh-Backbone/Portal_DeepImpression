@@ -10,7 +10,7 @@ import { sendEmail } from '@/lib/mailer';
 import { createNotification } from '@/lib/notifications';
 import { CASE_MAILBOX } from '@/lib/caseMail';
 import { arr, istToday, json, obj } from '@/lib/retail/server';
-import { PLATFORMS, PO_PEOPLE, WASEEM, clientFor, escalationMail, invStage, platformOf, type Grn, type Invoice, type Platform, type PoFacts, type Receipt } from './rules';
+import { PLATFORMS, PO_PEOPLE, WASEEM, clientFor, escalationMail, invStage, platformOf, raisedAt, type Grn, type Invoice, type Platform, type PoFacts, type Receipt } from './rules';
 
 export class PoError extends Error { constructor(message: string, public status = 400) { super(message); } }
 export const bad = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
@@ -79,7 +79,6 @@ export async function savePoFile(p: { poNo: string; poDate: string; platform?: s
 
 // ── Settings and escalation ──────────────────────────────────────────────────
 
-export const PORTAL = 'Blinkit Partners Biz portal';
 
 export async function poSettings() {
   return (await prisma.flipkartPoSettings.findUnique({ where: { id: 'singleton' } })) ?? { id: 'singleton', contacts: [] as string[], autoEscalate: false, updatedByName: null, updatedAt: new Date(0) };
@@ -98,7 +97,7 @@ export async function escalate(p: FlipkartPo, invoiceId: string, by: string): Pr
   if (p.cancelledAt || p.needsCheck || !['DUE', 'ESCALATE', 'ESCALATED'].includes(invStage(inv, today))) throw new PoError('This payment is not due, so there is nothing to escalate.');
   const at = new Date(), count = (inv.escalation?.count ?? 0) + 1;
   const mark = (to: string[]) => withInvoice(p, inv.id, { ...inv, escalatedAt: at.toISOString(), escalation: { at: at.toISOString(), by, to, count } });
-  if (PLATFORMS[facts.platform].escalation === 'PORTAL') return changePo(p, { invoices: mark([PORTAL]) }, by, `Invoice ${inv.no}: payment query raised on the ${PORTAL}`);
+  if (PLATFORMS[facts.platform].escalation === 'PORTAL') return changePo(p, { invoices: mark([PLATFORMS[facts.platform].raise]) }, by, `Invoice ${inv.no}: payment query raised ${raisedAt(PLATFORMS[facts.platform].raise)}`);
   const { contacts } = await poSettings();
   if (!contacts.length) throw new PoError('Add the Flipkart Minutes contacts first (Escalation contacts).');
   if (!process.env.SMTP_HOST) throw new PoError('Email is not set up in Desk.', 503);

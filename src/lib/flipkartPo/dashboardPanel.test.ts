@@ -30,6 +30,22 @@ describe('poPanelHtml', () => {
   });
 });
 
+describe('the platform chooser', () => {
+  const html = poPanelHtml(rows, totals, null);
+  it('offers all platforms, then Blinkit, Flipkart Minutes and First Club, with the count of POs', () => {
+    expect([...html.matchAll(/data-bbpo-pick="(\w+)" aria-pressed="(\w+)">([^<]+)<i>(\d+)</g)].map((m) => m.slice(1).join('|'))).toEqual(['ALL|true|All platforms|2', 'BLINKIT|false|Blinkit|1', 'FLIPKART|false|Flipkart Minutes|1', 'FIRSTCLUB|false|First Club|0']);
+  });
+  it('carries the figures of each platform, only the first set shown', () => {
+    expect([...html.matchAll(/data-bbpo-set="(\w+)"( hidden)?/g)].map((m) => `${m[1]}${m[2] ?? ''}`)).toEqual(['ALL', 'BLINKIT hidden', 'FLIPKART hidden', 'FIRSTCLUB hidden']);
+    expect(html.split('data-bbpo-set="BLINKIT"')[1].split('data-bbpo-set')[0]).toContain('₹66,925');
+    expect(html.split('data-bbpo-set="FIRSTCLUB"')[1].split('</div></div>')[0]).toContain('0 purchase orders');
+  });
+  it('marks each line with its platform', () => {
+    expect((html.match(/<tr[^>]*data-bbpo-p="BLINKIT"/g) ?? []).length).toBe(1);
+    expect((html.match(/<tr[^>]*data-bbpo-p="FLIPKART"/g) ?? []).length).toBe(1);
+  });
+});
+
 describe('withPoPanel', () => {
   it('adds the tab to an engine page and leaves any other page alone', () => {
     const page = '<html><head><title>x</title></head><body><div class="wrap"><div class="navrow"><button class="on">Sales</button></div></div></body></html>';

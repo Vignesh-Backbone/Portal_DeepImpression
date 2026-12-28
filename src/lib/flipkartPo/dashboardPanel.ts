@@ -7,7 +7,7 @@
  * and a panel that takes the place of the page's sections while it is open. It reads nothing of the page's own code.
  * Nothing here touches the network or the database.
  */
-import { PLATFORMS, type ClientPoRow } from './rules';
+import { PLATFORMS, PLATFORM_KEYS, clientTotals, type ClientPoRow } from './rules';
 
 type Totals = { pos: number; poValue: number; invoiced: number; grnValue: number; received: number; pending: number; overdue: number };
 
@@ -17,22 +17,32 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 const day = (iso: string | null | undefined) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? ''); return m ? `${Number(m[3])} ${MON[Number(m[2]) - 1]} ${m[1]}` : '—'; };
 const chip = (text: string, tone: string) => `<span class="bbpo-chip bbpo-${esc(tone)}">${esc(text)}</span>`;
 
-/** The panel's own HTML: six figures and one table, a line per invoice under its PO. */
+/**
+ * The panel's own HTML: a chooser of marketplaces (Vineeth, 28 Dec 2026: Blinkit, Flipkart Minutes and First Club, "give
+ * an option to choose between these platforms"), six figures and one table, a line per invoice under its PO. The figures
+ * of every choice are written into the page, so choosing needs no call.
+ */
 export function poPanelHtml(rows: ClientPoRow[], t: Totals, ordersHref: string | null): string {
-  const tiles: [string, string, string][] = [
-    ['Ordered', rs(t.poValue), `${t.pos} purchase order${t.pos === 1 ? '' : 's'}`], ['Invoiced', rs(t.invoiced), 'against the POs'], ['Received by the marketplace', rs(t.grnValue), 'GRN value'],
-    ['Paid to you', rs(t.received), 'so far'], ['Pending', rs(t.pending), 'on received goods'], ['Overdue', rs(t.overdue), 'past the due date'],
-  ];
+  const tilesOf = (key: string, x: Totals, shown: boolean) => {
+    const tiles: [string, string, string, boolean?][] = [
+      ['Ordered', rs(x.poValue), `${x.pos} purchase order${x.pos === 1 ? '' : 's'}`], ['Invoiced', rs(x.invoiced), 'against the POs'], ['Received by the marketplace', rs(x.grnValue), 'GRN value'],
+      ['Paid to you', rs(x.received), 'so far'], ['Pending', rs(x.pending), 'on received goods'], ['Overdue', rs(x.overdue), 'past the due date', x.overdue > 0],
+    ];
+    return `<div class="bbpo-tiles" data-bbpo-set="${key}"${shown ? '' : ' hidden'}>${tiles.map(([l, v, s, bad]) => `<div class="bbpo-tile${bad ? ' bbpo-bad' : ''}"><span>${esc(l)}</span><b>${v}</b><small>${esc(s)}</small></div>`).join('')}</div>`;
+  };
+  const picks = [['ALL', 'All platforms', rows.length] as const, ...PLATFORM_KEYS.map((k) => [k, PLATFORMS[k].name, rows.filter((r) => r.platform === k).length] as const)];
   const body = rows.map((r) => {
-    const head = `<tr class="bbpo-po"><td><strong>${esc(r.poNo)}</strong><small>${esc(PLATFORMS[r.platform].name)}</small></td><td>${day(r.poDate)}</td><td class="n">${rs(r.poValue)}</td><td>${day(r.deliveryDate)}</td>`;
+    const at = ` data-bbpo-p="${r.platform}"`;
+    const head = `<tr class="bbpo-po"${at}><td><strong>${esc(r.poNo)}</strong><small>${esc(PLATFORMS[r.platform].name)}</small></td><td>${day(r.poDate)}</td><td class="n">${rs(r.poValue)}</td><td>${day(r.deliveryDate)}</td>`;
     if (!r.invoices.length) return `${head}<td colspan="6" class="bbpo-none">No invoice yet</td><td>${chip(r.status, r.tone)}</td></tr>`;
-    return r.invoices.map((i, n) => `${n ? '<tr><td colspan="4"></td>' : head}<td>${esc(i.no)}<small>${day(i.date)}</small></td><td class="n">${rs(i.value)}</td><td>${i.grnDate ? `${day(i.grnDate)}${i.grnNo ? `<small>${esc(i.grnNo)}</small>` : ''}` : '—'}</td><td class="n">${rs(i.grnValue)}</td><td>${day(i.dueOn)}</td><td class="n">${rs(i.received)}${i.pending > 0 ? `<small>${rs(i.pending)} pending</small>` : ''}</td><td>${chip(i.status, i.tone)}</td></tr>`).join('');
+    return r.invoices.map((i, n) => `${n ? `<tr${at}><td colspan="4"></td>` : head}<td>${esc(i.no)}<small>${day(i.date)}</small></td><td class="n">${rs(i.value)}</td><td>${i.grnDate ? `${day(i.grnDate)}${i.grnNo ? `<small>${esc(i.grnNo)}</small>` : ''}` : '—'}</td><td class="n">${rs(i.grnValue)}</td><td>${day(i.dueOn)}</td><td class="n">${rs(i.received)}${i.pending > 0 ? `<small>${rs(i.pending)} pending</small>` : ''}</td><td>${chip(i.status, i.tone)}</td></tr>`).join('');
   }).join('');
   return `<div id="bbpo" class="bbpo" hidden>
-<div class="bbpo-top"><h2>Purchase orders to payment</h2><span>Flipkart Minutes and Blinkit: each PO, its delivery, the invoice, the GRN, the payment due date and what has been paid.</span>${ordersHref ? `<a href="${esc(ordersHref)}">Open the Orders page</a>` : ''}</div>
-<div class="bbpo-tiles">${tiles.map(([l, v, s]) => `<div class="bbpo-tile"><span>${esc(l)}</span><b>${v}</b><small>${esc(s)}</small></div>`).join('')}</div>
-${rows.length ? `<div class="bbpo-card"><table><thead><tr><th>PO</th><th>PO date</th><th class="n">PO value</th><th>Delivery</th><th>Invoice</th><th class="n">Invoice value</th><th>GRN</th><th class="n">GRN value</th><th>Payment due</th><th class="n">Paid</th><th>Status</th></tr></thead><tbody>${body}</tbody></table></div>`
-    : '<div class="bbpo-card bbpo-none">No purchase order yet. Each one shows here once the team has checked it.</div>'}
+<div class="bbpo-top"><h2>Purchase orders to payment</h2><span>Each PO, its delivery, the invoice, the GRN, the payment due date and what has been paid.</span>${ordersHref ? `<a href="${esc(ordersHref)}">Open the Orders page</a>` : ''}</div>
+<div class="bbpo-pick" role="group" aria-label="Platform">${picks.map(([k, name, n]) => `<button type="button" data-bbpo-pick="${k}" aria-pressed="${k === 'ALL'}">${esc(name)}<i>${n}</i></button>`).join('')}</div>
+${tilesOf('ALL', t, true)}${PLATFORM_KEYS.map((k) => tilesOf(k, clientTotals(rows.filter((r) => r.platform === k)), false)).join('')}
+${rows.length ? `<div class="bbpo-card" data-bbpo-table><table><thead><tr><th>PO</th><th>PO date</th><th class="n">PO value</th><th>Delivery</th><th>Invoice</th><th class="n">Invoice value</th><th>GRN</th><th class="n">GRN value</th><th>Payment due</th><th class="n">Paid</th><th>Status</th></tr></thead><tbody>${body}</tbody></table></div>` : ''}
+<div class="bbpo-card bbpo-none" data-bbpo-empty${rows.length ? ' hidden' : ''}>No purchase order yet. Each one shows here once the team has checked it.</div>
 </div>`;
 }
 
@@ -44,10 +54,17 @@ const CSS = `<style>
 .bbpo-top h2{margin:0;font-size:17px;color:var(--bb-blue,#2B236C)}
 .bbpo-top span{font-size:12px;color:var(--text-3,#6b6788);flex:1;min-width:220px}
 .bbpo-top a{font-size:13px;font-weight:600;color:var(--bb-blue,#2B236C)}
-.bbpo-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.bbpo-pick{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+.bbpo-pick button{font:inherit;font-size:13px;font-weight:600;cursor:pointer;border:1px solid var(--line,#e3e1ef);background:var(--surface,#fff);color:var(--bb-blue,#2B236C);border-radius:999px;padding:6px 14px}
+.bbpo-pick button[aria-pressed=true]{background:var(--bb-blue,#2B236C);border-color:var(--bb-blue,#2B236C);color:#fff}
+.bbpo-pick i{font-style:normal;font-weight:500;opacity:.7;margin-left:6px}
+.bbpo-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:12px 0}
+.bbpo-tiles[hidden],.bbpo [hidden]{display:none}
 .bbpo-tile{background:var(--surface,#fff);border:1px solid var(--line,#e3e1ef);border-top:3px solid var(--bb-orange,#f2a93b);border-radius:12px;padding:12px 14px}
 .bbpo-tile span{display:block;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text-3,#6b6788)}
-.bbpo-tile b{display:block;font-size:20px;margin:4px 0 2px;color:var(--bb-blue,#2B236C)}
+.bbpo-tile{min-width:0}
+.bbpo-tile b{display:block;font-size:clamp(17px,1.6vw,22px);line-height:1.25;margin:4px 0 2px;color:var(--bb-blue,#2B236C);white-space:nowrap;font-variant-numeric:tabular-nums}
+.bbpo-bad b{color:#b42318}
 .bbpo-tile small,.bbpo td small{display:block;font-size:11px;color:var(--text-3,#6b6788)}
 .bbpo-card{background:var(--surface,#fff);border:1px solid var(--line,#e3e1ef);border-radius:12px;padding:6px 10px;overflow-x:auto}
 .bbpo table{width:100%;border-collapse:collapse;font-size:13px}
@@ -80,6 +97,12 @@ was=own.filter(function(o){return o.className===onCls&&onCls!==offCls;})[0]||nul
 function close(){if(panel.hidden)return;hidden.forEach(function(x){x.classList.remove('bbpo-hide');});hidden=[];panel.hidden=true;b.className=offCls;if(was)was.className=onCls;was=null;}
 b.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();open();});
 own.forEach(function(o){o.addEventListener('click',close,true);});
+var picks=[].slice.call(panel.querySelectorAll('[data-bbpo-pick]')),tbl=panel.querySelector('[data-bbpo-table]'),none=panel.querySelector('[data-bbpo-empty]');
+function pick(k){var n=0;picks.forEach(function(x){x.setAttribute('aria-pressed',String(x.getAttribute('data-bbpo-pick')===k));});
+[].slice.call(panel.querySelectorAll('[data-bbpo-set]')).forEach(function(x){x.hidden=x.getAttribute('data-bbpo-set')!==k;});
+[].slice.call(panel.querySelectorAll('tr[data-bbpo-p]')).forEach(function(x){var on=k==='ALL'||x.getAttribute('data-bbpo-p')===k;x.hidden=!on;if(on)n++;});
+if(tbl)tbl.hidden=!n;if(none){none.hidden=!!n;if(!n){var b=picks.filter(function(x){return x.getAttribute('data-bbpo-pick')===k;})[0];none.textContent=k==='ALL'||!b?'No purchase order yet. Each one shows here once the team has checked it.':'No '+b.firstChild.nodeValue+' purchase order yet. Each one shows here once the team has checked it.';}}}
+picks.forEach(function(x){x.addEventListener('click',function(){pick(x.getAttribute('data-bbpo-pick'));});});
 if(location.hash==='#orders')open();
 })();</script>`;
 

@@ -28,7 +28,7 @@ const SCHEMA = {
     grn_number: text, grn_date: text, grn_value: number,
   },
 };
-const SYSTEM = `You read one photo or PDF shared in a WhatsApp group of an Indian brand that supplies quick-commerce marketplaces (Blinkit, Flipkart Minutes), and say what document it is.
+const SYSTEM = `You read one photo or PDF shared in a WhatsApp group of an Indian brand that supplies quick-commerce marketplaces (Blinkit, Flipkart Minutes, First Club), and say what document it is.
 kind: INVOICE is a tax invoice the brand raised on the marketplace. GRN is the marketplace's goods received note or receiving report. POD is a delivery proof: an invoice or challan copy with the warehouse's receiving stamp or signature, a gate entry or an appointment slip. PO is the marketplace's purchase order itself. Anything else (a product photo, a screenshot of a chat, a label) is OTHER. A stamped invoice copy is POD, but still report its invoice fields.
 po_number is the marketplace's purchase order number as printed on the document. invoice_value is the invoice's grand total in rupees including tax; units is its total quantity. grn_value is the value the marketplace accepted on the GRN. Dates are YYYY-MM-DD; Indian documents write the day first.
 Use null for anything the document does not show clearly. Never work out or guess a number, a date or an amount: a wrong figure is worse than none.

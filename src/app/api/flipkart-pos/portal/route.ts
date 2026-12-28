@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ data: { steps: out.steps, saved: out.saved.map(view) } });
     }
     const found = await readPortal(files);
-    if (!found.pos.length && !found.supplies.length && !found.payments.length) return bad('No Flipkart Minutes or Blinkit PO, invoice, GRN or payment was found in the files.', 422);
+    if (!found.pos.length && !found.supplies.length && !found.payments.length) return bad('No Blinkit, Flipkart Minutes or First Club PO, invoice, GRN or payment was found in the files.', 422);
     return NextResponse.json({ data: { found, steps: await previewPortal(found, clientId, user.name) } });
   } catch (e) { return e instanceof PoError ? bad(e.message, e.status) : failure(e); }
 }
