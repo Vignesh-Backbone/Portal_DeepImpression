@@ -21,6 +21,7 @@ import { MARKET, blankPageFor, buildPage, deltaFile, lastDay, pageFileName, spli
 import { flipkartTabs, rawFile, widenToCells, type Parsed } from '@/lib/flipkartRaw';
 import { bbFile, bigbasketTabs, type BbParsed } from '@/lib/bigbasketRaw';
 import { blinkitTabs, withQuickCommerce, type BlinkitParsed } from '@/lib/blinkitRaw';
+import { SKU_HEAD, daysOfFiles, loadSpFeeds, loadSpStock, overlayRows, recordsOf, toTab, type SpFeed } from '@/lib/amazon/sp/brandFeed';
 
 const API = 'https://www.googleapis.com/drive/v3';
 const NAME = /^(.+)_delta_(\d{4}-\d{2}-\d{2})(_kam)?\.json$/;
@@ -166,8 +167,25 @@ async function loadRows(today: string, weeks: number, fresh: boolean): Promise<R
   });
   const boat = await boatRows(weeks * 7).catch(() => { unreadable.push(BOAT_DATA_FILE); return [] as DeltaRow[]; });
   const blinkit = await blinkitDeltas().catch(() => { unreadable.push('Blinkit reports'); return [] as DeltaRow[]; });
-  cache = { at: Date.now(), today, weeks, rows: [...rows.filter((r): r is DeltaRow => !!r), ...boat, ...blinkit], files: wanted.length + (boat.length ? 1 : 0) + blinkit.length, unreadable };
+  const read = rows.filter((r): r is DeltaRow => !!r);
+  // accounts connected to Desk: their sales, units and orders come from Desk's own Amazon data, laid over the files
+  const own = await spRows(read, today, weeks).catch(() => [] as DeltaRow[]);
+  cache = { at: Date.now(), today, weeks, rows: [...read, ...own, ...boat, ...blinkit], files: wanted.length + (boat.length ? 1 : 0) + blinkit.length, unreadable };
   return cache;
+}
+
+/** One extra "file" per connected brand: Desk's own sales for the days it covers, with the ads and profit of the files' lines. */
+async function spRows(read: DeltaRow[], today: string, weeks: number): Promise<DeltaRow[]> {
+  const feeds = await loadSpFeeds(shiftDay(today, -(weeks * 7 + 10)), today);
+  const bySlug = new Map<string, SpFeed[]>();
+  for (const f of feeds) bySlug.set(f.slug, [...(bySlug.get(f.slug) ?? []), f]);
+  const out: DeltaRow[] = [];
+  for (const [slug, fs] of bySlug) {
+    const files = read.filter((r) => r.brand === slug && r.kind === 'sales').sort((a, b) => a.runDate.localeCompare(b.runDate) || (a.stamp ?? '').localeCompare(b.stamp ?? ''));
+    const tab = toTab(SKU_HEAD, overlayRows(recordsOf(files.map((f) => f.tabs)).rows, fs));
+    if (tab && tab.length > 1) out.push({ brand: slug, kind: 'sales', runDate: today, tabs: { DB_SkuDaily: tab }, stamp: '9999-12-31T00:00:00.000Z' });
+  }
+  return out;
 }
 
 /** Every brand for the period asked for. `only` keeps the brands a person may see (and their alerts). */
@@ -252,6 +270,8 @@ export async function loadAmazonStock(fresh = false): Promise<Map<string, Map<st
       if ([...stock.values()].some((v) => v > 0)) byBrand.set(f.brand, stock);   // all zeros means the file carries no real stock figure
     } catch { /* a file that cannot be read simply gives no stock figures */ }
   });
+  // a brand whose seller account is connected to Desk: the count Desk read from Amazon itself takes the file's place
+  for (const [slug, stock] of await loadSpStock(istDayKey()).catch(() => new Map<string, Map<string, number>>())) byBrand.set(slug, stock);
   stockCache = { at: Date.now(), byBrand };
   return byBrand;
 }
@@ -427,6 +447,13 @@ async function deltaTabs(slug: string, since: string): Promise<{ files: Tabs[]; 
   const files = (await inBatches(found.slice(-240), 12, async (f): Promise<Tabs | null> => {
     try { return ((JSON.parse(await download(f.id)) as { tabs?: Tabs }).tabs) ?? null; } catch { return null; }
   })).filter((t): t is Tabs => !!t);
+  // a brand connected to Desk: its own sales for the days these files hold (and any day after them), with the files' ads and profit
+  const feeds = await loadSpFeeds(shiftDay(since.slice(0, 10), -8), istDayKey(), slug).catch(() => [] as SpFeed[]);
+  if (feeds.length) {
+    const { head, rows } = recordsOf(files);
+    const tab = toTab(head ?? SKU_HEAD, overlayRows(rows, daysOfFiles(feeds, rows)));
+    if (tab && tab.length > 1) files.push({ DB_SkuDaily: tab });
+  }
   return { files, newest: found.map((f) => f.modifiedTime).sort().pop() };
 }
 
