@@ -21,24 +21,18 @@ interface IdCardDockProps {
 }
 
 /**
- * The clip in the top bar (replaces the avatar menu). Click it and your full ID card
- * falls from the top of the screen on its lanyard. The first visit of the day drops it
- * automatically; "seen today" is saved only once it is put away.
+ * The clip in the top bar (replaces the avatar menu). Click it and your ID card opens
+ * in the middle of the screen. The first visit of the day opens it automatically;
+ * "seen today" is saved only once it is closed.
  */
 export function IdCardDock({ name, role, designation, avatarUrl, canPreview }: IdCardDockProps) {
   const [open, setOpen] = useState(false);
-  const [anchorX, setAnchorX] = useState<number | null>(null);
-  const clipRef = useRef<HTMLButtonElement>(null);
   const { isPreviewing } = useAuth();
   const funOn = useFunSetting();
   const today = useTodayAttendance(false);
   const active = !!today.data?.isActive;
 
-  const show = useCallback(() => {
-    const r = clipRef.current?.getBoundingClientRect();
-    setAnchorX(r ? r.left + r.width / 2 : null);
-    setOpen(true);
-  }, []);
+  const show = useCallback(() => setOpen(true), []);
   const close = useCallback(() => setOpen(false), []);
 
   // The once-a-day login drop
@@ -60,7 +54,6 @@ export function IdCardDock({ name, role, designation, avatarUrl, canPreview }: I
   return (
     <>
       <button
-        ref={clipRef}
         onClick={() => (open ? close() : show())}
         aria-expanded={open}
         aria-haspopup="dialog"
@@ -71,7 +64,7 @@ export function IdCardDock({ name, role, designation, avatarUrl, canPreview }: I
           <span className="text-sm font-medium leading-tight text-gray-900 dark:text-white">{name}</span>
           <span className="text-xs capitalize leading-tight text-gray-400 dark:text-violet-300/60">{role.toLowerCase()}</span>
         </div>
-        <span className="relative flex origin-top flex-col items-center transition-transform duration-300 group-hover:rotate-[6deg]">
+        <span className="relative flex flex-col items-center">
           <span aria-hidden className="-mt-1 h-2.5 w-2.5 rounded-t-[3px] bg-gradient-to-b from-violet-700 to-brand" />
           <span className="flex size-8 items-center justify-center overflow-hidden rounded-lg border border-brand/25 bg-brand-light text-[11px] font-semibold text-brand shadow-sm">
             {avatarUrl ? <img src={avatarUrl} alt="" className="size-full object-cover" /> : getInitials(name)}
@@ -82,7 +75,6 @@ export function IdCardDock({ name, role, designation, avatarUrl, canPreview }: I
 
       <HangingIdCard
         open={open}
-        anchorX={anchorX}
         onClose={close}
         name={name}
         role={role}
