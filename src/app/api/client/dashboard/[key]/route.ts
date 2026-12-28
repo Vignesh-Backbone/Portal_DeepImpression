@@ -4,6 +4,7 @@ import { clientViewer, dashboardsFor } from '@/lib/clientPortal/access';
 import { inRegions } from '@/lib/clientPortal/dashboards';
 import { commandCentreAccount, dashboardFiles, loadDashboardPage, loadMarketDashboard } from '@/lib/commandCentreDrive';
 import { withDownloads } from '@/lib/dashboardDownload';
+import { withLook } from '@/lib/dashboardLook';
 import { dashboardBeebiOn, withBeebi } from '@/lib/dashboardBeebi';
 import { MARKET_KEY, withBrandLogo } from '@/lib/marketDashboard';
 import { prisma } from '@/lib/prisma';
@@ -40,7 +41,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ key: stri
       const rows = (await prisma.flipkartPo.findMany({ where: { clientId: viewer.client.id }, orderBy: { poDate: 'desc' }, take: 500 })).map((p) => clientRow(factsOf(p), today)).filter((r): r is ClientPoRow => !!r);
       body = withPoPanel(body, rows, clientTotals(rows), `/client/orders${query}`);
     }
-    const withMenu = withDownloads(body,
+    const withMenu = withDownloads(withLook(body),
       dashboardFiles(key, `/api/client/dashboard/${key}`, query), `${viewer.client.name} ${label}`);
     // pilot: Ask Beebi for the clients named in BEEBI_DASHBOARD_CLIENTS
     const html = dashboardBeebiOn(viewer.client.name, process.env.BEEBI_DASHBOARD_CLIENTS, viewer.preview) ? withBeebi(withMenu, `/api/client/dashboard/${encodeURIComponent(key)}/ask${query}`, `${viewer.client.name} ${label}`) : withMenu;
