@@ -2,7 +2,7 @@
 
 import { useSession } from 'next-auth/react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MessageCircle, NotebookPen, Siren } from 'lucide-react';
+import { NotebookPen, Siren } from 'lucide-react';
 import { ESCALATION_LEAD_ID } from '@/lib/taskEscalation';
 import { seesTeamTasks } from '@/lib/seesAll';
 import { X, BadgeCheck, CalendarRange, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Gauge, Warehouse, Target, Trophy, LifeBuoy, type LucideIcon, Activity, Eye, ShoppingCart, Truck } from 'lucide-react';
@@ -63,7 +63,6 @@ const NAV_GROUPS: NavGroup[] = [
     { label: 'People Directory', href: '/hr', icon: Users },
   ] },
   { key: 'COMM', label: 'Communication', items: [
-    { label: 'Chat', href: '/chat', icon: MessageCircle },
     { label: 'Announcements', href: '/communication', icon: Megaphone },
   ] },
   // Sales Funnel: admins, and anyone an admin gave it to. Finance: only the owner and the people he named (see /api/finance/access)
