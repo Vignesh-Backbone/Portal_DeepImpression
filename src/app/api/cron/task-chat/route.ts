@@ -7,7 +7,7 @@ export const maxDuration = 60;
 /**
  * GET /api/cron/task-chat: five times a day (vercel.json): 10:00 IST, so the morning's messages are tasks as the day
  * begins, then half an hour after each mail scan. Reads the WhatsApp
- * brand-group messages n8n logs in the Mail Log sheet, and Desk chat, since the last run, and moves tasks forward
+ * brand-group messages n8n logs in the Mail Log sheet since the last run, and moves tasks forward
  * or makes new ones where the conversation shows it (rules in taskTalk.ts).
  */
 export async function GET(req: NextRequest) {
