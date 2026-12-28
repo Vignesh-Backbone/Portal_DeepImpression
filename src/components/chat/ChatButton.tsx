@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { MessageCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useChatUnread } from '@/hooks/useChat';
+import { hasChatPush, useChatUnread } from '@/hooks/useChat';
 import { chatAlertsToShow, type ChatAlert } from '@/lib/chat';
 
 const SEEN_KEY = 'desk-chat-alerted';
@@ -34,11 +34,6 @@ function chime() {
 }
 
 const body = (a: ChatAlert) => (a.kind === 'GROUP' ? `${a.author.split(' ')[0]}: ${a.text}` : a.text);
-
-/** This browser already gets the alert from the server (even with Desk closed), so the page need not send its own. */
-async function hasPush(): Promise<boolean> {
-  try { return !!(await (await navigator.serviceWorker?.getRegistration())?.pushManager.getSubscription()); } catch { return false; }
-}
 
 const SHOW_MS = 10_000;
 
@@ -77,7 +72,7 @@ export function ChatButton() {
     if (prefs?.popup !== false) setPops((was) => [...fresh, ...was.filter((w) => !fresh.some((f) => f.roomId === w.roomId))].slice(0, 3));
     if (prefs?.sound !== false) chime();
     if (prefs?.device !== false && !visible && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      void hasPush().then((pushed) => {
+      void hasChatPush().then((pushed) => {
         if (pushed) return;
         for (const a of fresh.slice(0, 3)) {
           try {

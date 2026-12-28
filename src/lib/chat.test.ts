@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatAlertsToShow, chatMembers, chatParts, directKey, roomTitle, taskIdsIn, taskTitleFrom } from './chat';
+import { CHAT_POLL_BADGE, CHAT_POLL_HIDDEN, chatAlertsToShow, chatBadgePoll, chatMembers, chatParts, directKey, roomTitle, taskIdsIn, taskTitleFrom } from './chat';
 
 describe('chat helpers', () => {
   it('gives two people one direct room whoever starts it', () => {
@@ -35,5 +35,15 @@ describe('chatAlertsToShow', () => {
     const seen = { r1: '2026-12-15T10:00:00Z', r2: '2026-12-15T10:01:00Z' };
     expect(chatAlertsToShow(latest, seen, 'r3').map((x) => x.roomId)).toEqual(['r2']);
     expect(chatAlertsToShow(latest, seen, null).map((x) => x.roomId)).toEqual(['r3', 'r2']);
+  });
+});
+
+describe('chatBadgePoll', () => {
+  it('checks often on the tab being looked at, slowly in the background, and not at all there when alerts are pushed', () => {
+    expect(chatBadgePoll(true, false)).toBe(CHAT_POLL_BADGE);
+    expect(chatBadgePoll(true, true)).toBe(CHAT_POLL_BADGE);
+    expect(chatBadgePoll(false, false)).toBe(CHAT_POLL_HIDDEN);
+    expect(chatBadgePoll(false, true)).toBe(false);
+    expect(CHAT_POLL_HIDDEN).toBeGreaterThan(CHAT_POLL_BADGE);
   });
 });
