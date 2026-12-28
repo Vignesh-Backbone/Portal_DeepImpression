@@ -53,7 +53,7 @@ export function stockOf(stock: StockIn[], listings: ListingIn[], sold: Map<strin
   let value = 0, unitsWithCost = 0;
   const out: StockLine[] = [...lines.values()].map(({ cost, costed, ...e }) => {
     const units = sold.get(e.key) ?? 0, perDay = units / span, daysLeft = perDay > 0 ? Math.floor(e.sellable / perDay) : null;
-    const state: StockState = perDay > 0 ? (e.sellable <= 0 ? 'out' : daysLeft! < LOW_DAYS ? 'low' : daysLeft! > HIGH_DAYS ? 'high' : 'ok') : e.sellable > 0 ? 'idle' : 'ok';
+    const state: StockState = perDay > 0 ? (e.sellable <= 0 ? 'out' : daysLeft! < LOW_DAYS ? 'low' : daysLeft! > HIGH_DAYS ? 'high' : 'ok') : 'idle';
     if (e.place === 'Amazon') { value += cost; unitsWithCost += costed; }
     return { ...e, name: names.get(e.key) ?? names.get(e.skus[0] ?? '') ?? null, sold: units, perDay: r2(perDay), daysLeft, state, value: costed > 0 && costed === e.sellable ? r2(cost) : null };
   }).filter((l) => l.sellable || l.inbound || l.reserved || l.unsellable || l.sold);
@@ -72,6 +72,8 @@ export function stockOf(stock: StockIn[], listings: ListingIn[], sold: Map<strin
 // ── Reimbursements ────────────────────────────────────────────────────────────
 
 const WHY: [RegExp, string][] = [
+  // in a payout REVERSAL_REIMBURSEMENT is money in (a refund Amazon made good); the list's Reimbursement_Reversal and a clawback are money out
+  [/^reversal reimbursement/, 'Customer refunded, item not returned in sellable condition'],
   [/revers|clawback/, 'Reimbursement taken back by Amazon'],
   [/lost.*inbound|inbound.*(lost|missing)|missing from inbound/, 'Lost on the way into Amazon'],
   [/lost.*(outbound|carrier)|(outbound|carrier).*lost|lost packages/, 'Lost in delivery to a customer'],

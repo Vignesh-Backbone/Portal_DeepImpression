@@ -19,6 +19,7 @@ describe('stock against sales', () => {
     expect(line('A1')).toMatchObject({ sellable: 100, inbound: 500, perDay: 10, daysLeft: 10, state: 'low', name: 'Banana chips 400g' });
     expect(line('A2')).toMatchObject({ perDay: 1, daysLeft: 400, state: 'high', unsellable: 7 });
     expect(line('A4')).toMatchObject({ sold: 0, daysLeft: null, state: 'idle' });
+    expect(stockOf([st('S9', 'A9', 0, { unsellable: 4 })], [], new Map(), 30).lines[0].state).toBe('idle'); // nothing to sell and no sales is not "enough"
     expect(line('A6')).toMatchObject({ sellable: 150, skus: ['S6a', 'S6b'], daysLeft: 50, state: 'ok' }); // two SKUs of one product add up
   });
 
@@ -47,7 +48,10 @@ describe('reimbursements', () => {
     expect(plainWhy('MISSING_FROM_INBOUND')).toBe('Lost on the way into Amazon');
     expect(plainWhy('Lost_Inbound')).toBe('Lost on the way into Amazon');
     expect(plainWhy('CustomerReturn')).toBe('Customer refunded, item not returned in sellable condition');
-    expect(plainWhy('REVERSAL_REIMBURSEMENT')).toBe('Reimbursement taken back by Amazon');
+    expect(plainWhy('REVERSAL_REIMBURSEMENT')).toBe('Customer refunded, item not returned in sellable condition');
+    expect(plainWhy('Reimbursement_Reversal')).toBe('Reimbursement taken back by Amazon');
+    expect(plainWhy('COMPENSATED_CLAWBACK')).toBe('Reimbursement taken back by Amazon');
+    expect(plainWhy('Reimbursement for Lost packages')).toBe('Lost in delivery to a customer');
     expect(plainWhy('FREE_REPLACEMENT_REFUND_ITEMS')).toBe('Replacement sent to a customer');
     expect(plainWhy('Some_New_Code')).toBe('Some new code');
     expect(plainWhy('')).toBe('Other');
@@ -58,7 +62,7 @@ describe('reimbursements', () => {
     const cases = [c('2026-12-10', 'Lost_Warehouse', 'S1', 900, 3), c('2026-12-12', 'Damaged_Warehouse', 'S2', 0, 0, 2), c('2026-12-14', 'CustomerReturn', 'S1', 250, 1)];
     const older = c('2026-11-20', 'Lost_Warehouse', 'S3', 400, 9);
     const r = reimburseOf(
-      [{ sku: 'S1', description: 'WAREHOUSE_LOST', amount: 900 }, { sku: 'S1', description: 'REVERSAL_REIMBURSEMENT', amount: -300 }, { sku: 'S9', description: 'WAREHOUSE_DAMAGE', amount: 120.5 }],
+      [{ sku: 'S1', description: 'WAREHOUSE_LOST', amount: 900 }, { sku: 'S1', description: 'COMPENSATED_CLAWBACK', amount: -300 }, { sku: 'S9', description: 'WAREHOUSE_DAMAGE', amount: 120.5 }],
       cases,
       [{ month: '2026-11', sku: 'S1', asin: 'A1', lost: 4, found: 1, damaged: 0, disposed: 0 }, { month: '2026-12', sku: 'S1', asin: 'A1', lost: 6, found: 0, damaged: 1, disposed: 0 },
         { month: '2026-12', sku: 'S2', asin: 'A2', lost: 0, found: 0, damaged: 2, disposed: 5 }, { month: '2026-12', sku: 'S3', asin: 'A3', lost: 2, found: 3, damaged: 0, disposed: 0 }],
@@ -118,6 +122,8 @@ describe('the two reports behind it', () => {
     const want = [{ month: '2026-12', sku: 'S1', asin: 'A1', lost: 3, found: 1, damaged: 1, disposed: 3 }]; // the damaged unit is counted once, where it left the sellable pile
     expect(parseLedger(parseTsv(tsv(head, ...lines)), '2026-12')).toEqual(want);
     const q = (l: string[]) => l.map((v) => `"${v.replace(/"/g, '""')}"`).join(',');
+    // what Amazon really sends: tabs, with every value in quotes
+    expect(parseLedger(parseTsv([head, ...lines].map((l) => l.map((v) => `"${v.replace(/"/g, '""')}"`).join('\t')).join('\n')), '2026-12')).toEqual(want);
     expect(parseLedger(parseTsv([head, ...lines].map(q).join('\n')), '2026-12')).toEqual(want);
   });
 

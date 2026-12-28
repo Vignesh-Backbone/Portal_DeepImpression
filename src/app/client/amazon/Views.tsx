@@ -174,7 +174,7 @@ export function Stock({ s, a, file }: { s: StockView; a: AmazonAccount; file: (k
             <tr key={l.key} className="border-t border-gray-100">
               <td className={td}><Product name={l.name} asin={l.asin} sku={l.skus.join(' / ')} />{l.place === 'Self-shipped' && <span className="block text-xs text-gray-500">You ship this yourself</span>}</td>
               <td className={`${td} ${num}`}>{count(l.sellable)}</td><td className={`${td} ${num}`}>{l.inbound ? count(l.inbound) : ''}</td><td className={`${td} ${num}`}>{l.reserved ? count(l.reserved) : ''}</td><td className={`${td} ${num}`}>{l.unsellable ? count(l.unsellable) : ''}</td>
-              <td className={`${td} ${num}`}>{l.perDay ? l.perDay.toFixed(l.perDay < 10 ? 1 : 0) : ''}</td><td className={`${td} ${num}`}>{l.daysLeft == null ? '' : l.daysLeft > 365 ? 'Over a year' : count(l.daysLeft)}</td>
+              <td className={`${td} ${num}`}>{!l.sold ? '' : l.perDay < 0.1 ? 'Under 0.1' : l.perDay.toFixed(l.perDay < 10 ? 1 : 0)}</td><td className={`${td} ${num}`}>{l.daysLeft == null ? '' : l.daysLeft > 365 ? 'Over a year' : count(l.daysLeft)}</td>
               <td className={td}><span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${STATE_STYLE[l.state]}`}>{l.state === 'high' ? `Over ${HIGH_DAYS} days of stock` : STOCK_STATES[l.state]}</span></td>
             </tr>))}</tbody>
         </table>

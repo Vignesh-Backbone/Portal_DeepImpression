@@ -64,7 +64,7 @@ const stockV: StockView = {
 const rc = (date: string, reason: string, sku: string, amount: number, qtyCash: number, qtyStock = 0, caseId: string | null = null) => ({ date, reimbursementId: `77${date.slice(8)}`, caseId, orderId: null, reason, sku, asin: sku === 'CHIPS-400' ? 'B0C1AAAAAA' : null, amount, qtyCash, qtyStock, qty: qtyCash + qtyStock });
 const backV = (o: Partial<ReimburseView> = {}): ReimburseView => ({
   ...reimburseOf(
-    [{ sku: 'CHIPS-400', description: 'WAREHOUSE_DAMAGE', amount: 798 }, { sku: 'CHIPS-400', description: 'WAREHOUSE_LOST', amount: 2394 }, { sku: 'MIX-200', description: 'REVERSAL_REIMBURSEMENT', amount: -299 }],
+    [{ sku: 'CHIPS-400', description: 'WAREHOUSE_DAMAGE', amount: 798 }, { sku: 'CHIPS-400', description: 'WAREHOUSE_LOST', amount: 2394 }, { sku: 'MIX-200', description: 'COMPENSATED_CLAWBACK', amount: -299 }],
     [rc('2026-12-18', 'Lost_Warehouse', 'CHIPS-400', 2394, 6), rc('2026-12-09', 'Damaged_Warehouse', 'CHIPS-400', 798, 2, 0, '15012345671'), rc('2026-12-03', 'CustomerReturn', 'MIX-200', 0, 0, 1)],
     [{ month: '2026-11', sku: 'CHIPS-400', asin: 'B0C1AAAAAA', lost: 5, found: 2, damaged: 1, disposed: 0 }, { month: '2026-12', sku: 'CHIPS-400', asin: 'B0C1AAAAAA', lost: 9, found: 0, damaged: 3, disposed: 0 }, { month: '2026-12', sku: 'MIX-200', asin: null, lost: 1, found: 1, damaged: 0, disposed: 0 }],
     undefined, new Map([['15012345671', { subject: 'Damaged units not reimbursed', by: 'Waseem' }]]),

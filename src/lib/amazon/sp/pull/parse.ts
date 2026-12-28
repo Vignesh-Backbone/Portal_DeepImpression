@@ -8,7 +8,9 @@ export function parseTsv(text: string): Tsv {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim() !== '');
   if (lines.length < 2) return [];
   // a few reports (the stock ledger) come with commas and quotes instead of tabs
-  const split = lines[0].includes('\t') || !lines[0].includes(',') ? (l: string) => l.split('\t') : splitCsv;
+  // and the ledger wraps every value in quotes even when it uses tabs
+  const bare = (c: string) => (c.length > 1 && c.startsWith('"') && c.endsWith('"') ? c.slice(1, -1).replace(/""/g, '"') : c);
+  const split = lines[0].includes('\t') || !lines[0].includes(',') ? (l: string) => l.split('\t').map((c) => bare(c.trim())) : splitCsv;
   const head = split(lines[0]).map((h) => h.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''));
   return lines.slice(1).map((line) => {
     const cells = split(line);
