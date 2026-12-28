@@ -8,7 +8,19 @@ export const CHAT_MAX_TEXT = 4000;
 export const CHAT_MAX_GROUP = 50;
 /** How often the open chat asks for new messages, and how often the header badge refreshes (ms). */
 export const CHAT_POLL_OPEN = 4000;
-export const CHAT_POLL_BADGE = 10000;     // also how quickly a new-message pop-up appears
+export const CHAT_POLL_BADGE = 15000;     // also how quickly a new-message pop-up appears
+/** A tab in the background checks this often, only to raise a desktop alert. */
+export const CHAT_POLL_HIDDEN = 60000;
+
+/**
+ * How long until the header badge checks again (ms), or false to stop. Every open tab runs this all day, so it is the
+ * most-called address in Desk: a tab nobody is looking at checks slowly, and not at all when this browser gets its
+ * alerts pushed by the server. The check runs again the moment the tab is looked at.
+ */
+export function chatBadgePoll(visible: boolean, pushed: boolean): number | false {
+  if (visible) return CHAT_POLL_BADGE;
+  return pushed ? false : CHAT_POLL_HIDDEN;
+}
 
 /** The one DIRECT room two people share: same key whoever starts it. */
 export const directKey = (a: string, b: string) => [a, b].sort().join(':');

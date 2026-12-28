@@ -1,3 +1,4 @@
+import { Beebi } from '@/components/beebi/Beebi';
 import { GlobalTaskPanel } from '@/components/tasks/GlobalTaskPanel';
 import { SessionProvider }         from '@/components/providers/SessionProvider';
 import { QueryProvider }           from '@/components/providers/QueryProvider';
@@ -42,6 +43,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
         <MobileTabBar />
         <GlobalTaskPanel />
         <ActivityTracker />
+        <Beebi />
         <Snowfall />
       </QueryProvider>
     </SessionProvider>

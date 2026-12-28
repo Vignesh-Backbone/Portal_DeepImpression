@@ -1,6 +1,7 @@
+import { useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ChatKind } from '@/lib/notifyPrefs';
-import { CHAT_POLL_BADGE, CHAT_POLL_OPEN, type ChatAlert } from '@/lib/chat';
+import { CHAT_POLL_OPEN, chatBadgePoll, type ChatAlert } from '@/lib/chat';
 
 export interface ChatMember { id: string; name: string; avatarUrl: string | null }
 export interface ChatRoomItem {
@@ -18,13 +19,31 @@ async function json<T>(res: Response): Promise<T> {
   return j as T;
 }
 
+/** This browser gets chat alerts pushed by the server (even with Desk closed). */
+export async function hasChatPush(): Promise<boolean> {
+  try { return !!(await (await navigator.serviceWorker?.getRegistration())?.pushManager.getSubscription()); } catch { return false; }
+}
+
 export function useChatUnread() {
-  return useQuery({
+  const pushed = useRef(false);
+  const query = useQuery({
     queryKey: ['chat', 'unread'],
-    queryFn: async () => (await json<{ data: { total: number; chats: number; latest: ChatAlert[]; prefs: Record<ChatKind, boolean> } }>(await fetch('/api/chat/unread'))).data,
-    // keeps polling in a background tab too, so a new message still pops up (as a desktop alert) while you work elsewhere
-    refetchInterval: CHAT_POLL_BADGE, refetchIntervalInBackground: true,
+    queryFn: async () => {
+      pushed.current = await hasChatPush();
+      return (await json<{ data: { total: number; chats: number; latest: ChatAlert[]; prefs: Record<ChatKind, boolean> } }>(await fetch('/api/chat/unread'))).data;
+    },
+    // A background tab still checks (slowly) so a new message can pop up as a desktop alert, unless the server pushes those.
+    refetchInterval: () => chatBadgePoll(typeof document === 'undefined' || document.visibilityState === 'visible', pushed.current),
+    refetchIntervalInBackground: true,
   });
+  // Back on the tab: check at once, which also starts the regular checks again.
+  const { refetch } = query;
+  useEffect(() => {
+    const back = () => { if (document.visibilityState === 'visible') void refetch(); };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [refetch]);
+  return query;
 }
 
 export function useChatRooms() {
