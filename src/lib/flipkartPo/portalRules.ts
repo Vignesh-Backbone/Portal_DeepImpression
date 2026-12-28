@@ -8,12 +8,14 @@
  * saved is what was shown. No database, no network.
  */
 import { r2 } from '@/lib/retail/math';
-import { PLATFORMS, cleanPoNo, dueDate, moneyOf, type Invoice, type Platform, type Receipt } from './rules';
+import { PLATFORMS, cleanPoNo, dueDate, moneyOf, type Invoice, type Platform, type PoLine, type Receipt } from './rules';
 
-export interface PortalPo { platform: Platform; poNo: string; poDate: string | null; expiryDate: string | null; paymentDays: number | null; brand: string | null; location: string | null; value: number | null; units: number | null; file: string | null }
+export interface PortalPo { platform: Platform; poNo: string; poDate: string | null; expiryDate: string | null; paymentDays: number | null; brand: string | null; location: string | null; value: number | null; units: number | null; file: string | null;
+  /** from a portal export: the appointment day, the products, and whether it expired there with nothing received */ deliveryDate?: string | null; lines?: PoLine[]; expired?: boolean }
 /** One supply against a PO as the portal shows it: the invoice, and the GRN once the goods were received. */
 export interface PortalSupply { poNo: string; invoiceNo: string | null; invoiceDate: string | null; invoiceValue: number | null; units: number | null; grnNo: string | null; grnDate: string | null; grnValue: number | null; file: string | null }
-export interface PortalPayment { poNo: string | null; invoiceNo: string | null; date: string | null; amount: number | null; utr: string | null; file: string | null }
+export interface PortalPayment { poNo: string | null; invoiceNo: string | null; date: string | null; amount: number | null; utr: string | null; file: string | null;
+  /** the marketplace shows the invoice as paid in full by this, less the tax it held back (TDS) */ settles?: boolean; tds?: number | null }
 export interface PortalFound { pos: PortalPo[]; supplies: PortalSupply[]; payments: PortalPayment[] }
 
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
@@ -24,7 +26,7 @@ const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]
 
 /**
  * What was read, checked field by field. It takes Claude's answer, and the same list when the page sends it back to be
- * saved: a PO number must look like one, a date must be a real day, an amount must be a positive number. At most 200
+ * saved: a PO number must look like one, a date must be a real day, an amount must be a positive number. At most 500
  * of each.
  */
 export function acceptPortal(answer: unknown): PortalFound {
@@ -35,7 +37,9 @@ export function acceptPortal(answer: unknown): PortalFound {
     if (!poNo || (by !== 'FLIPKART' && by !== 'BLINKIT') || pos.has(poNo)) continue;
     pos.set(poNo, { platform: by, poNo, poDate: isDay(p.po_date ?? p.poDate) ? ((p.po_date ?? p.poDate) as string) : null, expiryDate: isDay(p.expiry_date ?? p.expiryDate) ? ((p.expiry_date ?? p.expiryDate) as string) : null,
       paymentDays: typeof days === 'number' && Number.isInteger(days) && days >= 1 && days <= 180 ? days : null, brand: str(p.brand, 80), location: str(p.delivery_location ?? p.location, 200),
-      value: amount(p.total_value ?? p.value), units: amount(p.total_units ?? p.units), file: str(p.file_name ?? p.file, 200) });
+      value: amount(p.total_value ?? p.value), units: amount(p.total_units ?? p.units), file: str(p.file_name ?? p.file, 200),
+      deliveryDate: isDay(p.deliveryDate) ? p.deliveryDate : null, expired: p.expired === true,
+      lines: list(p.lines).slice(0, 300).map((l) => ({ sku: str(l.sku, 80) ?? '', name: str(l.name, 200) ?? '', qty: amount(l.qty) ?? 0, price: amount(l.price) })).filter((l) => l.sku || l.name) });
   }
   const supplies: PortalSupply[] = [];
   for (const s of list(x.supplies)) {
@@ -48,15 +52,15 @@ export function acceptPortal(answer: unknown): PortalFound {
   const payments: PortalPayment[] = [];
   for (const p of list(x.payments)) {
     const pay: PortalPayment = { poNo: poNoOf(p.po_number ?? p.poNo), invoiceNo: str(p.invoice_number ?? p.invoiceNo, 60), date: isDay(p.payment_date ?? p.date) ? ((p.payment_date ?? p.date) as string) : null,
-      amount: amount(p.amount), utr: str(p.utr, 60), file: str(p.file_name ?? p.file, 200) };
+      amount: amount(p.amount), utr: str(p.utr, 60), file: str(p.file_name ?? p.file, 200), settles: p.settles === true, tds: amount(p.tds) };
     if (pay.poNo || pay.invoiceNo) payments.push(pay);
   }
-  return { pos: [...pos.values()].slice(0, 200), supplies: supplies.slice(0, 200), payments: payments.slice(0, 200) };
+  return { pos: [...pos.values()].slice(0, 500), supplies: supplies.slice(0, 500), payments: payments.slice(0, 500) };
 }
 
 /** A PO as the steps see it. `id` is null for one the upload adds. */
 export interface PoState {
-  id: string | null; poNo: string; platform: Platform; poDate: string; paymentDays: number; needsCheck: boolean; cancelled: boolean; invoices: Invoice[];
+  id: string | null; poNo: string; platform: Platform; poDate: string; paymentDays: number; needsCheck: boolean; cancelled: boolean; deliveryDate?: string | null; invoices: Invoice[];
   /** set on a PO the upload adds */ added?: PortalPo;
 }
 export type StepKind = 'PO' | 'INVOICE' | 'GRN' | 'PAYMENT';
@@ -79,10 +83,13 @@ export function layPortal(current: PoState[], found: PortalFound, today: string,
 
   for (const p of found.pos) {
     const text = `PO ${p.poNo}${p.poDate ? ` of ${p.poDate}` : ''}${p.value ? `, ${rs(p.value)}` : ''}`;
-    if (pos.has(p.poNo)) { say({ kind: 'PO', poNo: p.poNo, text, ok: false, why: 'Already in the tracker', file: p.file }); continue; }
+    const old = pos.get(p.poNo);
+    // a PO already here takes only what it lacks: its delivery date
+    if (old && p.deliveryDate && !old.deliveryDate && !old.cancelled && p.deliveryDate >= old.poDate) { old.deliveryDate = p.deliveryDate; say({ kind: 'PO', poNo: p.poNo, text: `PO ${p.poNo}: delivery date ${p.deliveryDate}`, ok: true, file: p.file }); continue; }
+    if (old) { say({ kind: 'PO', poNo: p.poNo, text, ok: false, why: 'Already in the tracker', file: p.file }); continue; }
     if (p.poDate && p.poDate > today) { say({ kind: 'PO', poNo: p.poNo, text, ok: false, why: 'The PO date is in the future: check the file', file: p.file }); continue; }
-    pos.set(p.poNo, { id: null, poNo: p.poNo, platform: p.platform, poDate: p.poDate ?? today, paymentDays: p.paymentDays ?? PLATFORMS[p.platform].days, needsCheck: false, cancelled: false, invoices: [], added: p });
-    say({ kind: 'PO', poNo: p.poNo, text, ok: true, why: p.poDate ? undefined : 'The PO date was not in the file: today is used', file: p.file });
+    pos.set(p.poNo, { id: null, poNo: p.poNo, platform: p.platform, poDate: p.poDate ?? today, paymentDays: p.paymentDays ?? PLATFORMS[p.platform].days, needsCheck: false, cancelled: false, deliveryDate: p.deliveryDate && p.deliveryDate >= (p.poDate ?? today) ? p.deliveryDate : null, invoices: [], added: p });
+    say({ kind: 'PO', poNo: p.poNo, text, ok: true, why: !p.poDate ? 'The PO date was not in the file: today is used' : p.expired ? 'Expired on the portal with nothing received: added as cancelled, unless this upload has an invoice for it' : undefined, file: p.file });
   }
 
   const byDay = <T,>(l: T[], d: (x: T) => string | null) => [...l].sort((a, b) => (d(a) ?? '9999').localeCompare(d(b) ?? '9999'));
@@ -137,7 +144,7 @@ export function layPortal(current: PoState[], found: PortalFound, today: string,
     const left = moneyOf(inv).outstanding;
     if (left <= 0) { skip('This invoice is already fully paid', po.poNo); continue; }
     if (p.amount > left + 1) { skip(`It is more than the ${rs(left)} pending on the invoice`, po.poNo); continue; }
-    const r: Receipt = { id: newId(), date: p.date, amount: r2(p.amount), utr: p.utr, note: 'From the portal file', settles: false, by, at: now };
+    const r: Receipt = { id: newId(), date: p.date, amount: r2(p.amount), utr: p.utr, note: `From the portal file${p.tds ? `. Tax held back (TDS) ${rs(p.tds)}` : ''}`, settles: !!p.settles, by, at: now };
     inv.receipts.push(r);
     say({ kind: 'PAYMENT', poNo: po.poNo, text: `${text}${p.invoiceNo ? '' : `, invoice ${inv.no}`}`, ok: true, file: p.file, invoiceId: inv.id });
   }
