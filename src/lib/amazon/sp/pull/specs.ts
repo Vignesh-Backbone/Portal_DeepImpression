@@ -6,7 +6,7 @@ import type { SpKind } from '../config';
 
 export type SpecKey =
   | 'sales_traffic' | 'sales_days' | 'orders' | 'fba_stock' | 'listings' | 'fba_returns' | 'mfn_returns' | 'settlement_scan' | 'settlement'
-  | 'vendor_sales' | 'vendor_traffic' | 'vendor_inventory';
+  | 'reimbursements' | 'stock_ledger' | 'vendor_sales' | 'vendor_traffic' | 'vendor_inventory';
 
 export interface SpSpec {
   key: SpecKey;
@@ -32,6 +32,9 @@ export const SP_SPECS: SpSpec[] = [
   { key: 'mfn_returns', kind: 'seller', reportType: 'GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE', format: 'tsv' },
   { key: 'settlement_scan', kind: 'seller', reportType: null, format: 'tsv' },
   { key: 'settlement', kind: 'seller', reportType: null, format: 'tsv' },
+  { key: 'reimbursements', kind: 'seller', reportType: 'GET_FBA_REIMBURSEMENTS_DATA', format: 'tsv' },
+  // day by day for the whole country; Desk adds a month up per product and keeps only what was lost, found, damaged or disposed of
+  { key: 'stock_ledger', kind: 'seller', reportType: 'GET_LEDGER_SUMMARY_VIEW_DATA', format: 'tsv', options: () => ({ aggregateByLocation: 'COUNTRY', aggregatedByTimePeriod: 'DAILY' }) },
   { key: 'vendor_sales', kind: 'vendor', reportType: 'GET_VENDOR_SALES_REPORT', format: 'json', options: vendorOptions },
   { key: 'vendor_traffic', kind: 'vendor', reportType: 'GET_VENDOR_TRAFFIC_REPORT', format: 'json', options: () => ({ reportPeriod: 'DAY' }) },
   { key: 'vendor_inventory', kind: 'vendor', reportType: 'GET_VENDOR_INVENTORY_REPORT', format: 'json', options: vendorOptions },
@@ -55,6 +58,7 @@ export const VENDOR_BACKFILL_DAYS = 56;
 export const VENDOR_WINDOW_DAYS = 14; // Amazon's limit for day-by-day vendor reports
 export const SETTLEMENT_SCAN_DAYS = 85;  // Amazon refuses to list reports made more than 90 days ago
 export const VENDOR_LAG_DAYS = 3;        // Amazon cannot build a vendor report for the most recent days (it answers FATAL)
+export const REIMBURSEMENT_DAYS = 90;    // one small report a day, so an account connected earlier gets its history too
 export const KEEP_DAYS = 400;         // 13 months
 export const KEEP_STOCK_DAYS = 120;
 
@@ -91,7 +95,19 @@ export function planJobs(kind: SpKind, dataDay: string, mode: 'daily' | 'backfil
       { specKey: 'fba_returns' as const, ...w }, { specKey: 'mfn_returns' as const, ...w },
     ]),
     { specKey: 'settlement_scan', startDate: addDays(today, -SETTLEMENT_SCAN_DAYS), endDate: today },
+    { specKey: 'reimbursements', startDate: back(REIMBURSEMENT_DAYS), endDate: dataDay },
+    ...ledgerMonths(dataDay, first ? 3 : 2).map((w) => ({ specKey: 'stock_ledger' as const, ...w })),
   ];
+}
+
+/** Whole calendar months ending with the month of `dataDay` (that one only up to `dataDay`), newest first. */
+export function ledgerMonths(dataDay: string, n: number): { startDate: string; endDate: string }[] {
+  const out = [{ startDate: `${dataDay.slice(0, 7)}-01`, endDate: dataDay }];
+  while (out.length < n) {
+    const endDate = addDays(out[out.length - 1].startDate, -1);
+    out.push({ startDate: `${endDate.slice(0, 7)}-01`, endDate });
+  }
+  return out;
 }
 
 /** The body of Amazon's "create report" call. The end is never in the future: Amazon refuses that. */

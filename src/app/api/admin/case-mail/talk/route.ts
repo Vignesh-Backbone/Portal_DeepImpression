@@ -5,7 +5,7 @@ import { scanTalk } from '@/lib/taskTalkSync';
 export const maxDuration = 60;
 
 /**
- * POST /api/admin/case-mail/talk?hours=24: reads WhatsApp group messages and Desk chat from the last `hours` (1–72)
+ * POST /api/admin/case-mail/talk?hours=24: reads WhatsApp group messages from the last `hours` (1–72)
  * now, instead of waiting for the scheduled run, and lets them move and make tasks. Admins only.
  */
 export async function POST(req: NextRequest) {

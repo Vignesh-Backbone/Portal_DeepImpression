@@ -7,13 +7,31 @@ export type Tsv = Record<string, string>[];
 export function parseTsv(text: string): Tsv {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim() !== '');
   if (lines.length < 2) return [];
-  const head = lines[0].split('\t').map((h) => h.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''));
+  // a few reports (the stock ledger) come with commas and quotes instead of tabs
+  // and the ledger wraps every value in quotes even when it uses tabs
+  const bare = (c: string) => (c.length > 1 && c.startsWith('"') && c.endsWith('"') ? c.slice(1, -1).replace(/""/g, '"') : c);
+  const split = lines[0].includes('\t') || !lines[0].includes(',') ? (l: string) => l.split('\t').map((c) => bare(c.trim())) : splitCsv;
+  const head = split(lines[0]).map((h) => h.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''));
   return lines.slice(1).map((line) => {
-    const cells = line.split('\t');
+    const cells = split(line);
     const row: Record<string, string> = {};
     head.forEach((h, i) => { if (h) row[h] = (cells[i] ?? '').trim(); });
     return row;
   });
+}
+
+function splitCsv(line: string): string[] {
+  const out: string[] = [];
+  let cell = '', quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quoted) { if (c === '"' && line[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') quoted = false; else cell += c; }
+    else if (c === '"') quoted = true;
+    else if (c === ',') { out.push(cell); cell = ''; }
+    else cell += c;
+  }
+  out.push(cell);
+  return out;
 }
 
 export const num = (v: unknown): number => {
@@ -165,6 +183,51 @@ export function parseMfnReturns(rows: Tsv): ReturnRow[] {
     out.push({ channel: 'MFN', date, orderId: text(r['order-id'], 30), sku: text(r['merchant-sku'], 80), asin: text(r.asin, 20), qty: int(r['return-quantity']) || 1, reason: text(r['return-reason'], 60), disposition: text(r.resolution, 40), status: text(r['return-request-status'], 40) });
   }
   return out;
+}
+
+// ── Seller: reimbursements and stock lost or damaged at Amazon ────────────────
+
+export interface ReimbursementRow { date: string; reimbursementId: string; caseId: string | null; orderId: string | null; reason: string | null; sku: string | null; asin: string | null; amount: number; qtyCash: number; qtyStock: number; qty: number; currency: string | null }
+
+/** One row per reimbursement line: what Amazon paid, or gave back as stock, for units it lost or damaged. */
+export function parseReimbursements(rows: Tsv): ReimbursementRow[] {
+  const out: ReimbursementRow[] = [];
+  for (const r of rows) {
+    const date = toDay(r['approval-date']), id = r['reimbursement-id'];
+    if (!date || !id) continue;
+    const qtyCash = int(r['quantity-reimbursed-cash']), qtyStock = int(r['quantity-reimbursed-inventory']);
+    out.push({
+      date, reimbursementId: id.slice(0, 40), caseId: text(r['case-id'], 40), orderId: text(r['amazon-order-id'], 30), reason: text(r.reason, 60), sku: text(r.sku, 80), asin: text(r.asin, 20),
+      amount: round2(num(r['amount-total'])), qtyCash, qtyStock, qty: int(r['quantity-reimbursed-total']) || qtyCash + qtyStock, currency: text(r['currency-unit'], 3),
+    });
+  }
+  return out;
+}
+
+export interface LedgerRow { month: string; sku: string; asin: string | null; lost: number; found: number; damaged: number; disposed: number }
+
+/**
+ * Amazon's stock ledger for one calendar month, added up per product. Only what went missing matters here, so products
+ * with nothing lost, found, damaged or disposed of are dropped. The month comes from the request, not from the file's
+ * dates, which Amazon writes differently from store to store.
+ */
+export function parseLedger(rows: Tsv, month: string): LedgerRow[] {
+  type Two = { out: number; in: number };
+  const two = (): Two => ({ out: 0, in: 0 });
+  const add = (t: Two, v: number) => { if (v < 0) t.out -= v; else t.in += v; };
+  const sums = new Map<string, { asin: string | null; lost: Two; found: Two; damaged: Two; disposed: Two }>();
+  for (const r of rows) {
+    const sku = (r.msku || r.sku || '').slice(0, 80);
+    if (!sku) continue;
+    const e = sums.get(sku) ?? { asin: text(r.asin, 20), lost: two(), found: two(), damaged: two(), disposed: two() };
+    add(e.lost, num(r.lost)); add(e.found, num(r.found)); add(e.damaged, num(r.damaged)); add(e.disposed, num(r.disposed));
+    sums.set(sku, e);
+  }
+  // Amazon writes units leaving a pile as negative numbers, and a damaged unit shows twice: out of the sellable pile and
+  // into the damaged one. So only the "out" side is counted; a file with plain positive counts is read as it is.
+  const gone = (t: Two) => Math.round(t.out || t.in);
+  return [...sums.entries()].map(([sku, e]) => ({ month, sku, asin: e.asin, lost: gone(e.lost), found: Math.round(e.found.in || e.found.out), damaged: gone(e.damaged), disposed: gone(e.disposed) }))
+    .filter((e) => e.lost || e.found || e.damaged || e.disposed);
 }
 
 // ── Seller: settlements ───────────────────────────────────────────────────────

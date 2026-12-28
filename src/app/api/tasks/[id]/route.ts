@@ -13,6 +13,7 @@ import { canViewTask } from '@/lib/taskVisibility';
 import { taskViewer } from '@/lib/taskViewer';
 import { mayPrioritise } from '@/lib/taskOversight';
 import { checkStatusMove, modeOf, type ParticipantLite } from '@/lib/taskAssignment';
+import { TASK_STATUS_CONFIG, isValidTransition } from '@/lib/taskStatusConfig';
 import type { BugSeverity } from '@prisma/client';
 
 const TASK_DETAIL_SELECT = {
@@ -169,6 +170,12 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
       userId: p.userId, kind: p.kind, role: p.role, partDone: p.partDone, name: p.user.name,
     }));
     if (parsed.data.status && parsed.data.status !== before.status) {
+      // The board's rule, held here too so no caller (Claude, Beebi, a script) can skip stages:
+      // non-admins move forward one step at a time; backward is always allowed.
+      if (TASK_STATUS_CONFIG[before.status] && TASK_STATUS_CONFIG[parsed.data.status]) {
+        const step = isValidTransition(before.status, parsed.data.status, existing.itemType, isAdmin);
+        if (!step.valid) return NextResponse.json({ error: step.reason, code: 'STAGE_SKIPPED' }, { status: 400 });
+      }
       const check = checkStatusMove({ assignMode: existing.assignMode, assigneeId: before.assigneeId }, people, parsed.data.status);
       if (!check.ok) return NextResponse.json({ error: check.message, code: check.code }, { status: 400 });
     }
