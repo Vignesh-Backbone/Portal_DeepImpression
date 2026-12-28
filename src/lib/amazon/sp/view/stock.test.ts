@@ -84,16 +84,18 @@ describe('reimbursements', () => {
   });
 });
 
-describe('reimbursements won on a case the team raised', () => {
+describe('reimbursements won on a claim', () => {
   const c = (caseId: string | null, amount: number, qty: number) => ({ date: '2026-12-10', reimbursementId: `R${amount}`, caseId, orderId: null, reason: 'Lost_Warehouse', sku: 'S1', asin: null, amount, qtyCash: qty, qtyStock: 0, qty });
-  it('counts only those that carry the number of a team case', () => {
+  it('counts every reimbursement that carries Amazon\'s case number, and names the case when Desk has it', () => {
     const raised = new Map([[caseKey('Case 150-1234567'), { subject: 'Lost units', by: 'Waseem' }]]);
     const r = reimburseOf([], [c('1501234567', 900, 3), c('1509999999', 400, 1), c(null, 250, 1), c('', 50, 1)], [], undefined, raised);
-    expect(r.won).toEqual({ count: 1, amount: 900, units: 3 });
+    expect(r.won).toEqual({ count: 2, amount: 1300, units: 4 });
     expect(r.cases.find((x) => x.amount === 900)!.won).toEqual({ subject: 'Lost units', by: 'Waseem' });
-    expect(r.cases.filter((x) => x.won)).toHaveLength(1);
-    // a case saved with no real number never matches reimbursements that have none
-    expect(reimburseOf([], [c(null, 250, 1), c('12', 5, 1)], [], undefined, new Map([['', { subject: 'x', by: null }], ['12', { subject: 'y', by: null }]])).won.count).toBe(0);
+    expect(r.cases.find((x) => x.amount === 400)!.won).toEqual({ subject: null, by: null });
+    // paid by Amazon by itself (no case number, or not a real one): not a win
+    expect(reimburseOf([], [c(null, 250, 1), c('12', 5, 1)], [], undefined, new Map([['12', { subject: 'y', by: null }]])).won.count).toBe(0);
+    // money Amazon took back on a claim comes off the total
+    expect(reimburseOf([], [c('1501234567', 900, 3), c('1507777777', -300, 0)], []).won.amount).toBe(600);
   });
 });
 
