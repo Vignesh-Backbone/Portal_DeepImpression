@@ -384,11 +384,21 @@ async function blinkitData(prefix: string): Promise<{ daily: Tabs; replace: Tabs
     const wb = XLSX.read(await bytes(f.id, f.mimeType), /\.csv$/i.test(f.name) ? { type: 'buffer', raw: true } : { type: 'buffer', cellDates: false });
     return XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]], { defval: null, raw: true });
   };
-  const parsed: BlinkitParsed = { sales: [], inventory: null };
+  // ads: the three files that run furthest (each covers weeks), every sheet of each
+  const adFiles = all.map((f) => ({ ...f, file: rawFile(prefix, f.name) })).filter((f) => f.file?.kind === 'ads' && (f.mimeType === SHEET || !f.mimeType.startsWith('application/vnd.google-apps')))
+    .sort((x, y) => x.file!.to.localeCompare(y.file!.to) || x.modifiedTime.localeCompare(y.modifiedTime)).slice(-3);
+  const parsed: BlinkitParsed = { sales: [], inventory: null, ads: [] };
+  // an ads file that cannot be read leaves the ads out; sales and stock still show
+  parsed.ads = (await inBatches(adFiles, 3, async (f) => {
+    try {
+      const wb = XLSX.read(await bytes(f.id, f.mimeType), /\.csv$/i.test(f.name) ? { type: 'buffer', raw: true } : { type: 'buffer', cellDates: false });
+      return { file: f.file!, sheets: wb.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, defval: null, raw: true }) })) };
+    } catch (e) { console.error('blinkit ads file', f.name, (e as Error).message); return null; }
+  })).filter((x): x is NonNullable<typeof x> => !!x);
   // a sales file that cannot be read is an error, not a gap: a page with days quietly missing would mislead
   parsed.sales = await inBatches(wanted, 8, async (f) => ({ file: f.file!, rows: await read(f) }));
   if (stock) parsed.inventory = { file: stock.file!, rows: await read(stock) };
-  return { ...blinkitTabs(parsed), newest: found.at(-1)?.modifiedTime ?? null };
+  return { ...blinkitTabs(parsed), newest: [...found, ...adFiles].map((f) => f.modifiedTime).sort().pop() ?? null };
 }
 
 /** The brands whose figures come only from their Blinkit reports, as daily rows for the Command Centre and My Brands. */

@@ -83,7 +83,7 @@ function FlipkartPos({ client, inline }: { client?: Of; inline?: boolean }) {
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(useSearchParams().get('po'));
-  const [dialog, setDialog] = useState<'new' | 'contacts' | null>(null);
+  const [dialog, setDialog] = useState<'new' | 'contacts' | 'portal' | null>(null);
   const [putId, setPutId] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [reading, setReading] = useState(false);
@@ -143,6 +143,7 @@ function FlipkartPos({ client, inline }: { client?: Of; inline?: boolean }) {
           <button className={ghost} onClick={() => setDialog('contacts')}><Users className="h-4 w-4" /> Escalation contacts</button>
           <button className={ghost} onClick={() => void scan()} disabled={scanning || !data.mail.connected}>{scanning ? <Loader2 className="h-4 w-4 animate-spin" /> : <MailSearch className="h-4 w-4" />} Check mail now</button>
           <button className={ghost} onClick={() => setDialog('new')}><Plus className="h-4 w-4" /> Add by hand</button>
+          <button className={ghost} onClick={() => setDialog('portal')}><Upload className="h-4 w-4" /> Upload portal files</button>
           <label className={cn(primary, 'cursor-pointer', reading && 'pointer-events-none opacity-50')}>{reading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} {reading ? 'Reading the PO…' : 'Upload PO'}
             <input type="file" multiple accept=".pdf,.xlsx,.xls,.csv" className="sr-only" disabled={reading} onChange={(e) => { void upload(e.target.files); e.target.value = ''; }} />
           </label>
@@ -163,10 +164,90 @@ function FlipkartPos({ client, inline }: { client?: Of; inline?: boolean }) {
       {inbox.length > 0 && <WaInbox files={inbox} pos={data.pos} onPut={setPutId} onGone={dropWa} />}
       <Board pos={pos} clients={data.clients} onOpen={setOpenId} of={client} />
       {dialog === 'new' && <Dialog title="Add a PO" onClose={closeDialog}><PoForm of={client} brands={data.brands} clients={data.clients} onSaved={(p) => { upsert(p); setDialog(null); setOpenId(p.id); }} /></Dialog>}
+      {dialog === 'portal' && <PortalUpload clientId={client?.id} onClose={closeDialog} onSaved={(first) => { void load(); setDialog(null); if (first) setOpenId(first); }} />}
       {dialog === 'contacts' && <Contacts s={data.settings} onClose={closeDialog} onSaved={(settings) => { setData({ ...data, settings }); setDialog(null); }} />}
       {putting && <WaPut key={putting.id} f={putting} pos={data.pos.filter((p) => !p.cancelledAt && (!putting.clientId || p.clientId === putting.clientId))} onClose={() => setPutId(null)} onChange={upsert} onDone={() => { dropWa([putting.id]); setPutId(null); }} />}
       {open && <PoView key={open.id} p={open} brands={data.brands} clients={data.clients} contacts={data.settings.contacts} onClose={close} onChange={upsert} onStale={load} />}
     </div>
+  );
+}
+
+// ── Files downloaded from the marketplace's portal ───────────────────────────
+
+interface PortalStep { kind: 'PO' | 'INVOICE' | 'GRN' | 'PAYMENT'; poNo: string; text: string; ok: boolean; why?: string }
+const STEP_LABEL: Record<PortalStep['kind'], string> = { PO: 'New PO', INVOICE: 'Invoice', GRN: 'GRN', PAYMENT: 'Payment' };
+
+/**
+ * "Upload portal files": the PO list, the GRN report and the payment advice from the marketplace's portal. Desk reads
+ * them and shows each entry it would add; nothing is saved until the person presses Save.
+ */
+function PortalUpload({ clientId, onClose, onSaved }: { clientId?: string; onClose: () => void; onSaved: (firstPoId: string | null) => void }) {
+  const [files, setFiles] = useState<File[]>([]);
+  const [busy, setBusy] = useState<'read' | 'save' | null>(null);
+  const [read, setRead] = useState<{ found: unknown; steps: PortalStep[] } | null>(null);
+  const send = async (found?: unknown) => {
+    const fd = new FormData();
+    for (const f of files) fd.append('file', f);
+    if (clientId) fd.set('clientId', clientId);
+    if (found) fd.set('found', JSON.stringify(found));
+    return api<{ found?: unknown; steps: PortalStep[]; saved?: Po[] }>('/api/flipkart-pos/portal', { method: 'POST', body: fd });
+  };
+  const readNow = async () => {
+    setBusy('read');
+    try { const r = await send(); setRead({ found: r.found, steps: r.steps }); } catch (e) { toast.error(e instanceof Error ? e.message : 'Could not read the files.'); }
+    setBusy(null);
+  };
+  const save = async () => {
+    if (!read) return;
+    setBusy('save');
+    try {
+      const r = await send(read.found), done = r.steps.filter((s) => s.ok).length, left = r.steps.filter((s) => !s.ok && s.why !== 'Already in the tracker');
+      if (done) toast.success(`${done} entr${done === 1 ? 'y' : 'ies'} saved on ${r.saved?.length ?? 0} PO${r.saved?.length === 1 ? '' : 's'}.`); else toast.info('Nothing new to save.');
+      if (left.length) toast.info(`${left.length} entr${left.length === 1 ? 'y was' : 'ies were'} not saved. Add ${left.length === 1 ? 'it' : 'them'} by hand.`);
+      onSaved(r.saved?.[0]?.id ?? null);
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Could not save.'); setBusy(null); }
+  };
+  const ok = read?.steps.filter((s) => s.ok) ?? [], not = read?.steps.filter((s) => !s.ok) ?? [];
+  return (
+    <Dialog title="Upload portal files" onClose={onClose} wide>
+      {!read ? (
+        <div className="space-y-4">
+          <p className={cn('text-sm', muted)}>Pick what you downloaded from the Blinkit or Flipkart Minutes portal: the PO list or PO files, the GRN report, the payment advice. PDF, Excel, CSV or a screenshot, up to 5 files. Desk reads them and shows you every entry before anything is saved.</p>
+          <label className={cn(ghost, 'cursor-pointer')}><Upload className="h-4 w-4" /> Choose files
+            <input type="file" multiple accept=".pdf,.xlsx,.xls,.csv,image/*" className="sr-only" disabled={!!busy} onChange={(e) => { setFiles(Array.from(e.target.files ?? []).slice(0, 5)); e.target.value = ''; }} />
+          </label>
+          {files.length > 0 && <ul className="space-y-1 text-sm">{files.map((f) => <li key={f.name + f.size} className="flex items-center gap-2"><FileText className={cn('h-4 w-4', muted)} /><span className={strong}>{f.name}</span></li>)}</ul>}
+          <div className="flex justify-end gap-2">
+            <button className={ghost} onClick={onClose} disabled={!!busy}>Cancel</button>
+            <button className={primary} onClick={() => void readNow()} disabled={!files.length || !!busy}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />} {busy ? 'Reading, up to a minute…' : 'Read the files'}</button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <p className={cn('text-sm', muted)}>{ok.length ? `Desk will save ${ok.length} entr${ok.length === 1 ? 'y' : 'ies'}. Check them against the portal, then save.` : 'Nothing new to save from these files.'}{not.length ? ` ${not.length} will not be saved; the reason is beside each.` : ''}</p>
+          <div className="max-h-[55vh] overflow-auto rounded-lg border border-gray-200 dark:border-white/10">
+            <table className="w-full">
+              <thead><tr><th className={th}>Entry</th><th className={th}>PO</th><th className={th}>What the file says</th><th className={th}>Result</th></tr></thead>
+              <tbody>
+                {[...ok, ...not].map((s, i) => (
+                  <tr key={i} className="border-t border-gray-100 align-top dark:border-white/5">
+                    <td className={cn(td, 'whitespace-nowrap font-medium', strong)}>{STEP_LABEL[s.kind]}</td>
+                    <td className={cn(td, 'whitespace-nowrap')}>{s.poNo || '—'}</td>
+                    <td className={td}>{s.text}{s.ok && s.why && <span className={cn('block text-xs', muted)}>{s.why}</span>}</td>
+                    <td className={td}>{s.ok ? <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800 dark:bg-green-500/15 dark:text-green-300"><Check className="h-3 w-3" /> Will be saved</span>
+                      : <span className="text-xs text-amber-800 dark:text-amber-200">{s.why}</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button className={ghost} onClick={() => setRead(null)} disabled={!!busy}>Other files</button>
+            <button className={primary} onClick={() => void save()} disabled={!ok.length || !!busy}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Save {ok.length} entr{ok.length === 1 ? 'y' : 'ies'}</button>
+          </div>
+        </div>
+      )}
+    </Dialog>
   );
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blinkitSales, blinkitTabs, withQuickCommerce, type BlinkitFile } from './blinkitRaw';
+import { blinkitAds, blinkitSales, blinkitTabs, withQuickCommerce, type BlinkitFile } from './blinkitRaw';
 import { rawFile } from './flipkartRaw';
 import { blankPageFor, buildPage, MARKET, platformLogo, splitPage } from './marketDashboard';
 import { clientNames, slugMatches } from './commandCentreScope';
@@ -13,6 +13,29 @@ describe('blinkit reports', () => {
     expect(rawFile(P, `${P}Sales_01-21-Dec-2026.csv`)).toEqual({ kind: 'sales', from: '2026-12-01', to: '2026-12-21' });
     expect(rawFile(P, `${P}Inventory_22-Dec-2026.csv`)).toEqual({ kind: 'inventory', from: '2026-12-22', to: '2026-12-22' });
     expect(rawFile(P, `${P}Sales_23-Dec-2026.csv`)).toEqual({ kind: 'sales', from: '2026-12-23', to: '2026-12-23' });
+  });
+
+  it('reads a stock file saved with a word before its date, and a range across months', () => {
+    expect(rawFile(P, `${P}Inventory_SOH_28-Dec-2026.csv`)).toEqual({ kind: 'inventory', from: '2026-12-28', to: '2026-12-28' });
+    expect(rawFile(P, `${P}Sales_28-Sep-27-Dec-2026.csv`)).toEqual({ kind: 'sales', from: '2026-09-28', to: '2026-12-27' });
+    expect(rawFile(P, `${P}Ads_28-Sep-27-Dec-2026.xlsx`)).toEqual({ kind: 'ads', from: '2026-09-28', to: '2026-12-27' });
+  });
+
+  it('reads ads from every sheet, per campaign and day, once', () => {
+    const listing = [['Date', 'Campaign ID', 'Campaign Name', 'Targeting Value', 'Impressions', 'Direct Quantities Sold', 'Indirect Quantities Sold', 'Direct Sales', 'Indirect Sales', 'Estimated Budget Consumed'],
+      ['19-10-2026', 700964, 'CashewKrunch | ProductBooster', 'indian sweets', 214, 1, 0, 149, 0, 107], ['19-10-2026', 700964, 'CashewKrunch | ProductBooster', 'burfi', 100, 1, 1, 149, 51, 43], ['20-10-2026', 699092, 'MYSURPA', 'mysore pak', 120, 2, 0, 520, 0, 60]];
+    const masthead = [['Report'], ['Date', 'Campaign ID', 'Campaign Name', 'Impressions', 'Unique Clicks', 'Estimated Budget Consumed'], ['20-10-2026', 1, 'Prime Banner', 5000, 40, 900]];
+    const f = { file: rawFile(P, `${P}Ads_28-Sep-27-Dec-2026.xlsx`)!, sheets: [{ name: 'PRODUCT_LISTING', rows: listing }, { name: 'MASTHEAD', rows: masthead }, { name: 'Notes', rows: [['nothing here']] }] };
+    const ads = blinkitAds([f, f]);
+    expect(ads).toHaveLength(4);
+    expect(ads.reduce((s, a) => s + a.spend, 0)).toBe(1110);
+    const t = blinkitTabs({ sales: [file(`${P}Sales_19-20-Oct-2026.csv`, [sale('2026-10-19', '1', 'Chennai', '1.0', '100.0')])], inventory: null, ads: [f] });
+    expect(t.daily.DB_AdsDaily).toEqual([['date', 'ad_type', 'impressions', 'clicks', 'spend', 'ad_sales', 'orders'],
+      ['2026-10-19', 'Blinkit product listing', 314, 0, 150, 349, 3], ['2026-10-20', 'Blinkit masthead', 5000, 40, 900, 0, 0], ['2026-10-20', 'Blinkit product listing', 120, 0, 60, 520, 2]]);
+    const camp = t.daily.KAM_Upload.find((r) => r[2] === 'Ads · CashewKrunch | ProductBooster');
+    expect(camp).toEqual(['2026-10-19', 'Blinkit', 'Ads · CashewKrunch | ProductBooster', 'Blinkit ads: CashewKrunch | ProductBooster', 0, 0, 0, 150, 349, null]);
+    // the product list is still only real products
+    expect(t.replace.DB_Products).toHaveLength(2);
   });
 
   it('takes a day from the file that runs furthest, never twice, whatever the order', () => {

@@ -21,7 +21,8 @@ export interface RawFile { kind: 'sales' | 'ads' | 'inventory'; from: string; to
 /** What a file is and which days it covers, from its name. Null when it is not one of the brand's three reports. */
 export function rawFile(prefix: string, name: string): RawFile | null {
   if (!name.toLowerCase().startsWith(prefix.toLowerCase())) return null;
-  const m = /^(Sales|Ads|Inventory)_(.+?)(?:\.(?:xlsx?|csv))?$/i.exec(name.slice(prefix.length));
+  // a word between the kind and the dates is allowed: Blinkit's stock file is saved as Inventory_SOH_28-Dec-2026
+  const m = /^(Sales|Ads|Inventory)_(?:[A-Za-z]+_)*(.+?)(?:\.(?:xlsx?|csv))?$/i.exec(name.slice(prefix.length));
   if (!m) return null;
   const kind = m[1].toLowerCase() as RawFile['kind'];
   // 10-Dec-2026 · 06-07-Dec-2026 · 30-Nov-02-Dec-2026
