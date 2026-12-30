@@ -196,15 +196,16 @@ export function recordsOf(tabs: unknown[], name = 'DB_SkuDaily'): { head: unknow
 }
 
 export interface OrderSum { date: string; sku: string; orderId: string; qty: number; price: number; tax?: number; promo?: number }
-interface DaySku { date: string; sku: string; revenue: number; units: number; ids: Set<string>; tax: number; promo: number; guessed: number }
+interface DaySku { date: string; sku: string; revenue: number; units: number; ids: Set<string>; tax: number; promo: number; guessed: number; /** sales whose line names no tax */ untaxed: number; /** sales whose line names its tax */ taxed: number }
 function byDaySku(orders: OrderSum[], listed: Map<string, number>): DaySku[] {
   const m = new Map<string, DaySku>();
   for (const o of orders) {
     if (o.qty <= 0) continue;
-    const k = `${o.date}|${o.sku}`, e = m.get(k) ?? { date: o.date, sku: o.sku, revenue: 0, units: 0, ids: new Set<string>(), tax: 0, promo: 0, guessed: 0 };
+    const k = `${o.date}|${o.sku}`, e = m.get(k) ?? { date: o.date, sku: o.sku, revenue: 0, units: 0, ids: new Set<string>(), tax: 0, promo: 0, guessed: 0, untaxed: 0, taxed: 0 };
     const value = o.price > 0 ? o.price : (listed.get(o.sku) ?? 0) * o.qty;
     e.units += o.qty; e.revenue += value; e.ids.add(o.orderId); e.tax += o.tax ?? 0; e.promo += o.promo ?? 0;
     if (!(o.price > 0)) e.guessed += value;
+    if ((o.tax ?? 0) > 0) e.taxed += value; else e.untaxed += value;
     m.set(k, e);
   }
   return [...m.values()];
@@ -234,6 +235,30 @@ export function feeRates(lines: PayLine[]): FeeRates {
   return { perUnit, share: sales > 0 ? Math.max(0, skuFees / sales) : 0, shared: sales > 0 ? Math.max(0, shared / sales) : 0 };
 }
 
+/**
+ * The part of a customer's price that is tax, from the payout statements: per SKU, and for the account as a whole.
+ * Amazon's order report names no tax on orders it ships itself (FBA) in stores whose prices include tax; the payout does.
+ */
+export interface TaxShares { bySku: Map<string, number>; all: number | null }
+export function taxShares(lines: PayLine[]): TaxShares {
+  const m = new Map<string, { price: number; tax: number }>();
+  let price = 0, tax = 0;
+  for (const l of lines) {
+    if (!/^order$/i.test(l.txType.trim()) || !/^itemprice$/i.test(l.amountType.trim())) continue;
+    const d = l.description.trim(), isTax = /^(product )?tax$/i.test(d);
+    if (!isTax && !/^principal$/i.test(d)) continue;
+    if (isTax) tax += l.amount; else price += l.amount;
+    if (!l.sku) continue;
+    const e = m.get(l.sku) ?? { price: 0, tax: 0 };
+    if (isTax) e.tax += l.amount; else e.price += l.amount;
+    m.set(l.sku, e);
+  }
+  const share = (p: number, t: number) => Math.min(0.5, Math.max(0, t / (p + t)));
+  const bySku = new Map<string, number>();
+  for (const [sku, e] of m) if (e.price > 0) bySku.set(sku, share(e.price, e.tax));
+  return { bySku, all: price > 0 ? share(price, tax) : null };
+}
+
 export interface RefundSum { date: string; sku: string; amount: number; tax: number; count: number }
 /** Refunds in the payout statements, per posted day and SKU: the money returned (with its tax), the tax in it, and how many. */
 export function refundsOf(lines: (PayLine & { date: string })[]): RefundSum[] {
@@ -250,13 +275,14 @@ export function refundsOf(lines: (PayLine & { date: string })[]): RefundSum[] {
 
 /**
  * A seller account's lines with what Desk knows of their money. `taxInPrice`: the store's prices include tax (every
- * store but the US one). An order with no price yet carries the tax share of the priced ones. A SKU with no cost counts none.
+ * store but the US one). An order whose line names no tax (Amazon ships it, or it has no price yet) carries the tax share
+ * its SKU shows in the payouts, else the account's there, else that of the orders that do name it. A SKU with no cost counts none.
  */
-export function ownLines(orders: OrderSum[], listed: Map<string, number>, rates: FeeRates, costs: Map<string, number>, refunds: RefundSum[], taxInPrice: boolean): SpLine[] {
+export function ownLines(orders: OrderSum[], listed: Map<string, number>, rates: FeeRates, costs: Map<string, number>, refunds: RefundSum[], taxInPrice: boolean, taxes?: TaxShares): SpLine[] {
   const days = byDaySku(orders, listed);
-  const priced = days.reduce((t, e) => t + e.revenue - e.guessed, 0), taxShare = taxInPrice && priced > 0 ? days.reduce((t, e) => t + e.tax, 0) / priced : 0;
+  const named = days.reduce((t, e) => t + e.taxed, 0), fallback = taxes?.all ?? (named > 0 ? days.reduce((t, e) => t + e.tax, 0) / named : 0);
   const out: SpLine[] = days.map((e) => {
-    const tax = taxInPrice ? e.tax + e.guessed * taxShare : 0, net = e.revenue - tax, per = rates.perUnit.get(e.sku);
+    const tax = taxInPrice ? e.tax + e.untaxed * (taxes?.bySku.get(e.sku) ?? fallback) : 0, net = e.revenue - tax, per = rates.perUnit.get(e.sku);
     const fees = (per != null ? per * e.units : rates.share * net) + rates.shared * net;
     return { date: e.date, sku: e.sku, revenue: round2(e.revenue), units: e.units, orders: e.ids.size, own: { tax: round2(tax), promo: round2(e.promo), fees: round2(fees), cost: round2((costs.get(e.sku) ?? 0) * e.units), refunds: 0, refundTax: 0, refundUnits: 0 } };
   });
@@ -308,13 +334,14 @@ export async function loadSpFeeds(since: string, today: string, only?: string, n
     ]);
     const listed = new Map(products.filter((p) => p.price != null && p.price > 0).map((p) => [p.sku, p.price as number]));
     const orders = lines.filter((l) => orderState(l.status) !== 'Cancelled' && isCustomerOrder(l.salesChannel));
-    const rates = feeRates(paid.map((g) => ({ sku: g.sku, txType: g.txType, amountType: g.amountType, description: g.description, amount: g._sum.amount ?? 0, qty: g._sum.qty ?? 0 })));
+    const pay = paid.map((g) => ({ sku: g.sku, txType: g.txType, amountType: g.amountType, description: g.description, amount: g._sum.amount ?? 0, qty: g._sum.qty ?? 0 }));
+    const rates = feeRates(pay);
     // an ASIN leads to the SKU that is live, else to the first one listed
     const alias = new Map<string, string>();
     for (const p of [...products].sort((a, b) => Number(/^active$/i.test(b.status ?? '')) - Number(/^active$/i.test(a.status ?? '')))) if (p.asin && !alias.has(p.asin)) alias.set(p.asin, p.sku);
     feeds.push({
       slug: c.slug, portal: c.portal, from, to, profit: true, alias, known: new Set([...products.map((p) => p.sku), ...orders.map((l) => l.sku)]),
-      lines: ownLines(orders, listed, rates, new Map(costRows.map((r) => [r.sku, r.cost])), refundsOf(refunded), c.country !== 'US'),
+      lines: ownLines(orders, listed, rates, new Map(costRows.map((r) => [r.sku, r.cost])), refundsOf(refunded), c.country !== 'US', taxShares(pay)),
     });
   }
   return feeds;

@@ -106,7 +106,7 @@ describe('inside the brand pages', () => {
 });
 
 // ── Desk's own profit (30 Dec 2026), so the Kwick product call can stop ───────────────────────────────────────────────
-import { PNL_HEAD, beforeAds, feeRates, fullFrom, ownLines, pnlTab, refundsOf } from './brandFeed';
+import { PNL_HEAD, beforeAds, feeRates, fullFrom, ownLines, pnlTab, refundsOf, taxShares } from './brandFeed';
 
 const pay = (sku: string | null, txType: string, amountType: string, description: string, amount: number, qty = 0) => ({ sku, txType, amountType, description, amount, qty });
 
@@ -223,5 +223,44 @@ describe('fullFrom', () => {
   });
   it('is nothing without an order', () => {
     expect(fullFrom(null, '2026-11-27')).toBeNull();
+  });
+});
+
+describe('tax on orders whose line names none', () => {
+  const none = { perUnit: new Map<string, number>(), share: 0, shared: 0 };
+  const paid = [
+    pay('A', 'Order', 'ItemPrice', 'Principal', 1000, 10), pay('A', 'Order', 'ItemPrice', 'Product Tax', 180),
+    pay('B', 'Order', 'ItemPrice', 'Principal', 2000, 10), pay('B', 'Order', 'ItemPrice', 'Product Tax', 100),
+    pay('A', 'Order', 'ItemPrice', 'Shipping', 50), pay('A', 'Order', 'ItemPrice', 'Shipping tax', 9),
+    pay('A', 'Refund', 'ItemPrice', 'Product Tax', -18), pay('A', 'Order', 'ItemFees', 'Commission', -100),
+  ];
+  it('reads the tax share of each SKU and of the account from the payouts', () => {
+    const t = taxShares(paid);
+    expect(t.bySku.get('A')).toBeCloseTo(180 / 1180, 6);
+    expect(t.bySku.get('B')).toBeCloseTo(100 / 2100, 6);
+    expect(t.all).toBeCloseTo(280 / 3280, 6);
+    expect(taxShares([]).all).toBeNull();
+  });
+  it("takes the SKU's payout share off an order Amazon ships, and keeps the tax a line names", () => {
+    const [l] = ownLines([
+      { date: '2026-12-20', sku: 'A', orderId: 'o1', qty: 1, price: 118, tax: 0 },
+      { date: '2026-12-20', sku: 'A', orderId: 'o2', qty: 1, price: 118, tax: 18 },
+    ], new Map(), none, new Map(), [], true, taxShares(paid));
+    expect(l.own?.tax).toBeCloseTo(36, 2);
+  });
+  it("uses the account's share for a SKU the payouts do not name", () => {
+    const [l] = ownLines([{ date: '2026-12-20', sku: 'NEW', orderId: 'o1', qty: 1, price: 328, tax: 0 }], new Map(), none, new Map(), [], true, taxShares(paid));
+    expect(l.own?.tax).toBeCloseTo(28, 2);
+  });
+  it('uses the share of the orders that name their tax when there is no payout yet', () => {
+    const lines = ownLines([
+      { date: '2026-12-20', sku: 'A', orderId: 'o1', qty: 1, price: 118, tax: 18 },
+      { date: '2026-12-20', sku: 'B', orderId: 'o2', qty: 1, price: 236, tax: 0 },
+    ], new Map(), none, new Map(), [], true, taxShares([]));
+    expect(lines.find((l) => l.sku === 'B')?.own?.tax).toBeCloseTo(36, 2);
+  });
+  it('takes none where prices carry no tax', () => {
+    const [l] = ownLines([{ date: '2026-12-20', sku: 'A', orderId: 'o1', qty: 1, price: 118, tax: 0 }], new Map(), none, new Map(), [], false, taxShares(paid));
+    expect(l.own?.tax).toBe(0);
   });
 });
