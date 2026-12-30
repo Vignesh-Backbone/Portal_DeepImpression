@@ -38,9 +38,10 @@ export async function GET(req: NextRequest, props: { params: Promise<{ key: stri
     let body = key.startsWith(MARKET_KEY) ? withBrandLogo(page.html, viewer.client.logoUrl) : page.html;
     if (key.startsWith(MARKET_KEY)) {
       // the client's other marketplace pages (BSY: United States, India, UK) are one click away, in the platform bar
+      // a client with a page per country (Salpido: India, UAE) keeps them apart: each is opened from its own tile on the home page
       const slug = key.slice(MARKET_KEY.length);
       const others = inRegions(dashboardsFor(viewer.client.names), viewer.regions).filter((d) => d.key.startsWith(MARKET_KEY) && d.key !== key)
-        .map((d) => d.key.slice(MARKET_KEY.length)).filter((s) => Object.hasOwn(MARKET, s))
+        .map((d) => d.key.slice(MARKET_KEY.length)).filter((s) => Object.hasOwn(MARKET, s) && (MARKET[s].region ?? '') === (MARKET[slug]?.region ?? ''))
         .map((s) => ({ label: MARKET[s].label, platform: MARKET[s].platforms[0], href: `/api/client/dashboard/${MARKET_KEY}${s}${query}` }));
       body = withOtherPages(body, MARKET[slug]?.label ?? '', others);
     }

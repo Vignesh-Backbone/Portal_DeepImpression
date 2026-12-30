@@ -17,7 +17,11 @@ export const MARKET: Record<string, { label: string; /** every platform the bran
   /** no page of its own on Drive yet: made from this brand's page, emptied, when it is opened (see blankPageFor) */ layout?: string; kam?: string; logo?: string;
   /** the money its figures are in, when that is not the money of the page it is made from */ currency?: string;
   /** the country the page is for, where a client has pages for more than one: its home groups them by it, and a login limited to a country sees only that country's */ region?: string;
-  /** the start of its Cocoblu workbook names (see cocobluRaw.ts) */ cocoblu?: string }> = {
+  /** the start of its Cocoblu workbook names (see cocobluRaw.ts) */ cocoblu?: string;
+  /** one page for several accounts: per platform, the name its daily files are saved under (`<name>_delta_<date>.json`) */ sources?: Record<string, string>;
+  /** the title of the page named in `layout`, when that page is not a brand in this list */ layoutLabel?: string;
+  /** the word under a platform's logo on this page, where it differs from the usual one */ captions?: Record<string, string>;
+  /** its platforms are accounts of one marketplace: the bar says "All accounts" */ accounts?: boolean }> = {
   arabgraph: { label: 'Arabgraph', platforms: ['Amazon.ae', 'Noon'] },
   brita: { label: 'Brita', platforms: ['Amazon.in', 'Flipkart'] },
   'bsy-noni': { label: 'BSY Noni', platforms: ['Amazon.com'] },
@@ -29,14 +33,15 @@ export const MARKET: Record<string, { label: string; /** every platform the bran
   'hoi-polloi': { label: 'Hoi Polloi', platforms: ['Amazon.in', 'Flipkart'] },
   lenyes: { label: 'Lenyes', platforms: ['Amazon.in', 'Amazon Vendor (1P)'] },
   meghas: { label: "Megha's", platforms: ['Amazon.in'] },
-  // Salpido India: one page per way it sells on Amazon.in (Vineeth, 30 Dec 2026). Cocoblu, Clicktech and Etrade are
-  // Amazon vendor (1P) partners; Seller Central is the Salpido products of the Jins seller account. Cocoblu has its own
-  // saved page and a workbook a day on Drive; the other three are made from its page and filled from their daily files.
-  'salpido-cocoblu': { label: 'Salpido (Cocoblu)', platforms: ['Amazon (Cocoblu)'], region: 'India', cocoblu: 'Sales_Inv_Open PO_Salpido_' },
-  'salpido-clicktech': { label: 'Salpido (Clicktech)', platforms: ['Amazon (Clicktech)'], layout: 'salpido-cocoblu', kam: 'Keerthi', currency: 'INR', region: 'India' },
-  'salpido-etrade': { label: 'Salpido (Etrade)', platforms: ['Amazon (Etrade)'], layout: 'salpido-cocoblu', kam: 'Keerthi', currency: 'INR', region: 'India' },
-  'salpido-seller': { label: 'Salpido (Seller Central)', platforms: ['Amazon.in'], layout: 'salpido-cocoblu', kam: 'Keerthi', currency: 'INR', region: 'India' },
-  'salpido-uae': { label: 'Salpido UAE', platforms: ['Noon', 'Amazon.ae'], region: 'UAE' },
+  // Salpido: one page per country (Vineeth, 30 Dec 2026). India is one page for its four Amazon.in accounts, each a tile
+  // to click, "All accounts" the total: Seller Central is the Salpido products of the Jins seller account; Cocoblu,
+  // Clicktech (vendor Nibit Distribution) and Etrade are Amazon vendor (1P) partners. Each account's daily files are saved
+  // under its own name; Cocoblu's units, stock and purchase orders come from its workbook a day on Drive. The page itself
+  // is made from the old Cocoblu page, emptied.
+  'salpido-india': { label: 'Salpido India', platforms: ['Amazon.in', 'Amazon (Cocoblu)', 'Amazon (Clicktech)', 'Amazon (Etrade)'], captions: { 'Amazon.in': 'Seller Central' }, accounts: true,
+    layout: 'salpido-cocoblu', layoutLabel: 'Salpido (Cocoblu)', kam: 'Keerthi', currency: 'INR', region: 'India', cocoblu: 'Sales_Inv_Open PO_Salpido_',
+    sources: { 'Amazon.in': 'salpido-seller', 'Amazon (Cocoblu)': 'salpido-cocoblu', 'Amazon (Clicktech)': 'salpido-clicktech', 'Amazon (Etrade)': 'salpido-etrade' } },
+  'salpido-uae': { label: 'Salpido UAE', platforms: ['Amazon.ae', 'Noon'], accounts: true, region: 'UAE' },
   sahyapure: { label: 'Sahyapure', platforms: ['Amazon.in', 'Flipkart', 'Blinkit'], flipkart: 'Sahyapure_Flipkart_' },
   'shrikrishna-sweets': { label: 'Shrikrishna Sweets', platforms: ['Blinkit', 'Flipkart Minutes', 'First Club'], blinkit: 'Srikrishna_Sweets_Blinkit_', layout: 'sahyapure', kam: 'Vineeth', logo: '/client-logos/shrikrishna-sweets.webp' },
 };
@@ -145,7 +150,7 @@ export function metaOf(tabs: Tabs): Record<string, unknown> {
  * The page to send: its data topped up from the daily files, its "data up to" moved to the newest day, and the public
  * feed address removed. Null when the page is not the expected kind, or the address could not be removed.
  */
-export function buildPage(html: string, files: Tabs[], updated?: string, replace: Tabs = {}, platforms?: string[]): string | null {
+export function buildPage(html: string, files: Tabs[], updated?: string, replace: Tabs = {}, platforms?: string[], bar: PlatformBar = {}): string | null {
   const page = splitPage(html);
   if (!page) return null;
   const tabs = { ...mergeTabs(page.tabs, files), ...replace };
@@ -161,7 +166,7 @@ export function buildPage(html: string, files: Tabs[], updated?: string, replace
     tabs.DB_Meta = [tabs.DB_Meta[0], ...meta.values()];
   }
   const body = page.before + JSON.stringify({ tabs }).replace(/</g, '\\u003c') + page.after;
-  const out = (platforms?.length ? withPlatformBar(body, platforms, livePlatforms(tabs)) : body)
+  const out = (platforms?.length ? withPlatformBar(body, platforms, livePlatforms(tabs), bar) : body)
     .replace(/((?:const|let|var)\s+LIVE_URL\s*=\s*)(["'])[^"'\n]*\2/, '$1""');
   // never send a page that still names the feed: its address carries a key
   return /script\.google\.com\/macros|[?&]token=[\w-]{6,}/.test(out) ? null : out;
@@ -188,6 +193,8 @@ export function blankPageFor(html: string, from: string, to: { brand: string; ka
   tabs.DB_Notes = [['note']];
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   let before = page.before.replace(new RegExp(`(<title>|<h1>)${esc(from)}( Marketplace Dashboard)`, 'gi'), `$1${to.brand.replace(/[<>&"]/g, '')}$2`);
+  // the browser tab's title may name the other brand in other words: it is written afresh
+  before = before.replace(/<title>[^<]*<\/title>/i, () => `<title>${to.brand.replace(/[<>&"]/g, '')} Marketplace Dashboard</title>`);
   // the header's platform logos: only the platforms this brand sells on
   const PLATFORMS = ['Amazon.in', 'Amazon', 'Flipkart', 'Blinkit', 'Swiggy Instamart', 'BigBasket', 'Meesho', 'Zepto', 'Noon', 'JioMart', 'Myntra', 'Nykaa'];
   before = before.replace(/<img\b[^>]*\balt="([^"]*)"[^>]*>/g, (tag, alt: string) => (PLATFORMS.includes(alt) && !to.portals.includes(alt) ? '' : tag));
@@ -229,13 +236,17 @@ export function livePlatforms(tabs: Tabs): string[] {
   return [...out];
 }
 
+/** How a page's platform bar differs from the usual: its own words under a logo, and "accounts" where the tiles are accounts of one marketplace. */
+export interface PlatformBar { captions?: Record<string, string>; accounts?: boolean }
+
 /**
  * The page with the brand's logo beside its title and a bar of platform logos under it: one per platform the brand is
  * on, "Not started" where it has no figures yet. Clicking a logo shows that platform only; "All" (or the same logo
  * again) shows every platform. It works the page's own platform filter, so every number follows.
  */
-export function withPlatformBar(html: string, platforms: string[], live: string[]): string {
-  const cfg = platforms.map((name) => ({ name, ...(platformLogo(name) ?? {}), live: live.includes(name) }));
+export function withPlatformBar(html: string, platforms: string[], live: string[], bar: PlatformBar = {}): string {
+  const cfg = platforms.map((name) => ({ name, ...(platformLogo(name) ?? {}), ...(bar.captions?.[name] ? { caption: bar.captions[name] } : {}), live: live.includes(name) }));
+  const noun = bar.accounts ? 'account' : 'platform';
   const css = `<style>
 .bb-brand{height:60px;width:auto;max-width:170px;object-fit:contain;margin-right:14px;flex:none}
 .bb-plats{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 2px;align-items:stretch}
@@ -253,8 +264,8 @@ var h1=document.querySelector('h1'),cl=document.querySelector('.client img');
 var lg=document.querySelector('meta[name="bb-brand-logo"]');
 if(h1&&(cl||lg)&&!document.querySelector('.bb-brand')){var b=document.createElement('img');b.src=lg?lg.content:cl.src;b.alt=cl?cl.alt:'';b.className='bb-brand';var w=h1.parentElement;w.parentElement.insertBefore(b,w);}
 var old=document.querySelector('.plats');if(old){var sep=old.nextElementSibling;old.remove();if(sep&&sep.className==='sep')sep.remove();}
-var bar=document.createElement('div');bar.className='bb-plats';bar.setAttribute('role','group');bar.setAttribute('aria-label','Platforms');
-bar.innerHTML='<button type="button" class="bb-plat" data-p="">All platforms<small>'+C.length+' platform'+(C.length===1?'':'s')+'</small></button>'+C.map(function(p){
+var bar=document.createElement('div');bar.className='bb-plats';bar.setAttribute('role','group');bar.setAttribute('aria-label','${noun === 'account' ? 'Accounts' : 'Platforms'}');
+bar.innerHTML='<button type="button" class="bb-plat" data-p="">All ${noun}s<small>'+C.length+' ${noun}'+(C.length===1?'':'s')+'</small></button>'+C.map(function(p){
   return '<button type="button" class="bb-plat'+(p.live?'':' off')+'" data-p="'+esc(p.name)+'" title="'+esc(p.name)+'">'+(p.logo?'<img src="'+esc(p.logo)+'" alt="'+esc(p.name)+'">':esc(p.name))+(p.caption?'<span>'+esc(p.caption)+'</span>':'')+(p.live?'':'<small>Not started</small>')+'</button>';}).join('');
 var at=h1?h1.parentElement:null;if(at)at.appendChild(bar);else document.body.insertBefore(bar,document.body.firstChild);
 function sync(){if(typeof F==='undefined')return;bar.querySelectorAll('.bb-plat').forEach(function(x){var p=x.getAttribute('data-p');var on=p?!!(F.portals&&F.portals.has(p)):!F.portals;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on?'true':'false');});}

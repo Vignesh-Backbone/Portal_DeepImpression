@@ -21,7 +21,8 @@ import { MARKET, blankPageFor, buildPage, deltaFile, lastDay, pageFileName, spli
 import { flipkartTabs, rawFile, widenToCells, type Parsed } from '@/lib/flipkartRaw';
 import { bbFile, bigbasketTabs, type BbParsed } from '@/lib/bigbasketRaw';
 import { blinkitTabs, withQuickCommerce, type BlinkitParsed } from '@/lib/blinkitRaw';
-import { cocobluFile, cocobluTabs, vendorValues, type CocobluBook } from '@/lib/cocobluRaw';
+import { COCOBLU, cocobluFile, cocobluTabs, vendorValues, type CocobluBook } from '@/lib/cocobluRaw';
+import { accountsTabs } from '@/lib/accountsPage';
 import { SKU_HEAD, daysOfFiles, loadSpFeeds, loadSpStock, overlayRows, recordsOf, toTab, type SpFeed } from '@/lib/amazon/sp/brandFeed';
 
 const API = 'https://www.googleapis.com/drive/v3';
@@ -458,9 +459,10 @@ async function cocobluBooks(prefix: string): Promise<{ books: CocobluBook[]; new
 /** Brands with a Cocoblu workbook: its units per day as daily rows for the Command Centre and My Brands, valued from the brand's own daily files. */
 async function cocobluDeltas(read: DeltaRow[]): Promise<DeltaRow[]> {
   const out: DeltaRow[] = [];
-  for (const [brand, m] of Object.entries(MARKET)) {
+  for (const [key, m] of Object.entries(MARKET)) {
     if (!m.cocoblu) continue;
     const { books, newest } = await cocobluBooks(m.cocoblu);
+    const brand = m.sources?.[COCOBLU] ?? key;   // on a page for several accounts, the name Cocoblu's own daily files carry
     const mine = read.filter((r) => r.brand === brand && r.kind === 'sales').sort((a, b) => a.runDate.localeCompare(b.runDate) || (a.stamp ?? '').localeCompare(b.stamp ?? ''));
     const { values, names } = vendorValues(mine.map((r) => r.tabs as Tabs));
     const kam = cocobluTabs(books, { values, names }).daily.KAM_Upload;
@@ -521,16 +523,32 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
   if (!onDrive) return null;
   let raw = await download(onDrive.id);
   if (!own && m.layout) {
-    const blank = blankPageFor(raw, MARKET[m.layout].label, { brand: m.label, kam: m.kam ?? '', portals: m.platforms, source: m.currency ? 'Kwick Metrics (Amazon)' : 'Daily reports on Google Drive', logo: m.logo, currency: m.currency });
+    const blank = blankPageFor(raw, (Object.hasOwn(MARKET, m.layout) ? MARKET[m.layout].label : m.layoutLabel) ?? '', { brand: m.label, kam: m.kam ?? '', portals: m.platforms, source: m.currency ? 'Kwick Metrics (Amazon)' : 'Daily reports on Google Drive', logo: m.logo, currency: m.currency });
     if (!blank) return null;
     raw = blank;
   }
+  const bar = { captions: m.captions, accounts: m.accounts };
   if (m.blinkit) {
     const bk = await blinkitData(m.blinkit);
     if (!own && !bk.newest) return null;   // nothing uploaded yet: "being prepared", not an empty page
-    const html = buildPage(raw, Object.keys(bk.daily).length ? [bk.daily] : [], bk.newest ? istStamp(bk.newest) : undefined, bk.replace, m.platforms);
+    const html = buildPage(raw, Object.keys(bk.daily).length ? [bk.daily] : [], bk.newest ? istStamp(bk.newest) : undefined, bk.replace, m.platforms, bar);
     if (!html) return null;
     const built = { at: Date.now(), html: withQuickCommerce(html, bk.replace), saved: bk.newest ?? onDrive.modifiedTime };
+    marketPages.set(slug, built);
+    return built;
+  }
+  if (m.sources) {
+    // one page for several accounts: each account's daily files (the newest 240 each) are laid over the empty page
+    const page = splitPage(raw);
+    if (!page) return null;
+    const since = new Date(Date.now() - 400 * 864e5).toISOString(), accounts = Object.entries(m.sources);
+    const [cb, stock, ...read] = await Promise.all([m.cocoblu ? cocobluBooks(m.cocoblu) : null, loadStockFiles().catch(() => null), ...accounts.map(([, name]) => deltaTabs(name, since))]);
+    const { files, replace } = accountsTabs(accounts.map(([platform, name], i) => ({ platform, files: read[i].files, stock: stock?.get(name)?.now?.rows ?? null })), cb ? { books: cb.books, poHead: page.tabs.DB_OpenPO?.[0] } : null);
+    if (!files.length) return null;   // no figures yet: "being prepared", not an empty page
+    const newest = [cb?.newest, ...read.map((r) => r.newest)].filter((x): x is string => !!x).sort().pop();
+    const html = buildPage(raw, files, newest ? istStamp(newest) : undefined, replace, m.platforms, bar);
+    if (!html) return null;
+    const built = { at: Date.now(), html, saved: newest ?? onDrive.modifiedTime };
     marketPages.set(slug, built);
     return built;
   }
@@ -544,7 +562,7 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
     const tabs = cocobluTabs(cb.books, { values, names, poHead: page.tabs.DB_OpenPO?.[0] });
     const files = [...rest, ...(Object.keys(tabs.daily).length ? [tabs.daily] : [])];
     const newest = [cb.newest, amz.newest].filter((x): x is string => !!x).sort().pop();
-    const html = buildPage(raw, files, newest ? istStamp(newest) : undefined, tabs.replace, m.platforms);
+    const html = buildPage(raw, files, newest ? istStamp(newest) : undefined, tabs.replace, m.platforms, bar);
     if (!html) return null;
     const built = { at: Date.now(), html, saved: newest ?? onDrive.modifiedTime };
     marketPages.set(slug, built);
@@ -555,7 +573,7 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
     const [fk, amz, bb] = await Promise.all([flipkartData(m.flipkart), deltaTabs(slug, new Date(Date.now() - 35 * 864e5).toISOString()), m.bigbasket ? bigbasketData(m.bigbasket) : null]);
     const files = [...amz.files, ...(Object.keys(fk.daily).length ? [fk.daily] : []), ...(bb && Object.keys(bb.daily).length ? [bb.daily] : [])];
     const newest = [fk.newest, amz.newest, bb?.newest].filter((x): x is string => !!x).sort().pop();
-    const html = buildPage(raw, files, newest ? istStamp(newest) : undefined, fk.replace, m.platforms);
+    const html = buildPage(raw, files, newest ? istStamp(newest) : undefined, fk.replace, m.platforms, bar);
     if (!html) return null;
     const built = { at: Date.now(), html, saved: newest ?? onDrive.modifiedTime };
     marketPages.set(slug, built);
@@ -576,7 +594,7 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
   // its product names and today's stock come from the brand's newest stock file
   // a page made from another brand's with no stock file (an Amazon vendor account): its product names come with its daily files
   const listed = !own && !stock ? deltas.map((f) => f.DB_Products).filter((t) => Array.isArray(t) && t.length > 1).pop() : undefined;
-  const html = buildPage(raw, files, newest ? istStamp(newest) : undefined, stock ? stockTabs(m.platforms[0], stock.rows) : listed ? { DB_Products: listed } : {}, m.platforms);
+  const html = buildPage(raw, files, newest ? istStamp(newest) : undefined, stock ? stockTabs(m.platforms[0], stock.rows) : listed ? { DB_Products: listed } : {}, m.platforms, bar);
   if (!html) return null;
   const built = { at: Date.now(), html, saved: newest ?? onDrive.modifiedTime };
   marketPages.set(slug, built);
