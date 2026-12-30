@@ -148,13 +148,19 @@ export const dashboardFiles = (key: string, base: string, query = '') =>
   (Object.hasOwn(DASHBOARDS, key) ? DASHBOARDS[key].downloads ?? [] : []).map((f, i) => ({ label: f.label, href: `${base}/file/${i}${query}` }));
 
 interface Raw { at: number; today: string; weeks: number; rows: DeltaRow[]; files: number; unreadable: string[] }
+/**
+ * Daily files whose sales another brand already shows, so they are not a brand of their own here. Nibit Distribution UAE is
+ * boAt's Amazon.ae vendor account: boAt's own file carries those sales (Vineeth, 30 Dec 2026).
+ */
+const IN_ANOTHER_BRAND = new Set(['nibit-distribution-uae']);
+
 let cache: Raw | null = null;
 
 /** The daily files for the last `weeks` weeks, kept for 10 minutes. A longer read also serves every shorter period. */
 async function loadRows(today: string, weeks: number, fresh: boolean): Promise<Raw> {
   if (!fresh && cache && cache.today === today && cache.weeks >= weeks && Date.now() - cache.at < CACHE_MS) return cache;
   const groups = new Map<string, Found[]>();
-  for (const f of await listFiles(weeks * 7 + 10)) { const k = `${f.brand}|${f.kind}`; if (!groups.has(k)) groups.set(k, []); groups.get(k)!.push(f); }
+  for (const f of await listFiles(weeks * 7 + 10)) { if (IN_ANOTHER_BRAND.has(f.brand)) continue; const k = `${f.brand}|${f.kind}`; if (!groups.has(k)) groups.set(k, []); groups.get(k)!.push(f); }
   // one run date a week per brand, and every copy saved for that run date (at most 4, newest first)
   const wanted = [...groups.values()].flatMap((g) => {
     const dates = new Set(pickWeekly([...new Map(g.map((f) => [f.runDate, f])).values()], weeks).map((f) => f.runDate));
