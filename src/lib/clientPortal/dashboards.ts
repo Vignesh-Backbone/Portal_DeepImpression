@@ -14,7 +14,7 @@ export function dashboardsFor(names: string[]): { key: string; label: string; ab
   const market = Object.keys(MARKET).filter((slug) => slugMatches(slug, names));
   return [
     // a client with several brand pages sees which is which
-    ...market.map((slug) => ({ key: MARKET_KEY + slug, label: market.length > 1 ? `${MARKET_LABEL} · ${MARKET[slug].label}` : MARKET_LABEL, about: MARKET_ABOUT })),
+    ...market.map((slug) => ({ key: MARKET_KEY + slug, label: market.length > 1 ? `${MARKET_LABEL} · ${MARKET[slug].label}` : MARKET_LABEL, about: MARKET_ABOUT, ...(MARKET[slug].region ? { region: MARKET[slug].region } : {}) })),
     ...Object.entries(DASHBOARDS).filter(([, d]) => slugMatches(d.brand, names)).map(([key, d]) => ({ key, label: d.clientLabel ?? d.label, about: d.about, region: d.region })),
   ];
 }
