@@ -122,6 +122,7 @@ describe('who sees which records', () => {
   it('opens Finance only to the owner and the people he named, admin or not', () => {
     expect(hasModule({ role: 'ADMIN', email: 'someone@example.test' }, 'finance')).toBe(false);
     expect(hasModule({ role: 'ADMIN', email: ` ${FINANCE_OWNER.toUpperCase()} ` }, 'finance')).toBe(true);
+    for (const o of ['anjunair@backboneindia.com', 'prejith@backboneindia.com']) expect(hasModule({ role: 'ADMIN', email: o }, 'finance')).toBe(true);
     expect(hasModule({ role: 'EMPLOYEE', moduleAccess: ['finance'], email: 'accountant@example.test' }, 'finance')).toBe(true);
     expect(hasModule({ role: 'ADMIN', moduleAccess: ['finance'] }, 'finance')).toBe(true);
     expect(hasModule({ role: 'EMPLOYEE', moduleAccess: ['sales'] }, 'finance')).toBe(false);

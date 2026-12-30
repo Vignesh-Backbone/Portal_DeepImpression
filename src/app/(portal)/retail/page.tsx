@@ -495,7 +495,7 @@ function MastersView({ m, reload }: { m: Masters; reload: () => Promise<void> })
           <label className={cn(ghost, 'cursor-pointer')}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Import master Excel<input type="file" className="hidden" accept=".xlsx,.xls" onChange={(e) => void importFile(e.target.files?.[0])} /></label>
         </>}
       </div>
-      {!m.canEdit && <p className={cn('text-sm', muted)}>Only Vineeth, Anju or Waseem can change brands, products and margins.</p>}
+      {!m.canEdit && <p className={cn('text-sm', muted)}>Only Vineeth, Anju, Prejith or Waseem can change brands, products and margins.</p>}
       {!m.brands.length && <p className={cn('text-sm', muted)}>No brands yet. Import the master Excel (the &quot;RK World Internal Master&quot; format) or add a brand.</p>}
       {brand && (
         <div className={cn(card, 'p-4')}>

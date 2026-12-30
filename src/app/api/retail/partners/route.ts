@@ -16,7 +16,7 @@ const schema = z.object({
 export async function POST(req: NextRequest) {
   const { user, error } = await requireRetail();
   if (error) return error;
-  if (!canEditMasters(user)) return bad('Only Vineeth, Anju or Waseem can change the retail masters.', 403);
+  if (!canEditMasters(user)) return bad('Only Vineeth, Anju, Prejith or Waseem can change the retail masters.', 403);
   if (user.viewingAs) return bad('Not while viewing as someone else.', 403);
   const p = schema.safeParse(await req.json().catch(() => null));
   if (!p.success) return bad(p.error.issues[0]?.message ?? 'Check the form.');

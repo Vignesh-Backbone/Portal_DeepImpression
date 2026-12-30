@@ -16,4 +16,8 @@ describe('agreements access', () => {
     expect(cleanEmails([' Anju@BackboneIndia.com ', 'anju@backboneindia.com', 'nope', AGREEMENTS_OWNER, 5])).toEqual(['anju@backboneindia.com']);
     expect(cleanEmails('x')).toEqual([]);
   });
+  it('treats every owner alike: always in, never on the added list', () => {
+    for (const o of ['anjunair@backboneindia.com', ' Prejith@BackboneIndia.com ']) expect(mayOpen(o, [])).toBe(true);
+    expect(cleanEmails(['anjunair@backboneindia.com', 'prejith@backboneindia.com', 'kam@backboneindia.com'])).toEqual(['kam@backboneindia.com']);
+  });
 });
