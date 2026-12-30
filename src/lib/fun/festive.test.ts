@@ -30,9 +30,9 @@ describe('the season', () => {
     expect(festiveYear(ist('2027-06-01T10:00:00'))).toBe(2027);
     expect(festiveYear(ist('2027-12-01T10:00:00'))).toBe(2028);
   });
-  it('snows from 20 December to 5 January', () => {
-    expect(festiveState(ist('2026-12-20T00:00:00'))?.snow).toBe(true);
-    expect(festiveState(ist('2027-01-05T23:00:00'))?.snow).toBe(true);
+  it('never snows: the snowfall is switched off', () => {
+    expect(festiveState(ist('2026-12-20T00:00:00'))?.snow).toBe(false);
+    expect(festiveState(ist('2027-01-05T23:00:00'))?.snow).toBe(false);
     expect(festiveState(ist('2027-01-06T00:00:00'))?.snow).toBe(false);
   });
 });

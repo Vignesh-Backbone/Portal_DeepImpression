@@ -7,7 +7,7 @@ import { festiveState } from '@/lib/fun/festive';
 import { useFunSetting } from '@/lib/fun/client';
 
 /**
- * Snow over the whole Desk from 20 December to 5 January. It never takes a click (pointer-events: none), is light
+ * Snow over the whole Desk. Switched off since 30 Dec 2026 (festiveState().snow is always false). It never takes a click (pointer-events: none), is light
  * (at most 70 flakes), stops while the tab is hidden, and is off for anyone with "Fun features" off, with reduced
  * motion, or who pressed the snowflake in the header.
  */
