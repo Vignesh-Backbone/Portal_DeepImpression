@@ -1,10 +1,11 @@
 /**
- * The year-end season on Desk: snow, the countdown to the new year, each person's resolutions and what the team
+ * The year-end season on Desk: the countdown to the new year, each person's resolutions and what the team
  * wants from Backbone next year. Everything here is plain logic (no database), shared by the pages and the routes.
  *
  * Days are India days. The season runs 20 December to 31 January:
  *   20–23 Dec  countdown        24–26 Dec  christmas        27–31 Dec  countdown
- *   1–7 Jan    newyear          8–31 Jan   afterglow (no snow, the banner shrinks to one line)
+ *   1–7 Jan    newyear          8–31 Jan   afterglow (the banner shrinks to one line)
+ * Snow is switched off (Vineeth, 30 Dec 2026): `snow` is always false, so neither the snow nor its header button shows.
  */
 import { istDayKey } from './home';
 
@@ -14,7 +15,7 @@ export interface Festive {
   phase: FestivePhase;
   /** The year being welcomed: 2027 through December 2026 and January 2027. */
   year: number;
-  /** Snow falls from 20 December to 5 January. */
+  /** Always false: the snowfall is switched off. */
   snow: boolean;
   /** Midnight in India on 1 January of `year`. */
   newYearAt: Date;
@@ -42,7 +43,7 @@ export function festiveState(now: Date): Festive | null {
   else if (month === 1) phase = day <= 7 ? 'newyear' : 'afterglow';
   if (!phase) return null;
   const year = festiveYear(now);
-  return { phase, year, snow: month === 12 || day <= 5, newYearAt: newYearMoment(year) };
+  return { phase, year, snow: false, newYearAt: newYearMoment(year) };
 }
 
 /** Time left, split for the countdown tiles. Never negative. */
