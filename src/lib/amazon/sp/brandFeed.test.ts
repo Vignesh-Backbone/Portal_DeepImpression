@@ -106,7 +106,7 @@ describe('inside the brand pages', () => {
 });
 
 // ── Desk's own profit (30 Dec 2026), so the Kwick product call can stop ───────────────────────────────────────────────
-import { PNL_HEAD, beforeAds, feeRates, ownLines, pnlTab, refundsOf } from './brandFeed';
+import { PNL_HEAD, beforeAds, feeRates, fullFrom, ownLines, pnlTab, refundsOf } from './brandFeed';
 
 const pay = (sku: string | null, txType: string, amountType: string, description: string, amount: number, qty = 0) => ({ sku, txType, amountType, description, amount, qty });
 
@@ -210,5 +210,18 @@ describe('a seller account with its own profit', () => {
     const files = [kwick('2026-12-20', 'Amazon.in', 'A', 0, 0, 10, 0), kwick('2026-12-22', 'Amazon.in', 'A', 0, 0, 10, 0)];
     const [days] = daysOfFiles([seller], files);
     expect([...days.days!].sort()).toEqual(['2026-12-20', '2026-12-21', '2026-12-22']);
+  });
+});
+
+describe('fullFrom', () => {
+  it('starts at the first pull, not at a stray older order', () => {
+    expect(fullFrom('2026-03-11', '2026-11-27')).toBe('2026-11-27');
+  });
+  it('starts at the first order when the pull reaches further back', () => {
+    expect(fullFrom('2026-12-05', '2026-11-27')).toBe('2026-12-05');
+    expect(fullFrom('2026-12-05', null)).toBe('2026-12-05');
+  });
+  it('is nothing without an order', () => {
+    expect(fullFrom(null, '2026-11-27')).toBeNull();
   });
 });

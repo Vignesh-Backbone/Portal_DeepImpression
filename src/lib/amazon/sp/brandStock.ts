@@ -11,7 +11,7 @@
  */
 import { prisma } from '@/lib/prisma';
 import type { StockRow } from '@/lib/productActions';
-import { mapped } from './brandFeed';
+import { mapped, ordersFrom } from './brandFeed';
 import { isCustomerOrder, orderState } from './view/shape';
 
 export const WINDOWS = [30, 60, 90, 180];
@@ -66,16 +66,17 @@ export async function loadSpStockFiles(today: string, now = new Date()): Promise
     if (c.vendor) continue;
     const last = await prisma.amazonSpStock.findFirst({ where: { connectionId: c.id, kind: 'F' }, orderBy: { date: 'desc' }, select: { date: true } });
     if (!last || last.date < shift(today, -3)) continue;
-    const [history, listings, lines, first] = await Promise.all([
+    const since = await ordersFrom(c.id), back = shift(today, -180);
+    const [history, listings, lines] = await Promise.all([
       prisma.amazonSpStock.findMany({ where: { connectionId: c.id, kind: 'F', date: { gte: shift(today, -180) } }, take: 200_000, select: { date: true, sku: true, asin: true, fulfillable: true, reserved: true, inbound: true } }),
       prisma.amazonSpProduct.findMany({ where: { connectionId: c.id }, select: { sku: true, asin: true, name: true, price: true, mfnQty: true, status: true, channel: true } }),
-      prisma.amazonSpOrderLine.findMany({ where: { connectionId: c.id, date: { gte: shift(today, -180), lt: today } }, take: 200_000, select: { date: true, sku: true, qty: true, status: true, salesChannel: true } }),
-      prisma.amazonSpOrderLine.findFirst({ where: { connectionId: c.id }, orderBy: { date: 'asc' }, select: { date: true } }),
+      // only the days Desk holds in full: stray older orders would count as sales of a window that is not that long
+      prisma.amazonSpOrderLine.findMany({ where: { connectionId: c.id, date: { gte: since && since > back ? since : back, lt: today } }, take: 200_000, select: { date: true, sku: true, qty: true, status: true, salesChannel: true } }),
     ]);
     const sold = lines.filter((l) => l.qty > 0 && orderState(l.status) !== 'Cancelled' && isCustomerOrder(l.salesChannel));
     const empty = new Map<string, Set<string>>();
     for (const h of history) if (h.fulfillable <= 0) empty.set(h.sku, (empty.get(h.sku) ?? new Set<string>()).add(h.date));
-    const rows = stockRows(listings, history.filter((h) => h.date === last.date), sold, today, first?.date ?? null, empty);
+    const rows = stockRows(listings, history.filter((h) => h.date === last.date), sold, today, since, empty);
     if (!rows.length) continue;
     // the count of 6 to 12 days before the newest, the nearest to a week: only "held up then as well" is read from it
     const before = [...new Set(history.map((h) => h.date))].filter((d) => { const age = daysApart(d, last.date); return age >= 6 && age <= 12; }).sort().pop();
