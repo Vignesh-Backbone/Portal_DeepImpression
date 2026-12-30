@@ -1,3 +1,4 @@
+import { syncTaskWork } from '@/lib/clientWorkAuto';
 import Image from 'next/image';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -92,6 +93,7 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
       </>
     );
   }
+  await syncTaskWork(client.id);
   const [home, wins, lead] = await Promise.all([
     client.names.length ? loadKamHome({ all: false, names: client.names }).catch(() => null) : null,
     prisma.clientWork.findMany({ where: { clientId: client.id, status: 'APPROVED' }, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], take: 2000,

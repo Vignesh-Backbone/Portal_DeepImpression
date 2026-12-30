@@ -1,3 +1,4 @@
+import { syncTaskWork } from '@/lib/clientWorkAuto';
 import { prisma } from '@/lib/prisma';
 import { addDays, todayIn } from '../../rows';
 import { marketplaceFor } from '../config';
@@ -273,6 +274,7 @@ export async function adsView(a: AmazonAccount, clientId: string, rangeKey: stri
   const today = todayFor(a, now), range = rangeOf(rangeKey, today), r = { from: range.from, to: range.to }, ids = a.adIds;
   const since = new Date(`${range.from}T00:00:00Z`);
   since.setUTCDate(since.getUTCDate() - 1);
+  await syncTaskWork(clientId);
   const [rows, prev, terms, meta, work, changes] = await Promise.all([
     ids.length ? loadRows(ids, 'CAMPAIGN', r) : [],
     ids.length ? loadRows(ids, 'CAMPAIGN', previousRange(r)) : [],

@@ -1,3 +1,4 @@
+import { syncTaskWork } from '@/lib/clientWorkAuto';
 import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
 import { clientViewer } from '@/lib/clientPortal/access';
@@ -19,6 +20,7 @@ export default async function ClientDailyPage(props: { searchParams: Promise<{ a
   if (!viewer) return <Message title="Nothing to show yet" text="This login is not linked to an active client. Please contact your Backbone account manager." />;
 
   const from = windowStart(DAYS), since = new Date(Date.now() - (DAYS + 1) * 864e5);
+  await syncTaskWork(viewer.client.id);
   const [work, cases] = await Promise.all([
     prisma.clientWork.findMany({ where: { clientId: viewer.client.id, status: 'APPROVED', date: { gte: from } }, orderBy: { date: 'desc' }, take: 1000, select: { date: true, title: true, team: true, doneByName: true } }),
     prisma.brandCase.findMany({ where: { clientId: viewer.client.id, showClient: true, OR: [{ createdAt: { gte: since } }, { updatedAt: { gte: since } }] }, take: 300,

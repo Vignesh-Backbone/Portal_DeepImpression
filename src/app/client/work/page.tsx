@@ -1,3 +1,4 @@
+import { syncTaskWork } from '@/lib/clientWorkAuto';
 import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
 import { clientViewer } from '@/lib/clientPortal/access';
@@ -17,6 +18,7 @@ export default async function ClientWorkPage(props: { searchParams: Promise<{ as
   if (error === 'forbidden') return <Message title="This page is for clients" text="Staff use the main portal. A client's account lead or an admin can preview it from that client's profile." />;
   if (!viewer) return <Message title="Nothing to show yet" text="This login is not linked to an active client. Please contact your Backbone account manager." />;
 
+  await syncTaskWork(viewer.client.id);
   const rows = await prisma.clientWork.findMany({
     where: { clientId: viewer.client.id, status: 'APPROVED' }, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], take: 2000,
     select: { id: true, date: true, title: true, team: true, job: true, count: true, minutes: true, kind: true, amount: true, currency: true, how: true, proofUrl: true, doneByName: true },
