@@ -9,6 +9,7 @@
  */
 import { prisma } from '@/lib/prisma';
 import { isCustomerOrder, orderState } from './view/shape';
+import { BUCKETS, bucketOf, type PayLine } from './view/profit';
 
 /** Which brand page a connected account feeds: Amazon's id for the account and its country, to the brand's name in the files. */
 export const SP_BRANDS: Record<string, string> = {
@@ -30,11 +31,22 @@ export const portalOf = (kind: string, country: string): string | null => (kind 
 /** An account that has not been read for this long is left to the Kwick file. */
 export const STALE_HOURS = 36;
 
-export interface SpLine { date: string; sku: string; revenue: number; units: number; orders: number | '' }
-/** One account's figures. `days`, when given, are the only days it speaks for (Vendor data arrives days late). */
-export interface SpFeed { slug: string; portal: string; from: string; to: string; days?: Set<string>; lines: SpLine[] }
+/**
+ * What Desk itself knows about a line's money, from Amazon's orders and payout statements (30 Dec 2026, so the Kwick
+ * product call can stop): tax inside the price, promotions, Amazon's fees, cost of goods, and refunds paid that day.
+ */
+export interface Own { tax: number; promo: number; fees: number; cost: number; refunds: number; refundTax: number; refundUnits: number }
+export interface SpLine { date: string; sku: string; revenue: number; units: number; orders: number | ''; own?: Own }
+/**
+ * One account's figures. `days`, when given, are the only days it speaks for (Vendor data arrives days late).
+ * `profit`: its lines carry `own`, so net profit and the daily profit rows are worked out here, not taken from the files.
+ * `known` are the names its products go by in the files (SKU, or ASIN for a Vendor account); `alias` leads from an ASIN
+ * to the SKU it is sold under. An ads line of the files that names a product another way is moved to the right line.
+ */
+export interface SpFeed { slug: string; portal: string; from: string; to: string; days?: Set<string>; lines: SpLine[]; profit?: boolean; known?: Set<string>; alias?: Map<string, string> }
 
 export const SKU_HEAD = ['date', 'portal', 'sku', 'revenue', 'units', 'orders', 'ad_spend', 'ad_sales', 'net_profit'];
+export const PNL_HEAD = ['date', 'gross_sales', 'refunds', 'net_sales', 'amazon_fees', 'promotions', 'ad_spend', 'product_cost', 'net_profit', 'net_units'];
 type Rec = Record<string, unknown>;
 const day = (v: unknown) => String(v ?? '').slice(0, 10);
 const clean = (v: unknown) => String(v ?? '').replace(/^"+|"+$/g, '').replace(/^SKU:/i, '').trim();
@@ -53,21 +65,77 @@ export function overlayRows(kwick: Rec[], feeds: SpFeed[]): Rec[] {
   const byPortal = new Map<string, SpFeed[]>();
   for (const f of feeds) byPortal.set(f.portal, [...(byPortal.get(f.portal) ?? []), f]);
   const covered = (date: string, portal: string) => (byPortal.get(portal) ?? []).some((f) => covers(f, date));
+  const n = (v: unknown) => (typeof v === 'number' ? v : 0);
+  const blank = (date: string, portal: string, sku: string): Rec => ({ date, portal, sku, revenue: 0, units: 0, orders: portal === VENDOR_PORTAL ? '' : 0, ad_spend: 0, ad_sales: 0, net_profit: '' });
 
-  const out = new Map<string, Rec>();
+  const out = new Map<string, Rec>(), adsOnly = new Set<string>();
   for (const r of kwick) {
     const date = day(r.date), portal = String(r.portal ?? '').trim(), sku = clean(r.sku);
     if (date.length !== 10 || !portal || !sku || !covered(date, portal)) continue;
-    out.set(`${date}|${portal}|${sku}`, { ...r, date, portal, sku, revenue: 0, units: 0, orders: portal === VENDOR_PORTAL ? '' : 0 });
+    const k = `${date}|${portal}|${sku}`;
+    if (!n(r.revenue) && !n(r.units)) adsOnly.add(k); else adsOnly.delete(k);
+    out.set(k, { ...r, date, portal, sku, revenue: 0, units: 0, orders: portal === VENDOR_PORTAL ? '' : 0 });
   }
+  // a line of the files with ads and no sale, named by its ASIN: its ads go to the line of the SKU sold under that ASIN
+  for (const k of adsOnly) {
+    const r = out.get(k)!, date = String(r.date), portal = String(r.portal), sku = String(r.sku);
+    const to = placeOf(feeds, portal, sku);
+    if (!to || (to.portal === portal && to.sku === sku)) continue;
+    const k2 = `${date}|${to.portal}|${to.sku}`, at = out.get(k2) ?? blank(date, to.portal, to.sku);
+    out.set(k2, { ...at, ad_spend: round2(n(at.ad_spend) + n(r.ad_spend)), ad_sales: round2(n(at.ad_sales) + n(r.ad_sales)) });
+    out.delete(k);
+  }
+  const own = new Map<string, Own>();
   for (const f of feeds) for (const l of f.lines) {
     if (!covers(f, l.date)) continue;
-    const k = `${l.date}|${f.portal}|${l.sku}`, had = out.get(k);
-    const base: Rec = had ?? { date: l.date, portal: f.portal, sku: l.sku, ad_spend: 0, ad_sales: 0, net_profit: '' };
-    const n = (v: unknown) => (typeof v === 'number' ? v : 0);
+    const k = `${l.date}|${f.portal}|${l.sku}`, base = out.get(k) ?? blank(l.date, f.portal, l.sku);
     out.set(k, { ...base, revenue: round2(n(base.revenue) + l.revenue), units: n(base.units) + l.units, orders: l.orders === '' ? '' : n(base.orders) + l.orders });
+    if (l.own) own.set(k, addOwn(own.get(k), l.own));
+  }
+  // an account whose profit Desk works out itself: every line of its days gets Desk's figure, ads taken off
+  for (const [k, r] of out) {
+    const date = String(r.date), portal = String(r.portal);
+    if (!(byPortal.get(portal) ?? []).some((f) => f.profit && covers(f, date))) continue;
+    const o = own.get(k) ?? ZERO;
+    out.set(k, { ...r, net_profit: round2(beforeAds(n(r.revenue), o) - n(r.ad_spend)), [OWN]: o });
   }
   return [...out.values()];
+}
+
+const OWN = '_own';
+const ZERO: Own = { tax: 0, promo: 0, fees: 0, cost: 0, refunds: 0, refundTax: 0, refundUnits: 0 };
+const addOwn = (a: Own | undefined, b: Own): Own => (a ? { tax: a.tax + b.tax, promo: a.promo + b.promo, fees: a.fees + b.fees, cost: a.cost + b.cost, refunds: a.refunds + b.refunds, refundTax: a.refundTax + b.refundTax, refundUnits: a.refundUnits + b.refundUnits } : b);
+/** What a line leaves before ads: the sale without its tax, less promotions, Amazon's fees, cost of goods and refunds (without their tax). */
+export const beforeAds = (revenue: number, o: Own) => revenue - o.tax - o.promo - o.fees - o.cost - (o.refunds - o.refundTax);
+
+/** Where an ads-only line of the files belongs on its own account: where it is when the account knows the name, else the SKU of that ASIN. */
+function placeOf(feeds: SpFeed[], portal: string, sku: string): { portal: string; sku: string } | null {
+  const mine = feeds.filter((f) => f.portal === portal);
+  for (const f of mine) if (f.known?.has(sku)) return { portal, sku };
+  for (const f of mine) { const a = f.alias?.get(sku); if (a) return { portal, sku: a }; }
+  return null;
+}
+
+/**
+ * The daily profit rows of one brand's seller account, from lines `overlayRows` made (in the layout of the files'
+ * DB_PnL_Daily): sales, refunds, fees, promotions, ads, cost and profit. Null for a brand with no seller account
+ * read here: its rows stay as the files have them.
+ */
+export function pnlTab(rows: Rec[], feeds: SpFeed[]): unknown[][] | null {
+  const n = (v: unknown) => (typeof v === 'number' ? v : 0);
+  const sellers = new Set(feeds.filter((f) => f.profit).map((f) => f.portal));
+  const days = new Map<string, { gross: number; refunds: number; fees: number; promo: number; ads: number; cost: number; net: number; units: number; back: number }>();
+  for (const r of rows) {
+    const o = r[OWN] as Own | undefined;
+    if (!o || !sellers.has(String(r.portal))) continue;
+    const d = days.get(String(r.date)) ?? { gross: 0, refunds: 0, fees: 0, promo: 0, ads: 0, cost: 0, net: 0, units: 0, back: 0 };
+    d.gross += n(r.revenue); d.ads += n(r.ad_spend); d.units += n(r.units); d.net += n(r.net_profit);
+    d.refunds += o.refunds; d.fees += o.fees; d.promo += o.promo; d.cost += o.cost; d.back += o.refundUnits;
+    days.set(String(r.date), d);
+  }
+  if (!days.size) return null;
+  return [PNL_HEAD, ...[...days.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, d]) =>
+    [date, round2(d.gross), round2(d.refunds), round2(d.gross - d.refunds), round2(d.fees), round2(d.promo), round2(d.ads), round2(d.cost), round2(d.net), d.units - d.back])];
 }
 
 /**
@@ -79,8 +147,9 @@ export function daysOfFiles(feeds: SpFeed[], kwick: Rec[]): SpFeed[] {
   for (const r of kwick) { const d = day(r.date), p = String(r.portal ?? '').trim(); if (d.length === 10 && p) have.set(p, (have.get(p) ?? new Set<string>()).add(d)); }
   return feeds.map((f) => {
     const mine = have.get(f.portal) ?? new Set<string>(), last = [...mine].sort().pop() ?? '';
-    const own = f.days ?? new Set(f.lines.map((l) => l.date));
-    const days = new Set<string>([...own].filter((d) => mine.has(d) || d > last));
+    const own = f.days ?? new Set(f.lines.map((l) => l.date)), first = [...mine].sort()[0] ?? '';
+    // from the files' first day on: a day with sales and no line in the files (no ads ran) is still Desk's to tell
+    const days = new Set<string>([...own].filter((d) => (f.days ? mine.has(d) || d > last : d >= first)));
     // a seller day with no order at all still counts once the files hold it
     if (!f.days) for (const d of mine) if (d >= f.from && d <= f.to) days.add(d);
     return { ...f, days };
@@ -108,30 +177,88 @@ export function recordsOf(tabs: unknown[], name = 'DB_SkuDaily'): { head: unknow
   return { head, rows };
 }
 
-export interface OrderSum { date: string; sku: string; orderId: string; qty: number; price: number }
-/** Order lines added up per day and SKU. A line with no price yet (a pending order) is valued at the product's listed price. */
-export function sellerLines(orders: OrderSum[], listed: Map<string, number>): SpLine[] {
-  const m = new Map<string, { date: string; sku: string; revenue: number; units: number; ids: Set<string> }>();
+export interface OrderSum { date: string; sku: string; orderId: string; qty: number; price: number; tax?: number; promo?: number }
+interface DaySku { date: string; sku: string; revenue: number; units: number; ids: Set<string>; tax: number; promo: number; guessed: number }
+function byDaySku(orders: OrderSum[], listed: Map<string, number>): DaySku[] {
+  const m = new Map<string, DaySku>();
   for (const o of orders) {
     if (o.qty <= 0) continue;
-    const k = `${o.date}|${o.sku}`, e = m.get(k) ?? { date: o.date, sku: o.sku, revenue: 0, units: 0, ids: new Set<string>() };
-    e.units += o.qty; e.revenue += o.price > 0 ? o.price : (listed.get(o.sku) ?? 0) * o.qty; e.ids.add(o.orderId);
+    const k = `${o.date}|${o.sku}`, e = m.get(k) ?? { date: o.date, sku: o.sku, revenue: 0, units: 0, ids: new Set<string>(), tax: 0, promo: 0, guessed: 0 };
+    const value = o.price > 0 ? o.price : (listed.get(o.sku) ?? 0) * o.qty;
+    e.units += o.qty; e.revenue += value; e.ids.add(o.orderId); e.tax += o.tax ?? 0; e.promo += o.promo ?? 0;
+    if (!(o.price > 0)) e.guessed += value;
     m.set(k, e);
   }
-  return [...m.values()].map((e) => ({ date: e.date, sku: e.sku, revenue: round2(e.revenue), units: e.units, orders: e.ids.size }));
+  return [...m.values()];
+}
+/** Order lines added up per day and SKU. A line with no price yet (a pending order) is valued at the product's listed price. */
+export function sellerLines(orders: OrderSum[], listed: Map<string, number>): SpLine[] {
+  return byDaySku(orders, listed).map((e) => ({ date: e.date, sku: e.sku, revenue: round2(e.revenue), units: e.units, orders: e.ids.size }));
+}
+
+/**
+ * What Amazon has been charging, from the payout statements of the last months: per unit for each SKU, and as a share
+ * of sales (without tax) for a SKU not seen there and for charges that name no product (courier, storage). Ads are
+ * left out: they are counted from the ads figures. Used to put a fee on orders Amazon has not paid out yet.
+ */
+export interface FeeRates { perUnit: Map<string, number>; share: number; shared: number }
+export function feeRates(lines: PayLine[]): FeeRates {
+  const units = new Map<string, number>(), fees = new Map<string, number>();
+  let sales = 0, skuFees = 0, shared = 0;
+  for (const l of lines) {
+    const b = bucketOf(l);
+    if (b === 'sales') { sales += l.amount; if (l.sku) units.set(l.sku, (units.get(l.sku) ?? 0) + l.qty); continue; }
+    if (BUCKETS[b].group !== 'charges' || b === 'ads') continue;
+    if (l.sku) { fees.set(l.sku, (fees.get(l.sku) ?? 0) - l.amount); skuFees -= l.amount; } else shared -= l.amount;
+  }
+  const perUnit = new Map<string, number>();
+  for (const [sku, f] of fees) { const u = units.get(sku) ?? 0; if (u > 0) perUnit.set(sku, Math.max(0, f / u)); }
+  return { perUnit, share: sales > 0 ? Math.max(0, skuFees / sales) : 0, shared: sales > 0 ? Math.max(0, shared / sales) : 0 };
+}
+
+export interface RefundSum { date: string; sku: string; amount: number; tax: number; count: number }
+/** Refunds in the payout statements, per posted day and SKU: the money returned (with its tax), the tax in it, and how many. */
+export function refundsOf(lines: (PayLine & { date: string })[]): RefundSum[] {
+  const m = new Map<string, RefundSum>();
+  for (const l of lines) {
+    if (!/^refund$/i.test(l.txType.trim()) || !/^itemprice$/i.test(l.amountType.trim())) continue;
+    const sku = l.sku || 'REFUNDS', k = `${l.date}|${sku}`, e = m.get(k) ?? { date: l.date, sku, amount: 0, tax: 0, count: 0 };
+    e.amount -= l.amount;
+    if (/tax/i.test(l.description)) e.tax -= l.amount; else if (/principal/i.test(l.description)) e.count += 1;
+    m.set(k, e);
+  }
+  return [...m.values()].map((e) => ({ ...e, amount: round2(e.amount), tax: round2(e.tax) }));
+}
+
+/**
+ * A seller account's lines with what Desk knows of their money. `taxInPrice`: the store's prices include tax (every
+ * store but the US one). An order with no price yet carries the tax share of the priced ones. A SKU with no cost counts none.
+ */
+export function ownLines(orders: OrderSum[], listed: Map<string, number>, rates: FeeRates, costs: Map<string, number>, refunds: RefundSum[], taxInPrice: boolean): SpLine[] {
+  const days = byDaySku(orders, listed);
+  const priced = days.reduce((t, e) => t + e.revenue - e.guessed, 0), taxShare = taxInPrice && priced > 0 ? days.reduce((t, e) => t + e.tax, 0) / priced : 0;
+  const out: SpLine[] = days.map((e) => {
+    const tax = taxInPrice ? e.tax + e.guessed * taxShare : 0, net = e.revenue - tax, per = rates.perUnit.get(e.sku);
+    const fees = (per != null ? per * e.units : rates.share * net) + rates.shared * net;
+    return { date: e.date, sku: e.sku, revenue: round2(e.revenue), units: e.units, orders: e.ids.size, own: { tax: round2(tax), promo: round2(e.promo), fees: round2(fees), cost: round2((costs.get(e.sku) ?? 0) * e.units), refunds: 0, refundTax: 0, refundUnits: 0 } };
+  });
+  for (const r of refunds) out.push({ date: r.date, sku: r.sku, revenue: 0, units: 0, orders: 0, own: { ...ZERO, refunds: r.amount, refundTax: r.tax, refundUnits: r.count } });
+  return out;
 }
 
 // ── reading Desk's own data ──────────────────────────────────────────────────────────────────────────────────────────
 
+/** How far back payout statements are read to learn what Amazon charges per unit. */
+const FEE_DAYS = 90;
 const shift = (d: string, by: number) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + by); return x.toISOString().slice(0, 10); };
 
-async function mapped(now: Date, only?: string) {
+export async function mapped(now: Date, only?: string) {
   const all = await prisma.amazonSellerConnection.findMany({ select: { id: true, sellingPartnerId: true, country: true, accountType: true, dataSyncedAt: true } });
   return all.flatMap((c) => {
     const slug = SP_BRANDS[`${c.sellingPartnerId}|${c.country}`], portal = portalOf(c.accountType, c.country);
     if (!slug || !portal || (only && slug !== only)) return [];
     if (!c.dataSyncedAt || now.getTime() - c.dataSyncedAt.getTime() > STALE_HOURS * 3600e3) return [];
-    return [{ id: c.id, slug, portal, vendor: c.accountType === 'vendor' }];
+    return [{ id: c.id, slug, portal, vendor: c.accountType === 'vendor', country: c.country }];
   });
 }
 
@@ -145,20 +272,32 @@ export async function loadSpFeeds(since: string, today: string, only?: string, n
       const rows = await prisma.amazonSpDaily.findMany({ where: { connectionId: c.id, kind: 'VS', date: { gte: since, lte: to } }, select: { date: true, asin: true, units: true, revenue: true } });
       if (!rows.length) continue;
       const days = new Set(rows.map((r) => r.date));
-      feeds.push({ slug: c.slug, portal: c.portal, from: since, to, days, lines: rows.filter((r) => r.asin && r.asin !== '*').map((r) => ({ date: r.date, sku: r.asin, revenue: round2(r.revenue), units: r.units, orders: '' as const })) });
+      const lines = rows.filter((r) => r.asin && r.asin !== '*').map((r) => ({ date: r.date, sku: r.asin, revenue: round2(r.revenue), units: r.units, orders: '' as const }));
+      feeds.push({ slug: c.slug, portal: c.portal, from: since, to, days, lines, known: new Set(lines.map((l) => l.sku)) });
       continue;
     }
     const first = await prisma.amazonSpOrderLine.findFirst({ where: { connectionId: c.id }, orderBy: { date: 'asc' }, select: { date: true } });
     if (!first) continue;
     const from = first.date > since ? first.date : since;
     if (from > to) continue;
-    const [lines, products] = await Promise.all([
-      prisma.amazonSpOrderLine.findMany({ where: { connectionId: c.id, date: { gte: from, lte: to } }, take: 200_000, select: { date: true, sku: true, orderId: true, qty: true, price: true, status: true, salesChannel: true } }),
-      prisma.amazonSpProduct.findMany({ where: { connectionId: c.id }, select: { sku: true, price: true } }),
+    const [lines, products, paid, refunded, costRows] = await Promise.all([
+      prisma.amazonSpOrderLine.findMany({ where: { connectionId: c.id, date: { gte: from, lte: to } }, take: 200_000, select: { date: true, sku: true, orderId: true, qty: true, price: true, tax: true, promo: true, status: true, salesChannel: true } }),
+      prisma.amazonSpProduct.findMany({ where: { connectionId: c.id }, select: { sku: true, asin: true, price: true, status: true } }),
+      // what Amazon charged in the payouts of the last 90 days, added up in the database
+      prisma.amazonSpSettlementLine.groupBy({ by: ['sku', 'txType', 'amountType', 'description'], where: { connectionId: c.id, date: { gte: shift(today, -FEE_DAYS), lte: to } }, _sum: { amount: true, qty: true } }),
+      prisma.amazonSpSettlementLine.findMany({ where: { connectionId: c.id, date: { gte: from, lte: to }, txType: 'Refund' }, take: 50_000, select: { date: true, sku: true, txType: true, amountType: true, description: true, amount: true, qty: true } }),
+      prisma.amazonSpCost.findMany({ where: { connectionId: c.id }, orderBy: { updatedAt: 'asc' }, select: { sku: true, cost: true } }),
     ]);
     const listed = new Map(products.filter((p) => p.price != null && p.price > 0).map((p) => [p.sku, p.price as number]));
     const orders = lines.filter((l) => orderState(l.status) !== 'Cancelled' && isCustomerOrder(l.salesChannel));
-    feeds.push({ slug: c.slug, portal: c.portal, from, to, lines: sellerLines(orders, listed) });
+    const rates = feeRates(paid.map((g) => ({ sku: g.sku, txType: g.txType, amountType: g.amountType, description: g.description, amount: g._sum.amount ?? 0, qty: g._sum.qty ?? 0 })));
+    // an ASIN leads to the SKU that is live, else to the first one listed
+    const alias = new Map<string, string>();
+    for (const p of [...products].sort((a, b) => Number(/^active$/i.test(b.status ?? '')) - Number(/^active$/i.test(a.status ?? '')))) if (p.asin && !alias.has(p.asin)) alias.set(p.asin, p.sku);
+    feeds.push({
+      slug: c.slug, portal: c.portal, from, to, profit: true, alias, known: new Set([...products.map((p) => p.sku), ...orders.map((l) => l.sku)]),
+      lines: ownLines(orders, listed, rates, new Map(costRows.map((r) => [r.sku, r.cost])), refundsOf(refunded), c.country !== 'US'),
+    });
   }
   return feeds;
 }

@@ -22,7 +22,8 @@ import { flipkartTabs, rawFile, widenToCells, type Parsed } from '@/lib/flipkart
 import { bbFile, bigbasketTabs, type BbParsed } from '@/lib/bigbasketRaw';
 import { blinkitTabs, withQuickCommerce, type BlinkitParsed } from '@/lib/blinkitRaw';
 import { cocobluFile, cocobluTabs, vendorValues, type CocobluBook } from '@/lib/cocobluRaw';
-import { SKU_HEAD, daysOfFiles, loadSpFeeds, loadSpStock, overlayRows, recordsOf, toTab, type SpFeed } from '@/lib/amazon/sp/brandFeed';
+import { SKU_HEAD, daysOfFiles, loadSpFeeds, loadSpStock, overlayRows, pnlTab, recordsOf, toTab, type SpFeed } from '@/lib/amazon/sp/brandFeed';
+import { loadSpStockFiles } from '@/lib/amazon/sp/brandStock';
 
 const API = 'https://www.googleapis.com/drive/v3';
 const NAME = /^(.+)_delta_(\d{4}-\d{2}-\d{2})(_kam)?\.json$/;
@@ -296,6 +297,15 @@ export async function loadStockFiles(fresh = false): Promise<Map<string, StockFi
     const read = async (d: string) => readStockFile(brand, d, JSON.parse(await download(g.get(d)!)));
     try { byBrand.set(brand, { now: await read(newest), earlier: before ? await read(before).catch(() => null) : null }); } catch { /* an unreadable file gives no actions */ }
   });
+  // a brand whose seller account is connected to Desk: stock, listings and units sold come from Desk's own Amazon data;
+  // only the ads figures are still taken from the file
+  for (const [slug, own] of await loadSpStockFiles(istDayKey()).catch(() => new Map<string, never>())) {
+    const had = byBrand.get(slug);
+    byBrand.set(slug, {
+      now: { brand: slug, runDate: own.now.runDate, marketplace: had?.now.marketplace ?? own.marketplace, rows: own.now.rows, ads: had?.now.ads ?? null },
+      earlier: own.earlier ? { brand: slug, runDate: own.earlier.runDate, marketplace: had?.now.marketplace ?? own.marketplace, rows: own.earlier.rows, ads: null } : had?.earlier ?? null,
+    });
+  }
   stockFiles = { at: Date.now(), byBrand };
   return byBrand;
 }
@@ -500,8 +510,9 @@ async function deltaTabs(slug: string, since: string): Promise<{ files: Tabs[]; 
   const feeds = await loadSpFeeds(shiftDay(since.slice(0, 10), -8), istDayKey(), slug).catch(() => [] as SpFeed[]);
   if (feeds.length) {
     const { head, rows } = recordsOf(files);
-    const tab = toTab(head ?? SKU_HEAD, overlayRows(rows, daysOfFiles(feeds, rows)));
-    if (tab && tab.length > 1) files.push({ DB_SkuDaily: tab });
+    const days = daysOfFiles(feeds, rows), laid = overlayRows(rows, days), tab = toTab(head ?? SKU_HEAD, laid), pnl = pnlTab(laid, days);
+    // the daily profit rows too: Desk's own, for the days it speaks for
+    if (tab && tab.length > 1) files.push({ DB_SkuDaily: tab, ...(pnl ? { DB_PnL_Daily: pnl } : {}) } as Tabs);
   }
   return { files, newest: found.map((f) => f.modifiedTime).sort().pop() };
 }

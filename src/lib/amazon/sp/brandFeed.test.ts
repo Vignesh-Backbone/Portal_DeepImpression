@@ -104,3 +104,111 @@ describe('inside the brand pages', () => {
     expect(toTab(['date', 'note'], [{ date: '2026-12-20' }])).toBeNull();
   });
 });
+
+// ── Desk's own profit (30 Dec 2026), so the Kwick product call can stop ───────────────────────────────────────────────
+import { PNL_HEAD, beforeAds, feeRates, ownLines, pnlTab, refundsOf } from './brandFeed';
+
+const pay = (sku: string | null, txType: string, amountType: string, description: string, amount: number, qty = 0) => ({ sku, txType, amountType, description, amount, qty });
+
+describe('what Amazon charges, learnt from the payouts', () => {
+  const rates = feeRates([
+    pay('A', 'Order', 'ItemPrice', 'Principal', 1000, 10), pay('A', 'Order', 'ItemPrice', 'Product Tax', 180),
+    pay('A', 'Order', 'ItemFees', 'Commission', -100), pay('A', 'Order', 'ItemFees', 'Commission IGST', -18), pay('A', 'Order', 'ItemFees', 'FBA Pick & Pack Fee', -82),
+    pay('B', 'Order', 'ItemPrice', 'Principal', 1000, 5), pay('B', 'Order', 'ItemFees', 'Fixed closing fee', -100),
+    pay(null, 'other-transaction', 'other-transaction', 'Amazon Easy Ship Charges', -60),
+    pay(null, 'ServiceFee', 'Cost of Advertising', 'TransactionTotalAmount', -500),
+    pay('A', 'Order', 'ItemTCS', 'TCS-IGST', -5),
+  ]);
+  it('gives a fee per unit for each SKU, with the GST on the fee', () => {
+    expect(rates.perUnit.get('A')).toBe(20);
+    expect(rates.perUnit.get('B')).toBe(20);
+  });
+  it('keeps a share of sales for a SKU it has not seen and for charges with no product, and leaves ads and tax out', () => {
+    expect(rates.share).toBeCloseTo(0.15);
+    expect(rates.shared).toBeCloseTo(0.03);
+  });
+  it('says nothing when no payout has been read yet', () => {
+    expect(feeRates([])).toEqual({ perUnit: new Map(), share: 0, shared: 0 });
+  });
+});
+
+describe('refunds in the payouts', () => {
+  it('adds up a day and SKU: the money with its tax, the tax, and one for each refunded line', () => {
+    const lines = [
+      { date: '2026-12-21', ...pay('A', 'Refund', 'ItemPrice', 'Principal', -168.64) }, { date: '2026-12-21', ...pay('A', 'Refund', 'ItemPrice', 'Product Tax', -30.36) },
+      { date: '2026-12-21', ...pay('A', 'Refund', 'ItemFees', 'Fixed closing fee', 5) }, { date: '2026-12-21', ...pay('A', 'Order', 'ItemPrice', 'Principal', 168.64, 1) },
+    ];
+    expect(refundsOf(lines)).toEqual([{ date: '2026-12-21', sku: 'A', amount: 199, tax: 30.36, count: 1 }]);
+  });
+});
+
+describe('a seller account with its own profit', () => {
+  const rates = { perUnit: new Map([['A', 20]]), share: 0.15, shared: 0.03 };
+  const lines = ownLines([
+    { date: '2026-12-20', sku: 'A', orderId: 'o1', qty: 2, price: 236, tax: 36, promo: 10 },
+    { date: '2026-12-20', sku: 'NEW', orderId: 'o2', qty: 1, price: 118, tax: 18 },
+  ], new Map(), rates, new Map([['A', 30]]), [{ date: '2026-12-21', sku: 'A', amount: 118, tax: 18, count: 1 }], true);
+  const f = feed(lines, { profit: true, known: new Set(['A', 'NEW']), alias: new Map([['B0A', 'A']]) });
+
+  it('puts tax, fees, promotions and cost on each line', () => {
+    expect(lines[0]).toMatchObject({ sku: 'A', revenue: 236, units: 2, own: { tax: 36, promo: 10, fees: 46, cost: 60 } });   // 2 × 20, and 3% of 200 for the shared charges
+    expect(lines[1].own).toMatchObject({ tax: 18, fees: 18, cost: 0 });   // 15% + 3% of 100; no cost entered counts none
+    expect(beforeAds(236, lines[0].own!)).toBe(84);
+  });
+
+  it('prices a pending order at the listed price and takes the usual tax share off it', () => {
+    const [l] = ownLines([{ date: '2026-12-20', sku: 'A', orderId: 'o1', qty: 1, price: 118, tax: 18 }, { date: '2026-12-20', sku: 'A', orderId: 'o2', qty: 1, price: 0 }], new Map([['A', 118]]), { perUnit: new Map(), share: 0, shared: 0 }, new Map(), [], true);
+    expect(l).toMatchObject({ revenue: 236, own: { tax: 36 } });
+  });
+
+  it('takes no tax off in the US store, where prices are shown without it', () => {
+    const [l] = ownLines([{ date: '2026-12-20', sku: 'A', orderId: 'o1', qty: 1, price: 100, tax: 7 }], new Map(), { perUnit: new Map(), share: 0.1, shared: 0 }, new Map(), [], false);
+    expect(l.own).toMatchObject({ tax: 0, fees: 10 });
+  });
+
+  it('works the net profit out itself: the file\'s figure is replaced and ads are taken off', () => {
+    const rows = overlayRows([kwick('2026-12-20', 'Amazon.in', 'A', 500, 2, 40, 300, 999), kwick('2026-12-20', 'Amazon.in', 'ADS-NOT-LINKED', 0, 0, 15, 0)], [f]);
+    expect(rows.find((r) => r.sku === 'A')).toMatchObject({ revenue: 236, units: 2, ad_spend: 40, ad_sales: 300, net_profit: 44 });
+    expect(rows.find((r) => r.sku === 'ADS-NOT-LINKED')).toMatchObject({ ad_spend: 15, net_profit: -15 });
+    expect(rows.find((r) => r.sku === 'NEW')).toMatchObject({ net_profit: 82 });
+  });
+
+  it('a refund paid on a day with no sale of that product is a line of its own', () => {
+    const rows = overlayRows([], [f]);
+    expect(rows.find((r) => r.date === '2026-12-21')).toMatchObject({ sku: 'A', revenue: 0, units: 0, net_profit: -100 });
+  });
+
+  it('an ads line of the files named by ASIN joins the line of its SKU; one it cannot place stays as it is', () => {
+    const rows = overlayRows([kwick('2026-12-20', 'Amazon.in', 'B0A', 0, 0, 25, 118), kwick('2026-12-20', 'Amazon.in', 'B0UNKNOWN', 0, 0, 5, 0)], [f]);
+    expect(rows.find((r) => r.sku === 'A')).toMatchObject({ revenue: 236, ad_spend: 25, ad_sales: 118, net_profit: 59 });
+    expect(rows.some((r) => r.sku === 'B0A')).toBe(false);
+    expect(rows.find((r) => r.sku === 'B0UNKNOWN')).toMatchObject({ ad_spend: 5, net_profit: -5 });
+    expect(rows.reduce((t, r) => t + (r.ad_spend as number), 0)).toBe(30);
+  });
+
+  it('makes the daily profit rows in the files\' own layout, and they lay over the page like a file\'s', () => {
+    const rows = overlayRows([kwick('2026-12-20', 'Amazon.in', 'A', 500, 2, 40, 300, 999)], [f]), pnl = pnlTab(rows, [f])!;
+    expect(pnl[0]).toEqual(PNL_HEAD);
+    expect(pnl[1]).toEqual(['2026-12-20', 354, 0, 354, 64, 10, 40, 60, 126, 3]);
+    expect(pnl[2]).toEqual(['2026-12-21', 0, 118, -118, 0, 0, 0, 0, -100, -1]);
+    const page = { DB_PnL_Daily: [PNL_HEAD, ['2026-12-19', 1, 0, 1, 0, 0, 0, 0, 1, 1], ['2026-12-20', 500, 0, 500, 0, 0, 40, 0, 999, 2]] };
+    const merged = mergeTabs(page, [{ DB_PnL_Daily: pnl as unknown[][] }]).DB_PnL_Daily;
+    expect(merged.map((r) => r[0])).toEqual(['date', '2026-12-19', '2026-12-20', '2026-12-21']);
+    expect(merged[2][8]).toBe(126);
+    expect(toTab(SKU_HEAD, rows)![1]).toHaveLength(SKU_HEAD.length);   // what Desk keeps for its sums does not reach the page
+  });
+
+  it('says nothing about profit for a brand read only through a Vendor account', () => {
+    const v = feed([{ date: '2026-12-20', sku: 'B0X', revenue: 950, units: 3, orders: '' }], { portal: VENDOR_PORTAL, days: new Set(['2026-12-20']) });
+    const rows = overlayRows([kwick('2026-12-20', VENDOR_PORTAL, 'B0X', 900, 3, 20, 200)], [v]);
+    expect(rows[0]).toMatchObject({ net_profit: '' });
+    expect(pnlTab(rows, [v])).toBeNull();
+  });
+
+  it('once the files carry ads only, a day with sales and no ads line is still Desk\'s to tell', () => {
+    const seller = feed([{ date: '2026-12-20', sku: 'A', revenue: 100, units: 1, orders: 1 }, { date: '2026-12-21', sku: 'A', revenue: 100, units: 1, orders: 1 }, { date: '2026-12-22', sku: 'A', revenue: 100, units: 1, orders: 1 }], { from: '2026-12-01', to: '2026-12-22' });
+    const files = [kwick('2026-12-20', 'Amazon.in', 'A', 0, 0, 10, 0), kwick('2026-12-22', 'Amazon.in', 'A', 0, 0, 10, 0)];
+    const [days] = daysOfFiles([seller], files);
+    expect([...days.days!].sort()).toEqual(['2026-12-20', '2026-12-21', '2026-12-22']);
+  });
+});
