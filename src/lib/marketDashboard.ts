@@ -193,8 +193,9 @@ export function blankPageFor(html: string, from: string, to: { brand: string; ka
   tabs.DB_Notes = [['note']];
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   let before = page.before.replace(new RegExp(`(<title>|<h1>)${esc(from)}( Marketplace Dashboard)`, 'gi'), `$1${to.brand.replace(/[<>&"]/g, '')}$2`);
-  // the browser tab's title may name the other brand in other words: it is written afresh
-  before = before.replace(/<title>[^<]*<\/title>/i, () => `<title>${to.brand.replace(/[<>&"]/g, '')} Marketplace Dashboard</title>`);
+  // a browser tab title that names the other brand in other words (no brackets, no "Marketplace") is replaced whole
+  const tab = `<title>${to.brand.replace(/[<>&"]/g, '')} Marketplace Dashboard</title>`;
+  before = before.replace(/<title>[^<]*<\/title>/i, () => tab);
   // the header's platform logos: only the platforms this brand sells on
   const PLATFORMS = ['Amazon.in', 'Amazon', 'Flipkart', 'Blinkit', 'Swiggy Instamart', 'BigBasket', 'Meesho', 'Zepto', 'Noon', 'JioMart', 'Myntra', 'Nykaa'];
   before = before.replace(/<img\b[^>]*\balt="([^"]*)"[^>]*>/g, (tag, alt: string) => (PLATFORMS.includes(alt) && !to.portals.includes(alt) ? '' : tag));

@@ -53,6 +53,17 @@ export function cocobluSales(books: CocobluBook[]): CocobluSale[] {
   return [...byDay.keys()].sort().flatMap((d) => byDay.get(d)!);
 }
 
+/** The days the workbooks have a column for, with or without sales. */
+export function cocobluDays(books: CocobluBook[]): Set<string> {
+  const days = new Set<string>();
+  for (const b of books) {
+    const head = b.sale[0] ?? [], at = head.map((h) => text(h).toLowerCase()).indexOf('asin');
+    if (at < 0 || !b.sale.slice(1).some((r) => Array.isArray(r) && /^[A-Z0-9]{10}$/i.test(text(r[at])))) continue;
+    for (const h of head) { const d = /^total$/i.test(text(h)) ? '' : dayOf(h); if (d) days.add(d); }
+  }
+  return days;
+}
+
 export interface CocobluPo { po: string; date: string; asin: string; product: string; fc: string; status: string; submitted: number; confirmed: number; received: number; cancelled: number; open: number }
 
 /** The purchase orders of the newest workbook: every line Cocoblu still lists, with what is left to deliver. */
@@ -82,10 +93,16 @@ export type VendorDay = Map<string, { revenue: number; units: number }>;
  * The brand's daily files without their Cocoblu sales rows, which are kept aside as the rupee values per product and
  * day. Those rows are not laid over the page themselves: the workbook's units are, carrying these values.
  */
-export function vendorValues(files: Tabs[]): { rest: Tabs[]; values: VendorDay; names: Map<string, string> } {
+export function vendorValues(files: Tabs[], covered?: Set<string>): { rest: Tabs[]; values: VendorDay; names: Map<string, string> } {
   const values: VendorDay = new Map(), names = new Map<string, string>();
   const rest = files.map((f) => {
-    const out: Tabs = { ...f }, t = f.DB_SkuDaily, p = f.DB_Products;
+    const out: Tabs = { ...f }, t = f.DB_SkuDaily, p = f.DB_Products, k = f.KAM_Upload;
+    // units the earlier daily run saved for days the workbooks hold: the workbooks' own are the ones shown, once
+    if (covered?.size && Array.isArray(k) && Array.isArray(k[0])) {
+      const portal = k[0].map(String).indexOf('portal');
+      const kept = k.filter((r, i) => i === 0 || portal < 0 || text(r[portal]) !== COCOBLU || !covered.has(dayOf(r[0])));
+      if (kept.length > 1) out.KAM_Upload = kept; else delete out.KAM_Upload;
+    }
     if (Array.isArray(p) && Array.isArray(p[0])) {
       const h = p[0].map(String), sku = h.indexOf('sku'), name = h.indexOf('product');
       for (const r of p.slice(1)) if (sku >= 0 && name >= 0 && text(r[name])) names.set(text(r[sku]).toUpperCase(), text(r[name]));

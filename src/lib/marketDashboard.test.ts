@@ -95,6 +95,11 @@ describe('a page for another country of the same brand', () => {
     expect(uk).toContain('<h1>BSY UK Marketplace Dashboard');
     expect(splitPage(uk)!.tabs.DB_SkuDaily).toHaveLength(1);
   });
+  it('names itself in the browser tab, however the other page worded its title', () => {
+    const made = blankPageFor(us.replace(/<title>[^<]*<\/title>/, '<title>BSY Noni Dashboard</title>'), 'BSY Noni (US)', { brand: 'BSY UK', kam: '', portals: ['Amazon.co.uk'], source: 'x' })!;
+    expect(made).toContain('<title>BSY UK Marketplace Dashboard</title>');
+    expect(made).not.toContain('BSY Noni Dashboard');
+  });
   it('shows pounds as £', () => { expect(uk).toContain("USD: '$', GBP: '£', AED: 'AED '}"); expect(uk).toContain("GBP: 'British pounds (£)'}"); });
   it('a page that keeps the money of the one it is made from says nothing new about it', () => {
     const same = blankPageFor(us, 'BSY Noni', { brand: 'Other', kam: '', portals: ['Blinkit'], source: 'x' })!;
