@@ -21,6 +21,7 @@ import { MARKET, blankPageFor, buildPage, deltaFile, lastDay, pageFileName, spli
 import { flipkartTabs, rawFile, widenToCells, type Parsed } from '@/lib/flipkartRaw';
 import { bbFile, bigbasketTabs, type BbParsed } from '@/lib/bigbasketRaw';
 import { blinkitTabs, withQuickCommerce, type BlinkitParsed } from '@/lib/blinkitRaw';
+import { cocobluFile, cocobluTabs, vendorValues, type CocobluBook } from '@/lib/cocobluRaw';
 import { SKU_HEAD, daysOfFiles, loadSpFeeds, loadSpStock, overlayRows, recordsOf, toTab, type SpFeed } from '@/lib/amazon/sp/brandFeed';
 
 const API = 'https://www.googleapis.com/drive/v3';
@@ -168,9 +169,10 @@ async function loadRows(today: string, weeks: number, fresh: boolean): Promise<R
   const boat = await boatRows(weeks * 7).catch(() => { unreadable.push(BOAT_DATA_FILE); return [] as DeltaRow[]; });
   const blinkit = await blinkitDeltas().catch(() => { unreadable.push('Blinkit reports'); return [] as DeltaRow[]; });
   const read = rows.filter((r): r is DeltaRow => !!r);
+  const cocoblu = await cocobluDeltas(read).catch(() => { unreadable.push('Cocoblu workbooks'); return [] as DeltaRow[]; });
   // accounts connected to Desk: their sales, units and orders come from Desk's own Amazon data, laid over the files
   const own = await spRows(read, today, weeks).catch(() => [] as DeltaRow[]);
-  cache = { at: Date.now(), today, weeks, rows: [...read, ...own, ...boat, ...blinkit], files: wanted.length + (boat.length ? 1 : 0) + blinkit.length, unreadable };
+  cache = { at: Date.now(), today, weeks, rows: [...read, ...own, ...boat, ...blinkit, ...cocoblu], files: wanted.length + (boat.length ? 1 : 0) + blinkit.length + cocoblu.length, unreadable };
   return cache;
 }
 
@@ -421,6 +423,46 @@ async function blinkitData(prefix: string): Promise<{ daily: Tabs; replace: Tabs
   return { ...blinkitTabs(parsed), newest: [...found, ...adFiles].map((f) => f.modifiedTime).sort().pop() ?? null };
 }
 
+/**
+ * A brand's Cocoblu workbooks (one a working day, each holding the month so far): the newest three, and the last two
+ * sent for each of the two months before, so a month that has ended keeps its last days.
+ */
+async function cocobluBooks(prefix: string): Promise<{ books: CocobluBook[]; newest: string | null }> {
+  const since = new Date(Date.now() - 100 * 864e5).toISOString();
+  // the name is matched from its first word; the rest of it is checked here
+  const q = `name contains '${prefix.split(' ')[0].replace(/'/g, '')}' and trashed = false and modifiedTime > '${since}'`;
+  const r = (await (await get(`${API}/files?q=${encodeURIComponent(q)}&pageSize=1000&fields=files(id,name,modifiedTime,mimeType)&supportsAllDrives=true&includeItemsFromAllDrives=true`)).json()) as { files?: { id: string; name: string; modifiedTime: string; mimeType: string }[] };
+  const found = (r.files ?? []).map((f) => ({ ...f, day: cocobluFile(prefix, f.name)?.day ?? '' })).filter((f) => f.day)
+    .sort((x, y) => x.day.localeCompare(y.day) || x.modifiedTime.localeCompare(y.modifiedTime));
+  // a workbook sent on a day holds sales up to the day before: the month it is for is that day's
+  const byMonth = new Map<string, typeof found>();
+  for (const f of found) { const m = shiftDay(f.day, -1).slice(0, 7); byMonth.set(m, [...(byMonth.get(m) ?? []), f]); }
+  const months = [...byMonth.keys()].sort().slice(-3);
+  const wanted = months.flatMap((m, i) => byMonth.get(m)!.slice(i === months.length - 1 ? -3 : -2));
+  const books = await inBatches(wanted, 4, async (f): Promise<CocobluBook> => {
+    const wb = XLSX.read(await bytes(f.id, f.mimeType), { type: 'buffer', cellDates: false });
+    const sheet = (name: string) => wb.Sheets[wb.SheetNames.find((n) => n.trim().toLowerCase() === name) ?? ''];
+    const cells = (name: string) => (sheet(name) ? XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet(name), { defval: null, raw: true }) : []);
+    return { day: f.day, sale: sheet('sale') ? XLSX.utils.sheet_to_json<unknown[]>(sheet('sale'), { header: 1, defval: null, raw: true }) : [], inv: cells('inv'), po: cells('po') };
+  });
+  return { books, newest: wanted.map((f) => f.modifiedTime).sort().pop() ?? null };
+}
+
+/** Brands with a Cocoblu workbook: its units per day as daily rows for the Command Centre and My Brands, valued from the brand's own daily files. */
+async function cocobluDeltas(read: DeltaRow[]): Promise<DeltaRow[]> {
+  const out: DeltaRow[] = [];
+  for (const [brand, m] of Object.entries(MARKET)) {
+    if (!m.cocoblu) continue;
+    const { books, newest } = await cocobluBooks(m.cocoblu);
+    const mine = read.filter((r) => r.brand === brand && r.kind === 'sales').sort((a, b) => a.runDate.localeCompare(b.runDate) || (a.stamp ?? '').localeCompare(b.stamp ?? ''));
+    const { values, names } = vendorValues(mine.map((r) => r.tabs as Tabs));
+    const kam = cocobluTabs(books, { values, names }).daily.KAM_Upload;
+    // saved a moment after the newest file, so for the same product and day its row is the one kept
+    if (newest && kam) out.push({ brand, kind: 'kam', runDate: istDayKey(), tabs: { KAM_Upload: kam }, stamp: new Date().toISOString() });
+  }
+  return out;
+}
+
 /** The brands whose figures come only from their Blinkit reports, as daily rows for the Command Centre and My Brands. */
 async function blinkitDeltas(): Promise<DeltaRow[]> {
   const out: DeltaRow[] = [];
@@ -485,6 +527,22 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
     marketPages.set(slug, built);
     return built;
   }
+  if (m.cocoblu) {
+    // its own saved page, with the workbooks' units, stock and open purchase orders; the rupee value of a day comes from
+    // the Amazon vendor figures in its daily files, which are not laid over the page themselves
+    const page = splitPage(raw);
+    if (!page) return null;
+    const [cb, amz] = await Promise.all([cocobluBooks(m.cocoblu), deltaTabs(slug, new Date(Date.now() - 45 * 864e5).toISOString())]);
+    const { rest, values, names } = vendorValues(amz.files);
+    const tabs = cocobluTabs(cb.books, { values, names, poHead: page.tabs.DB_OpenPO?.[0] });
+    const files = [...rest, ...(Object.keys(tabs.daily).length ? [tabs.daily] : [])];
+    const newest = [cb.newest, amz.newest].filter((x): x is string => !!x).sort().pop();
+    const html = buildPage(raw, files, newest ? istStamp(newest) : undefined, tabs.replace, m.platforms);
+    if (!html) return null;
+    const built = { at: Date.now(), html, saved: newest ?? onDrive.modifiedTime };
+    marketPages.set(slug, built);
+    return built;
+  }
   if (m.flipkart) {
     // a brand with Flipkart reports may also have Amazon daily files (Kwick Metrics via n8n): both are laid over the page
     const [fk, amz, bb] = await Promise.all([flipkartData(m.flipkart), deltaTabs(slug, new Date(Date.now() - 35 * 864e5).toISOString()), m.bigbasket ? bigbasketData(m.bigbasket) : null]);
@@ -509,7 +567,9 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
   const files = [...deltas, ...(bb && Object.keys(bb.daily).length ? [bb.daily] : [])];
   const newest = [dNewest, bb?.newest].filter((x): x is string => !!x).sort().pop();
   // its product names and today's stock come from the brand's newest stock file
-  const html = buildPage(raw, files, newest ? istStamp(newest) : undefined, stock ? stockTabs(m.platforms[0], stock.rows) : {}, m.platforms);
+  // a page made from another brand's with no stock file (an Amazon vendor account): its product names come with its daily files
+  const listed = !own && !stock ? deltas.map((f) => f.DB_Products).filter((t) => Array.isArray(t) && t.length > 1).pop() : undefined;
+  const html = buildPage(raw, files, newest ? istStamp(newest) : undefined, stock ? stockTabs(m.platforms[0], stock.rows) : listed ? { DB_Products: listed } : {}, m.platforms);
   if (!html) return null;
   const built = { at: Date.now(), html, saved: newest ?? onDrive.modifiedTime };
   marketPages.set(slug, built);

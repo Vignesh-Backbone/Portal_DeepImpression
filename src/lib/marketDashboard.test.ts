@@ -78,7 +78,9 @@ describe('marketDashboard', () => {
 
   it('lists the full dashboard for the brand\'s own client only', () => {
     expect(dashboardsFor(['fulva']).map((d) => d.key)).toEqual(['market-fulva']);
-    expect(dashboardsFor(['salpido']).map((d) => d.key)).toEqual(['market-salpido-cocoblu', 'market-salpido-uae']);
+    expect(dashboardsFor(['salpido']).map((d) => d.key)).toEqual(['market-salpido-cocoblu', 'market-salpido-clicktech', 'market-salpido-etrade', 'market-salpido-seller', 'market-salpido-uae']);
+    // one page per way it sells in India, and one for the UAE: the client home groups them by country
+    expect(dashboardsFor(['salpido']).map((d) => d.region)).toEqual(['India', 'India', 'India', 'India', 'UAE']);
     expect(dashboardsFor(['boat']).some((d) => d.key.startsWith('market-'))).toBe(false);
     expect(dashboardsFor(['nibit'])).toEqual([]);
   });

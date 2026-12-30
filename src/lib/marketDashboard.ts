@@ -15,7 +15,9 @@
  */
 export const MARKET: Record<string, { label: string; /** every platform the brand sells on or is starting on, in order */ platforms: string[]; flipkart?: string; /** the start of its BigBasket report names (see bigbasketRaw.ts) */ bigbasket?: string; /** the start of its Blinkit report names (see blinkitRaw.ts) */ blinkit?: string;
   /** no page of its own on Drive yet: made from this brand's page, emptied, when it is opened (see blankPageFor) */ layout?: string; kam?: string; logo?: string;
-  /** the money its figures are in, when that is not the money of the page it is made from */ currency?: string }> = {
+  /** the money its figures are in, when that is not the money of the page it is made from */ currency?: string;
+  /** the country the page is for, where a client has pages for more than one: its home groups them by it, and a login limited to a country sees only that country's */ region?: string;
+  /** the start of its Cocoblu workbook names (see cocobluRaw.ts) */ cocoblu?: string }> = {
   arabgraph: { label: 'Arabgraph', platforms: ['Amazon.ae', 'Noon'] },
   brita: { label: 'Brita', platforms: ['Amazon.in', 'Flipkart'] },
   'bsy-noni': { label: 'BSY Noni', platforms: ['Amazon.com'] },
@@ -27,8 +29,14 @@ export const MARKET: Record<string, { label: string; /** every platform the bran
   'hoi-polloi': { label: 'Hoi Polloi', platforms: ['Amazon.in', 'Flipkart'] },
   lenyes: { label: 'Lenyes', platforms: ['Amazon.in', 'Amazon Vendor (1P)'] },
   meghas: { label: "Megha's", platforms: ['Amazon.in'] },
-  'salpido-cocoblu': { label: 'Salpido Cocoblu', platforms: ['Amazon.in', 'Amazon (Cocoblu)'] },
-  'salpido-uae': { label: 'Salpido UAE', platforms: ['Noon', 'Amazon.ae'] },
+  // Salpido India: one page per way it sells on Amazon.in (Vineeth, 30 Dec 2026). Cocoblu, Clicktech and Etrade are
+  // Amazon vendor (1P) partners; Seller Central is the Salpido products of the Jins seller account. Cocoblu has its own
+  // saved page and a workbook a day on Drive; the other three are made from its page and filled from their daily files.
+  'salpido-cocoblu': { label: 'Salpido (Cocoblu)', platforms: ['Amazon (Cocoblu)'], region: 'India', cocoblu: 'Sales_Inv_Open PO_Salpido_' },
+  'salpido-clicktech': { label: 'Salpido (Clicktech)', platforms: ['Amazon (Clicktech)'], layout: 'salpido-cocoblu', kam: 'Keerthi', currency: 'INR', region: 'India' },
+  'salpido-etrade': { label: 'Salpido (Etrade)', platforms: ['Amazon (Etrade)'], layout: 'salpido-cocoblu', kam: 'Keerthi', currency: 'INR', region: 'India' },
+  'salpido-seller': { label: 'Salpido (Seller Central)', platforms: ['Amazon.in'], layout: 'salpido-cocoblu', kam: 'Keerthi', currency: 'INR', region: 'India' },
+  'salpido-uae': { label: 'Salpido UAE', platforms: ['Noon', 'Amazon.ae'], region: 'UAE' },
   sahyapure: { label: 'Sahyapure', platforms: ['Amazon.in', 'Flipkart', 'Blinkit'], flipkart: 'Sahyapure_Flipkart_' },
   'shrikrishna-sweets': { label: 'Shrikrishna Sweets', platforms: ['Blinkit', 'Flipkart Minutes', 'First Club'], blinkit: 'Srikrishna_Sweets_Blinkit_', layout: 'sahyapure', kam: 'Vineeth', logo: '/client-logos/shrikrishna-sweets.webp' },
 };
@@ -37,6 +45,7 @@ export const MARKET: Record<string, { label: string; /** every platform the bran
 const PLATFORM_LOGO: Record<string, { logo: string; caption?: string }> = {
   'Amazon.in': { logo: 'amazon-in.webp' }, 'Amazon.ae': { logo: 'amazon-ae.webp' }, 'Amazon.com': { logo: 'amazon-com.webp' }, 'Amazon.co.uk': { logo: 'amazon.webp', caption: 'UK' },
   'Amazon Vendor (1P)': { logo: 'amazon-in.webp', caption: 'Vendor (1P)' }, 'Amazon (Cocoblu)': { logo: 'amazon-in.webp', caption: 'Cocoblu' },
+  'Amazon (Clicktech)': { logo: 'amazon-in.webp', caption: 'Clicktech' }, 'Amazon (Etrade)': { logo: 'amazon-in.webp', caption: 'Etrade' },
   Noon: { logo: 'noon.webp' }, Flipkart: { logo: 'flipkart.webp' }, 'Flipkart Minutes': { logo: 'flipkart.webp', caption: 'Minutes' }, Blinkit: { logo: 'blinkit.webp' },
   'Swiggy Instamart': { logo: 'swiggy-instamart.webp' }, BigBasket: { logo: 'bigbasket.webp' }, Meesho: { logo: 'meesho.webp' }, 'First Club': { logo: 'first-club.webp' },
 };
