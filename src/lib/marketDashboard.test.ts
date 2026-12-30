@@ -78,9 +78,9 @@ describe('marketDashboard', () => {
 
   it('lists the full dashboard for the brand\'s own client only', () => {
     expect(dashboardsFor(['fulva']).map((d) => d.key)).toEqual(['market-fulva']);
-    expect(dashboardsFor(['salpido']).map((d) => d.key)).toEqual(['market-salpido-cocoblu', 'market-salpido-clicktech', 'market-salpido-etrade', 'market-salpido-seller', 'market-salpido-uae']);
-    // one page per way it sells in India, and one for the UAE: the client home groups them by country
-    expect(dashboardsFor(['salpido']).map((d) => d.region)).toEqual(['India', 'India', 'India', 'India', 'UAE']);
+    // one page per country; India's four Amazon accounts are tiles on its one page
+    expect(dashboardsFor(['salpido']).map((d) => d.key)).toEqual(['market-salpido-india', 'market-salpido-uae']);
+    expect(dashboardsFor(['salpido']).map((d) => d.region)).toEqual(['India', 'UAE']);
     expect(dashboardsFor(['boat']).some((d) => d.key.startsWith('market-'))).toBe(false);
     expect(dashboardsFor(['nibit'])).toEqual([]);
   });
@@ -94,6 +94,11 @@ describe('a page for another country of the same brand', () => {
     expect([meta.brand, meta.currency, meta.amazon_portal, meta.cover_target]).toEqual(['BSY UK', 'GBP', 'Amazon.co.uk', 20]);
     expect(uk).toContain('<h1>BSY UK Marketplace Dashboard');
     expect(splitPage(uk)!.tabs.DB_SkuDaily).toHaveLength(1);
+  });
+  it('names itself in the browser tab, however the other page worded its title', () => {
+    const made = blankPageFor(us.replace(/<title>[^<]*<\/title>/, '<title>BSY Noni Dashboard</title>'), 'BSY Noni (US)', { brand: 'BSY UK', kam: '', portals: ['Amazon.co.uk'], source: 'x' })!;
+    expect(made).toContain('<title>BSY UK Marketplace Dashboard</title>');
+    expect(made).not.toContain('BSY Noni Dashboard');
   });
   it('shows pounds as £', () => { expect(uk).toContain("USD: '$', GBP: '£', AED: 'AED '}"); expect(uk).toContain("GBP: 'British pounds (£)'}"); });
   it('a page that keeps the money of the one it is made from says nothing new about it', () => {
@@ -143,5 +148,30 @@ describe('withOtherPages', () => {
   it('leaves a page with no other pages as it is, and keeps markup out of the names', () => {
     expect(withOtherPages(page, 'BSY Noni', [])).toBe(page);
     expect(withOtherPages(page, 'A</script>', [{ label: '<b>', platform: 'X', href: '/x' }])).not.toContain('A</script>');
+  });
+});
+
+describe('a page for several accounts of one marketplace', () => {
+  const html = '<html><head></head><body><h1>Salpido India Marketplace Dashboard</h1></body></html>';
+  const page = withPlatformBar(html, ['Amazon.in', 'Amazon (Cocoblu)'], ['Amazon.in'], { captions: { 'Amazon.in': 'Seller Central' }, accounts: true });
+  it('calls its tiles accounts and totals them under "All accounts"', () => {
+    expect(page).toContain('All accounts<small>');
+    expect(page).toContain("' account'+");
+    expect(page).not.toContain('All platforms');
+  });
+  it('names the seller account under its logo, and keeps the usual word for the others', () => {
+    expect(page).toContain('"name":"Amazon.in","logo":"/platform-logos/amazon-in.webp","caption":"Seller Central"');
+    expect(page).toContain('"name":"Amazon (Cocoblu)","logo":"/platform-logos/amazon-in.webp","caption":"Cocoblu"');
+  });
+  it('other pages still say platforms', () => { expect(withPlatformBar(html, ['Amazon.in'], [])).toContain('All platforms<small>'); });
+});
+
+describe('a page made from another brand\'s names itself in the browser tab', () => {
+  it('however the other page worded its title', () => {
+    const from = '<html><head><title>Salpido Cocoblu Dashboard</title></head><body><h1>Salpido (Cocoblu) Marketplace Dashboard</h1><script>const D=/*__SNAPSHOT__*/{"tabs":{"DB_Meta":[["key","value"]],"DB_SkuDaily":[["date","portal","sku"],["2026-12-01","Amazon.in","A"]]}};</script></body></html>';
+    const made = blankPageFor(from, 'Salpido (Cocoblu)', { brand: 'Salpido India', kam: 'Keerthi', portals: ['Amazon.in'], source: 'x' })!;
+    expect(made).toContain('<title>Salpido India Marketplace Dashboard</title>');
+    expect(made).toContain('<h1>Salpido India Marketplace Dashboard');
+    expect(made).not.toContain('Cocoblu Dashboard');
   });
 });

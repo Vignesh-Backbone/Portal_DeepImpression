@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COCOBLU, cocobluFile, cocobluSales, cocobluTabs, openPoTab, vendorValues, type CocobluBook } from './cocobluRaw';
+import { COCOBLU, cocobluDays, cocobluFile, cocobluSales, cocobluTabs, openPoTab, vendorValues, type CocobluBook } from './cocobluRaw';
 
 const P = 'Sales_Inv_Open PO_Salpido_';
 const book = (day: string, sale: unknown[][], inv: Record<string, unknown>[] = [], po: Record<string, unknown>[] = []): CocobluBook => ({ day, sale, inv, po });
@@ -36,6 +36,20 @@ describe('vendorValues', () => {
     expect(values.get('2026-12-01|B0AAAAAAA1')).toEqual({ revenue: 1500, units: 3 });
     expect(names.get('B0AAAAAAA1')).toBe('Power bank 10000');
     expect(rest).toEqual([{ DB_SkuDaily: [head, ['2026-12-01', 'Amazon.in', 'ADS-NOT-LINKED', 0, 0, 0, 50, 90, -50]] }]);
+  });
+});
+
+describe('units saved by the earlier daily run', () => {
+  const KAM = ['date', 'portal', 'sku', 'product', 'units', 'revenue', 'orders', 'ad_spend', 'ad_sales', 'stock_units'];
+  const b = book('2026-12-04', [[...HEAD, '2026-12-01', '2026-12-02', 'Total'], ['B0AAAAAAA1', 'Salpido', 'x', null, 3, null, 3]]);
+  it('a workbook covers each day it has a column for, also a day with no sale', () => {
+    expect([...cocobluDays([b, book('2026-12-05', [[...HEAD, '2026-12-03', 'Total']])])]).toEqual(['2026-12-01', '2026-12-02']);
+  });
+  it('are left out for the days the workbooks cover, so no day is counted twice', () => {
+    const old = { KAM_Upload: [KAM, ['2026-12-01', COCOBLU, 'B0AAAAAAA1', 'Old name', 3, 0, 3, 0, 0, null], ['2026-11-30', COCOBLU, 'B0AAAAAAA1', 'Old name', 4, 0, 4, 0, 0, null], ['2026-12-01', 'Amazon.in', 'S1', 'Other', 2, 0, 2, 0, 0, null]] };
+    const { rest } = vendorValues([old, { KAM_Upload: [KAM, ['2026-12-02', COCOBLU, 'B0AAAAAAA1', 'Old name', 9, 0, 9, 0, 0, null]] }], cocobluDays([b]));
+    expect(rest).toEqual([{ KAM_Upload: [KAM, old.KAM_Upload[2], old.KAM_Upload[3]] }]);
+    expect(vendorValues([old]).rest).toEqual([old]);
   });
 });
 
