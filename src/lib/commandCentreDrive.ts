@@ -21,7 +21,7 @@ import { MARKET, blankPageFor, buildPage, deltaFile, lastDay, pageFileName, spli
 import { flipkartTabs, rawFile, widenToCells, type Parsed } from '@/lib/flipkartRaw';
 import { bbFile, bigbasketTabs, type BbParsed } from '@/lib/bigbasketRaw';
 import { blinkitTabs, withQuickCommerce, type BlinkitParsed } from '@/lib/blinkitRaw';
-import { cocobluFile, cocobluTabs, vendorValues, type CocobluBook } from '@/lib/cocobluRaw';
+import { cocobluDays, cocobluFile, cocobluTabs, vendorValues, type CocobluBook } from '@/lib/cocobluRaw';
 import { SKU_HEAD, daysOfFiles, loadSpFeeds, loadSpStock, overlayRows, recordsOf, toTab, type SpFeed } from '@/lib/amazon/sp/brandFeed';
 
 const API = 'https://www.googleapis.com/drive/v3';
@@ -540,7 +540,7 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
     const page = splitPage(raw);
     if (!page) return null;
     const [cb, amz] = await Promise.all([cocobluBooks(m.cocoblu), deltaTabs(slug, new Date(Date.now() - 45 * 864e5).toISOString())]);
-    const { rest, values, names } = vendorValues(amz.files);
+    const { rest, values, names } = vendorValues(amz.files, cocobluDays(cb.books));
     const tabs = cocobluTabs(cb.books, { values, names, poHead: page.tabs.DB_OpenPO?.[0] });
     const files = [...rest, ...(Object.keys(tabs.daily).length ? [tabs.daily] : [])];
     const newest = [cb.newest, amz.newest].filter((x): x is string => !!x).sort().pop();
