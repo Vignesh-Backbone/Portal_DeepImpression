@@ -180,9 +180,9 @@ describe('the client Amazon page', () => {
     expect(html).toContain('Amazon case 15012345671');
     expect(html).toContain('1 as stock');
     expect(html).toContain('Won back by Backbone');
-    expect((html.match(/Won by Backbone/g) ?? []).length).toBe(1); // only the reimbursement on the team's case
+    expect((html.match(/Won by Backbone/g) ?? []).length).toBe(1); // only the reimbursement that carries a case number
     expect(html).toContain('Damaged units not reimbursed, raised by Waseem');
-    expect(html).toContain('1 reimbursement, 2 units, on cases your team raised');
+    expect(html).toContain('1 reimbursement, 2 units, on claims raised with Amazon');
     expect(html).toMatch(/Not yet found or paid for<\/p><p[^>]*>8</); // 12 lost net of found + 4 damaged = 16, less the 8 paid for
     for (const k of ['reimbursements', 'lost-stock']) expect(html).toContain(`kind=${k}`);
     const none = renderToStaticMarkup(h(Seller, { v: sv, a: seller, tab: 'reimbursements', link, file, back: backV({ ...reimburseOf([], [], []), ledgerMonths: [], listed: false }) }));
