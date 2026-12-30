@@ -187,6 +187,8 @@ export const PNL_MONTHS = 6;
 /** The monthly P&L of a seller account: the last six calendar months, from payout statements, the ads account and the costs entered. */
 export async function pnlView(a: AmazonAccount, now = new Date()): Promise<PnlView> {
   const today = todayFor(a, now), months = monthsBack(today, PNL_MONTHS), id = a.id, from = `${months[0]}-01`;
+  // only the store's own seller ads: a vendor ads account of the same brand and country is another business's spend
+  const adIds = a.adIds.length ? (await prisma.amazonAdAccount.findMany({ where: { id: { in: a.adIds } }, select: { id: true, accountType: true } })).filter((x) => x.accountType === 'seller').map((x) => x.id) : [];
   const [byMonth, costs, cat, heads, first, sold, ads, spent] = await Promise.all([
     Promise.all(months.map((m) => prisma.amazonSpSettlementLine.groupBy({ by: ['sku', 'txType', 'amountType', 'description'], where: { connectionId: id, date: { gte: `${m}-01`, lte: lastDayOf(m) } }, _sum: { amount: true, qty: true } }))),
     prisma.amazonSpCost.findMany({ where: { connectionId: id }, orderBy: { updatedAt: 'asc' }, select: { sku: true, cost: true } }),
@@ -194,7 +196,7 @@ export async function pnlView(a: AmazonAccount, now = new Date()): Promise<PnlVi
     prisma.amazonSpSettlement.findMany({ where: { connectionId: id }, select: { endDate: true, depositDate: true } }),
     prisma.amazonSpSettlementLine.findFirst({ where: { connectionId: id }, orderBy: { date: 'asc' }, select: { date: true } }),
     prisma.amazonSpDaily.findMany({ where: { connectionId: id, kind: 'ST', asin: '*', date: { gte: from, lt: today } }, select: { date: true, units: true, revenue: true } }),
-    a.adIds.length ? loadRows(a.adIds, 'CAMPAIGN', { from, to: today }) : null,
+    adIds.length ? loadRows(adIds, 'CAMPAIGN', { from, to: today }) : null,
     prisma.amazonSpExpense.findMany({ where: { connectionId: id, month: { in: months } }, orderBy: { updatedAt: 'asc' }, select: { month: true, amount: true, note: true } }),
   ]);
   const lines = new Map(months.map((m, i) => [m, byMonth[i].map((l) => ({ sku: l.sku, txType: l.txType, amountType: l.amountType, description: l.description, amount: l._sum.amount ?? 0, qty: l._sum.qty ?? 0 }))]));
