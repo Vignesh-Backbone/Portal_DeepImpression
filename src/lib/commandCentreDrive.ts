@@ -392,7 +392,9 @@ async function blinkitData(prefix: string): Promise<{ daily: Tabs; replace: Tabs
   }
   const found = all.map((f) => ({ ...f, file: rawFile(prefix, f.name) })).filter((f) => f.file && f.file.kind !== 'ads' && (f.mimeType === SHEET || !f.mimeType.startsWith('application/vnd.google-apps')))
     .sort((x, y) => x.modifiedTime.localeCompare(y.modifiedTime));
-  const stock = found.filter((f) => f.file!.kind === 'inventory').sort((x, y) => x.file!.to.localeCompare(y.file!.to) || x.modifiedTime.localeCompare(y.modifiedTime)).pop();
+  // the stock files, newest first: the newest is used unless it was saved with headings alone (Shrikrishna's file of
+  // 30 Dec 2026 was), when the one before it stands in. Vineeth, 30 Dec 2026: "pull the SKU level inventory".
+  const stocks = found.filter((f) => f.file!.kind === 'inventory').sort((x, y) => x.file!.to.localeCompare(y.file!.to) || x.modifiedTime.localeCompare(y.modifiedTime)).reverse().slice(0, 4);
   // Of the files that start on the same day (month to date), only the two that run furthest are read: the second
   // stands in when the newest was saved with headings alone. At most 120 files, the latest.
   const byStart = new Map<string, typeof found>();
@@ -417,7 +419,12 @@ async function blinkitData(prefix: string): Promise<{ daily: Tabs; replace: Tabs
   })).filter((x): x is NonNullable<typeof x> => !!x);
   // a sales file that cannot be read is an error, not a gap: a page with days quietly missing would mislead
   parsed.sales = await inBatches(wanted, 8, async (f) => ({ file: f.file!, rows: await read(f) }));
-  if (stock) parsed.inventory = { file: stock.file!, rows: await read(stock) };
+  for (const f of stocks) {
+    const rows = await read(f);
+    if (!rows.some((r) => String(r.item_id ?? '').trim())) continue;
+    parsed.inventory = { file: f.file!, rows };
+    break;
+  }
   return { ...blinkitTabs(parsed), newest: [...found, ...adFiles].map((f) => f.modifiedTime).sort().pop() ?? null };
 }
 
