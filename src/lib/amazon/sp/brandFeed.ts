@@ -163,6 +163,24 @@ export function toTab(head: unknown[], rows: Rec[]): unknown[][] | null {
   return [head, ...rows.map((r) => cols.map((c) => r[c] ?? ''))];
 }
 
+/** The later of the first order day and the day the first orders pull started from: the first day whose orders Desk holds in full. */
+export function fullFrom(firstOrder: string | null | undefined, firstPull: string | null | undefined): string | null {
+  if (!firstOrder) return null;
+  return firstPull && firstPull > firstOrder ? firstPull : firstOrder;
+}
+
+/**
+ * The first day Desk holds every order of. The first pull reaches a month back, and it also brings older orders that changed
+ * in that month (a late return, a refund): those are a few stray lines, not the sales of their day, so they do not count.
+ */
+export async function ordersFrom(connectionId: string): Promise<string | null> {
+  const [line, job] = await Promise.all([
+    prisma.amazonSpOrderLine.findFirst({ where: { connectionId }, orderBy: { date: 'asc' }, select: { date: true } }),
+    prisma.amazonSpJob.findFirst({ where: { connectionId, specKey: 'orders', status: 'SAVED' }, orderBy: { startDate: 'asc' }, select: { startDate: true } }),
+  ]);
+  return fullFrom(line?.date, job?.startDate);
+}
+
 /** One brand's rows of a tab from a list of files, oldest first, as records. */
 export function recordsOf(tabs: unknown[], name = 'DB_SkuDaily'): { head: unknown[] | null; rows: Rec[] } {
   let head: unknown[] | null = null;
@@ -276,9 +294,9 @@ export async function loadSpFeeds(since: string, today: string, only?: string, n
       feeds.push({ slug: c.slug, portal: c.portal, from: since, to, days, lines, known: new Set(lines.map((l) => l.sku)) });
       continue;
     }
-    const first = await prisma.amazonSpOrderLine.findFirst({ where: { connectionId: c.id }, orderBy: { date: 'asc' }, select: { date: true } });
+    const first = await ordersFrom(c.id);
     if (!first) continue;
-    const from = first.date > since ? first.date : since;
+    const from = first > since ? first : since;
     if (from > to) continue;
     const [lines, products, paid, refunded, costRows] = await Promise.all([
       prisma.amazonSpOrderLine.findMany({ where: { connectionId: c.id, date: { gte: from, lte: to } }, take: 200_000, select: { date: true, sku: true, orderId: true, qty: true, price: true, tax: true, promo: true, status: true, salesChannel: true } }),
