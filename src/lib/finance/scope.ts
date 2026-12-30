@@ -4,6 +4,8 @@
  *  - Sales Funnel: an admin sees everything; anyone else given access sees only their own records.
  *  - Finance: the owner and the people he has named see everything; nobody else gets in.
  */
+import { isOwnerEmail } from '@/lib/owners';
+
 export type FinanceModule = 'sales' | 'finance';
 export const FINANCE_MODULES: FinanceModule[] = ['sales', 'finance'];
 export const MODULE_LABEL: Record<FinanceModule, string> = { sales: 'Sales Funnel', finance: 'Finance' };
@@ -26,7 +28,8 @@ export function otherModules(list: unknown): string[] {
  * Being an admin is not enough. Sales Funnel is for admins, and for anyone an admin gives it to.
  */
 export const FINANCE_OWNER = 'vineethayyappan@backboneindia.com';
-export const isFinanceOwner = (email?: string | null) => !!email && email.trim().toLowerCase() === FINANCE_OWNER;
+/** Any of the owners (src/lib/owners.ts): they always have Finance and decide who else gets it. */
+export const isFinanceOwner = (email?: string | null) => isOwnerEmail(email);
 export const GRANTABLE: FinanceModule[] = ['sales', 'finance'];
 
 export const hasModule = (u: { role?: string; moduleAccess?: string[] | null; email?: string | null }, m: FinanceModule) =>

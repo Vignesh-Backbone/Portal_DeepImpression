@@ -6,7 +6,7 @@ import { Loader2, Lock, Trash2, UserPlus, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { BTN, BTN_GHOST, INPUT, Modal } from '@/components/finance/ui';
 
-export interface AgreementsAccess { allowed: boolean; canManage: boolean; owner: string; emails: string[] }
+export interface AgreementsAccess { allowed: boolean; canManage: boolean; owner: string; owners?: string[]; emails: string[] }
 
 export function useAgreementsAccess() {
   return useQuery({
@@ -66,10 +66,11 @@ function AccessModal({ access, onClose }: { access: AgreementsAccess; onClose: (
     } finally { setBusy(false); }
   }
 
+  const owners = access.owners?.length ? access.owners : [access.owner];
   const add = () => {
     const e = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { toast.error('Enter a full email address.'); return; }
-    if (e === access.owner || access.emails.includes(e)) { toast.message('Already on the list.'); return; }
+    if (owners.includes(e) || access.emails.includes(e)) { toast.message('Already on the list.'); return; }
     void save([...access.emails, e], `${e} can now open Agreements.`);
   };
 
@@ -80,7 +81,9 @@ function AccessModal({ access, onClose }: { access: AgreementsAccess; onClose: (
         Use the email they sign in to the portal with; someone without an account yet gets access once their account is made.
       </p>
       <ul className="mt-4 divide-y divide-gray-100 rounded-xl border border-gray-200 dark:divide-violet-900/30 dark:border-violet-900/40">
-        <li className="flex items-center justify-between px-4 py-2.5 text-sm"><span className="text-gray-900 dark:text-white">{access.owner}</span><span className="text-xs text-gray-400">Owner</span></li>
+        {owners.map((o) => (
+          <li key={o} className="flex items-center justify-between px-4 py-2.5 text-sm"><span className="text-gray-900 dark:text-white">{o}</span><span className="text-xs text-gray-400">Owner</span></li>
+        ))}
         {access.emails.map((e) => (
           <li key={e} className="flex items-center justify-between px-4 py-2.5 text-sm">
             <span className="text-gray-900 dark:text-white">{e}</span>
@@ -96,7 +99,7 @@ function AccessModal({ access, onClose }: { access: AgreementsAccess; onClose: (
           <button className={BTN} disabled={busy} onClick={add}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />} Add</button>
         </div>
       ) : (
-        <p className="mt-4 text-xs text-gray-400">Only Vineeth can change this list.</p>
+        <p className="mt-4 text-xs text-gray-400">Only an owner can change this list.</p>
       )}
     </Modal>
   );

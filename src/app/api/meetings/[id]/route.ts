@@ -31,7 +31,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const leadId = clientId ? null : parsed.data.leadId !== undefined ? parsed.data.leadId : m.leadId;
   // moving it to a brand you lead, or away from one: Vineeth and Anju, Arun, or that brand's KAM
   if (!canEditMeeting(access, [m.clientId, clientId]) || (m.clientId && !canEditMeeting(access, [m.clientId]))) {
-    return NextResponse.json({ error: 'Only Vineeth, Anju, Arun or the brand\'s account lead can change this.' }, { status: 403 });
+    return NextResponse.json({ error: 'Only Vineeth, Anju, Prejith, Arun or the brand\'s account lead can change this.' }, { status: 403 });
   }
   if (clientId && !(await prisma.client.findUnique({ where: { id: clientId }, select: { id: true } }))) return NextResponse.json({ error: 'Client not found' }, { status: 400 });
   if (leadId && !(await prisma.lead.findUnique({ where: { id: leadId }, select: { id: true } }))) return NextResponse.json({ error: 'Lead not found' }, { status: 400 });

@@ -28,7 +28,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const { user, error } = await requireRetail();
   if (error) return error;
-  if (!canEditMasters(user)) return bad('Only Vineeth, Anju or Waseem can change the retail masters.', 403);
+  if (!canEditMasters(user)) return bad('Only Vineeth, Anju, Prejith or Waseem can change the retail masters.', 403);
   if (user.viewingAs) return bad('Not while viewing as someone else.', 403);
   const form = await req.formData().catch(() => null);
   const file = form?.get('file');

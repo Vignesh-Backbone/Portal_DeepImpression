@@ -20,8 +20,8 @@ export async function withTaskStates(meetings: { items: unknown }[]): Promise<It
   }));
 }
 
-/** Every meeting: Vineeth and Anju only (Vineeth, 12 Dec 2026). */
-export const ALL_MEETINGS = new Set(['cmx9vaffz0000qt851pq2qa1v', 'c493nlazeaubf233ra73l5a5o']);
+/** Every meeting: Vineeth and Anju only (Vineeth, 12 Dec 2026); Prejith too from 30 Dec 2026. */
+export const ALL_MEETINGS = new Set(['cmx9vaffz0000qt851pq2qa1v', 'c493nlazeaubf233ra73l5a5o', 'cmxfm3hf80001iz2wm4l2cweo']);
 /** Every brand's meetings, but not internal or prospect ones: Arun. */
 export const ALL_BRAND_MEETINGS = new Set(['cbsdang7pee2e9bgyb6iohs97']);
 
