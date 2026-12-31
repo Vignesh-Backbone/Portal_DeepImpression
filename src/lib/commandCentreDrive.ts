@@ -20,7 +20,7 @@ import * as XLSX from 'xlsx';
 import { MARKET, blankPageFor, buildPage, deltaFile, lastDay, pageFileName, splitPage, stockTabs, type Tabs } from '@/lib/marketDashboard';
 import { flipkartTabs, rawFile, widenToCells, type Parsed } from '@/lib/flipkartRaw';
 import { bbFile, bigbasketTabs, type BbParsed } from '@/lib/bigbasketRaw';
-import { blinkitTabs, withQuickCommerce, type BlinkitParsed } from '@/lib/blinkitRaw';
+import { blinkitTabs, shelfLife, withQuickCommerce, withStockAge, type BlinkitParsed } from '@/lib/blinkitRaw';
 import { COCOBLU, cocobluDays, cocobluFile, cocobluTabs, vendorValues, type CocobluBook } from '@/lib/cocobluRaw';
 import { accountsTabs } from '@/lib/accountsPage';
 import { SKU_HEAD, daysOfFiles, loadSpFeeds, loadSpStock, overlayRows, pnlTab, recordsOf, toTab, type SpFeed } from '@/lib/amazon/sp/brandFeed';
@@ -397,7 +397,7 @@ async function bigbasketData(prefix: string): Promise<{ daily: Tabs; newest: str
 }
 
 /** A brand's Blinkit reports from the last 13 months (month-to-date files), read and turned into dashboard tabs. */
-async function blinkitData(prefix: string): Promise<{ daily: Tabs; replace: Tabs; newest: string | null }> {
+async function blinkitData(prefix: string): Promise<{ daily: Tabs; replace: Tabs; newest: string | null; shelf: Map<string, number> }> {
   const since = new Date(Date.now() - 400 * 864e5).toISOString();
   const q = `name contains '${prefix.replace(/'/g, '')}' and trashed = false and modifiedTime > '${since}'`;
   type F = { id: string; name: string; modifiedTime: string; mimeType: string };
@@ -444,7 +444,11 @@ async function blinkitData(prefix: string): Promise<{ daily: Tabs; replace: Tabs
     parsed.inventory = { file: f.file!, rows };
     break;
   }
-  return { ...blinkitTabs(parsed), newest: [...found, ...adFiles].map((f) => f.modifiedTime).sort().pop() ?? null };
+  // the shelf-life list the team keeps beside the reports (<prefix>Shelf_Life.csv); without it no expiry is estimated
+  let shelf = new Map<string, number>();
+  const lifeFile = all.filter((f) => /shelf[\s_-]*life/i.test(f.name) && (f.mimeType === SHEET || !f.mimeType.startsWith('application/vnd.google-apps'))).sort((x, y) => x.modifiedTime.localeCompare(y.modifiedTime)).pop();
+  if (lifeFile) try { shelf = shelfLife(await read({ ...lifeFile, file: null })); } catch (e) { console.error('blinkit shelf life file', lifeFile.name, (e as Error).message); }
+  return { ...blinkitTabs(parsed), newest: [...found, ...adFiles].map((f) => f.modifiedTime).sort().pop() ?? null, shelf };
 }
 
 /**
@@ -548,9 +552,14 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
   if (m.blinkit) {
     const bk = await blinkitData(m.blinkit);
     if (!own && !bk.newest) return null;   // nothing uploaded yet: "being prepared", not an empty page
-    const html = buildPage(raw, Object.keys(bk.daily).length ? [bk.daily] : [], bk.newest ? istStamp(bk.newest) : undefined, bk.replace, m.platforms, bar);
+    // beside the stock: when each product last reached each warehouse (the PO tracker's GRN dates) and its shelf life.
+    // The page still shows its stock when the tracker cannot be read.
+    let received = new Map<string, string>();
+    try { received = await (await import('@/lib/flipkartPo/received')).lastReceived(); } catch (e) { console.error('blinkit last received', (e as Error).message); }
+    const replace = withStockAge(bk.replace, received, bk.shelf);
+    const html = buildPage(raw, Object.keys(bk.daily).length ? [bk.daily] : [], bk.newest ? istStamp(bk.newest) : undefined, replace, m.platforms, bar);
     if (!html) return null;
-    const built = { at: Date.now(), html: withQuickCommerce(html, bk.replace), saved: bk.newest ?? onDrive.modifiedTime };
+    const built = { at: Date.now(), html: withQuickCommerce(html, replace), saved: bk.newest ?? onDrive.modifiedTime };
     marketPages.set(slug, built);
     return built;
   }

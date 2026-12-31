@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blinkitAds, blinkitSales, blinkitTabs, withQuickCommerce, type BlinkitFile } from './blinkitRaw';
+import { AGE_HEAD, FEEDER_HEAD, blinkitAds, blinkitSales, blinkitTabs, shelfLife, stockKey, withQuickCommerce, withStockAge, type BlinkitFile } from './blinkitRaw';
 import { rawFile } from './flipkartRaw';
 import { blankPageFor, buildPage, MARKET, platformLogo, splitPage } from './marketDashboard';
 import { clientNames, slugMatches } from './commandCentreScope';
@@ -63,6 +63,18 @@ describe('blinkit reports', () => {
     expect(rows.filter((r) => r[0] === '2026-12-02').map((r) => [r[2], r[9]])).toEqual([['1', 50], ['2', null], ['3', 0]]);
     expect(replace.DB_CityDaily).toHaveLength(4);
     expect(replace.DB_FeederStock[1]).toEqual(['2026-12-03', 'Blinkit', '1', 'Item 1', 'Chennai C5', 17, 31]);
+  });
+
+  it('puts the last GRN day and the shelf life beside each stock line', () => {
+    const tabs = { DB_FeederStock: [FEEDER_HEAD, ['2026-12-29', 'Blinkit', '10352043', 'Mysurpa', 'Chennai C5', 0, 82], ['2026-12-29', 'Blinkit', '10351740', 'Murukku', 'Goa G2', 0, 0]] };
+    const received = new Map([[stockKey('10352043', 'Chennai C5 - Feeder Warehouse'), '2026-12-26']]);
+    const out = withStockAge(tabs, received, shelfLife([{ item_id: '10352043', item_name: 'Mysurpa', shelf_life_days: '30 days' }, { item_id: '10351740', shelf_life_days: '' }, { 'Item ID': '7', 'Shelf life (days)': 45 }]));
+    expect(out.DB_FeederStock[0]).toEqual([...FEEDER_HEAD, ...AGE_HEAD]);
+    expect(out.DB_FeederStock[1].slice(-2)).toEqual(['2026-12-26', 30]);
+    expect(out.DB_FeederStock[2].slice(-2)).toEqual([null, null]);
+    expect(withStockAge(tabs, new Map(), new Map())).toBe(tabs);
+    expect(stockKey('10352043.0', ' chennai c5 ')).toBe('10352043|chennai c5');
+    expect(shelfLife([{ 'Item ID': '7', 'Shelf life (days)': 45 }]).get('7')).toBe(45);
   });
 
   it('gives nothing when there are no files', () => {
