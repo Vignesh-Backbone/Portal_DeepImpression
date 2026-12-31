@@ -77,6 +77,8 @@ describe('blinkit reports', () => {
     const html = withQuickCommerce(buildPage(blank, [daily], '2026-12-03 10:00 IST', replace, m.platforms)!, replace);
     expect(html).not.toMatch(/Sahyapure|secret|Someone/);
     expect(html).toContain('Sales by city');
+    expect(html).toContain('Stock by product and location');
+    expect(html).not.toContain('Stock by feeder warehouse');
     expect(splitPage(html)!.tabs.KAM_Upload).toHaveLength(daily.KAM_Upload.length);
   });
 

@@ -145,8 +145,8 @@ export function blinkitTabs(p: BlinkitParsed): { daily: Tabs; replace: Tabs } {
 }
 
 /**
- * The page with two more tables on its first screen, "Sales by city" and "Stock by feeder warehouse". They use the
- * page's own table and filters, so dates, platform, category, product and search all apply. The page comes back
+ * The page with two more tables on its first screen, "Sales by city" and "Stock by product and location" (a line per product with the
+ * warehouses it is live in: Vineeth, 31 Dec 2026). They follow the page's filters: platform, category, product and search; sales by city the dates too. The page comes back
  * unchanged when it has no such figures.
  */
 export function withQuickCommerce(html: string, tabs: Tabs): string {
@@ -156,9 +156,9 @@ if(typeof SNAPSHOT==='undefined'||typeof table!=='function'||typeof render!=='fu
 var T=SNAPSHOT.tabs||{};
 function objs(t){if(!t||!t.length)return[];return t.slice(1).map(function(r){var o={};t[0].forEach(function(h,i){o[h]=r[i];});return o;});}
 var city=objs(T.DB_CityDaily),feed=objs(T.DB_FeederStock);
-function card(id,title,csvId){return '<div class="card c6"><div class="chead"><div><h3>'+title+'</h3><div class="hint" id="'+id+'Hint"></div></div><button class="btn" id="'+csvId+'">Download CSV</button></div><div class="tw"><table id="'+id+'"></table></div></div>';}
+function card(id,title,csvId,wide){return '<div class="card c6"'+(wide?' style="grid-column:1/-1"':'')+'><div class="chead"><div><h3>'+title+'</h3><div class="hint" id="'+id+'Hint"></div></div><button class="btn" id="'+csvId+'">Download CSV</button></div><div class="tw"><table id="'+id+'"></table></div></div>';}
 var g=document.createElement('div');g.className='grid';g.id='qcGrid';g.style.marginTop='12px';
-g.innerHTML=(city.length?card('tCity','Sales by city','csvCity'):'')+(feed.length?card('tFeed','Stock by feeder warehouse','csvFeed'):'');
+g.innerHTML=(city.length?card('tCity','Sales by city','csvCity'):'')+(feed.length?card('tFeed','Stock by product and location','csvFeed',true):'');
 var inv=document.getElementById('s-inv');if(!inv)return;
 g.dataset.page='sales';if(inv.classList.contains('pg-off'))g.classList.add('pg-off');
 inv.parentElement.insertBefore(g,inv);
@@ -170,11 +170,23 @@ function draw(){if(!RAW)return;var b=(META.brand||'brand').replace(/\\s+/g,'_');
   var s=table('tCity',cols,L,{sort:'revenue',total:{units:u,revenue:v,share:v?1:0}});
   document.getElementById('tCityHint').textContent=L.length+' cit'+(L.length===1?'y':'ies')+' · selected dates and products';
   document.getElementById('csvCity').onclick=function(){csv(b+'_sales_by_city_'+F.from+'_'+F.to+'.csv',cols,s.map(function(x){return Object.assign({},x,{share:Math.round(x.share*1000)/10+'%'});}));};}
- if(feed.length){var R=feed.filter(ok),tb=0,tf=0,out=0;R=R.map(function(r){var a=n(r.backend),f=n(r.frontend);tb+=a;tf+=f;if(!(a+f))out++;return{warehouse:r.warehouse,product:r.product,backend:a,frontend:f,total:a+f};});
-  var fc=[{k:'warehouse',label:'Warehouse',cls:'t'},{k:'product',label:'Product',cls:'t w'},{k:'backend',label:'Backend',fmt:function(x){return num(x);}},{k:'frontend',label:'Dark stores',fmt:function(x){return num(x);}},{k:'total',label:'Total',html:function(r){return r._tot||r.total?num(r.total):'<span class="tag b">Out of stock</span>';}}];
-  var fs=table('tFeed',fc,R,{sort:'total',dir:1,total:{backend:tb,frontend:tf,total:tb+tf}});
-  document.getElementById('tFeedHint').textContent='Stock on '+dfull(String(feed[0].date))+' (does not follow the dates) · '+out+' of '+R.length+' product and warehouse lines are out of stock';
-  document.getElementById('csvFeed').onclick=function(){csv(b+'_stock_by_warehouse_'+feed[0].date+'.csv',fc,fs);};}
+ if(feed.length){var P={},W={},tb=0,tf=0,lines=[];feed.filter(ok).forEach(function(r){var a=n(r.backend),f=n(r.frontend),w=String(r.warehouse),c=w.replace(/\\s+[A-Za-z]{0,2}\\d+$/,'')||w;
+   var p=P[r.sku]||(P[r.sku]={product:r.product,at:[],backend:0,frontend:0});p.at.push({w:w,city:c,backend:a,frontend:f,total:a+f});p.backend+=a;p.frontend+=f;tb+=a;tf+=f;W[w]=c;
+   lines.push({product:r.product,city:c,warehouse:w,backend:a,frontend:f,total:a+f,status:f>0?'Live':a>0?'In warehouse, not in dark stores':'Out of stock'});});
+  var L=Object.keys(P).map(function(k){var p=P[k];p.total=p.backend+p.frontend;p.at.sort(function(x,y){return y.total-x.total||x.w.localeCompare(y.w);});p.live=p.at.filter(function(x){return x.frontend>0;});p.held=p.at.filter(function(x){return !x.frontend&&x.backend>0;});p.out=p.at.filter(function(x){return !x.total;});return p;})
+   .sort(function(x,y){return y.total-x.total||String(x.product).localeCompare(String(y.product));});
+  var e=function(v){return String(v==null?'':v).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
+  var chip=function(x,bg,fg,note){return '<span style="display:inline-block;margin:0 6px 6px 0;padding:3px 9px;border-radius:999px;font-size:12px;white-space:nowrap;background:'+bg+';color:'+fg+'"><b>'+e(x.w)+'</b> '+num(x.total)+(note?' · '+note:'')+'</span>';};
+  var cities=function(l){var s={};l.forEach(function(x){s[x.city]=1;});return Object.keys(s);};
+  var rows=L.map(function(p){var lc=cities(p.live);
+   var where=p.live.map(function(x){return chip(x,'#dcf5e6','#12623a','');}).join('')+p.held.map(function(x){return chip(x,'#fff0d1','#8a5a00','warehouse only');}).join('')
+    +(p.out.length?'<div style="font-size:12px;opacity:.7;white-space:normal">No stock: '+e(p.out.map(function(x){return x.w;}).join(', '))+'</div>':'');
+   return '<tr><td class="t w" style="vertical-align:top"><b>'+e(p.product)+'</b></td><td class="t" style="vertical-align:top;white-space:nowrap">'+(p.live.length?'<b>'+p.live.length+' of '+p.at.length+'</b> warehouses<div style="font-size:12px;opacity:.7">'+e(lc.join(', '))+'</div>':'<span class="tag b">Not live anywhere</span>')+'</td><td class="t" style="white-space:normal;min-width:320px">'+where+'</td><td style="vertical-align:top">'+num(p.frontend)+'</td><td style="vertical-align:top">'+num(p.backend)+'</td><td style="vertical-align:top"><b>'+num(p.total)+'</b></td></tr>';}).join('');
+  document.getElementById('tFeed').innerHTML='<thead><tr><th class="t">Product</th><th class="t">Live in</th><th class="t">Warehouses and units</th><th>Dark stores</th><th>Feeder warehouse</th><th>Total</th></tr></thead><tbody>'+rows+'</tbody><tfoot><tr><td class="t"><b>Total</b></td><td class="t">'+L.length+' product'+(L.length===1?'':'s')+'</td><td></td><td><b>'+num(tf)+'</b></td><td><b>'+num(tb)+'</b></td><td><b>'+num(tb+tf)+'</b></td></tr></tfoot>';
+  var nw=Object.keys(W).length,nc=cities(Object.keys(W).map(function(w){return{city:W[w]};})).length,dead=L.filter(function(p){return !p.live.length;}).length;
+  document.getElementById('tFeedHint').textContent='Stock on '+dfull(String(feed[0].date))+' (does not follow the dates) · '+L.length+' product'+(L.length===1?'':'s')+' across '+nw+' feeder warehouse'+(nw===1?'':'s')+' in '+nc+' cit'+(nc===1?'y':'ies')+' · green: in dark stores, amber: in the feeder warehouse only'+(dead?' · '+dead+' not live anywhere':'');
+  var fc=[{k:'product',label:'Product'},{k:'city',label:'City'},{k:'warehouse',label:'Warehouse'},{k:'backend',label:'Feeder warehouse'},{k:'frontend',label:'Dark stores'},{k:'total',label:'Total'},{k:'status',label:'Status'}];
+  document.getElementById('csvFeed').onclick=function(){csv(b+'_stock_by_product_and_warehouse_'+feed[0].date+'.csv',fc,lines.sort(function(x,y){return String(x.product).localeCompare(String(y.product))||y.total-x.total;}));};}
 }
 var r0=render;render=function(){var o=r0.apply(this,arguments);try{draw();}catch(e){console.error(e);}return o;};
 try{draw();}catch(e){console.error(e);}
