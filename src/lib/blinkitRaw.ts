@@ -22,6 +22,34 @@ export interface BlinkitParsed { sales: BlinkitFile[]; inventory: BlinkitFile | 
 
 export const CITY_HEAD = ['date', 'portal', 'sku', 'city', 'units', 'revenue'];
 export const FEEDER_HEAD = ['date', 'portal', 'sku', 'product', 'warehouse', 'backend', 'frontend'];
+/** Added by withStockAge: the day the product last reached the warehouse (GRN), and its shelf life in days. */
+export const AGE_HEAD = ['received', 'shelf_days'];
+
+const feeder = (v: unknown) => String(v ?? '').trim().replace(/\s*-\s*Feeder Warehouse$/i, '');
+/** One product in one feeder warehouse, however the warehouse is written ("Chennai C5 - Feeder Warehouse", "chennai c5"). */
+export const stockKey = (sku: unknown, warehouse: unknown): string => { const a = String(sku ?? '').trim().replace(/\.0+$/, ''), b = feeder(warehouse).toLowerCase(); return a && b ? `${a}|${b}` : ''; };
+
+/**
+ * The shelf-life file the team keeps beside the reports (<Brand>_Blinkit_Shelf_Life.csv): a line per product with its
+ * Blinkit item id and the shelf life in days. Lines without a whole number of days above zero are left out.
+ */
+export function shelfLife(rows: Record<string, unknown>[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of rows) {
+    const cell = (re: RegExp) => { const k = Object.keys(r).find((h) => re.test(h.trim())); return k ? r[k] : null; };
+    const sku = String(cell(/^item[_ ]?id$/i) ?? cell(/^sku$/i) ?? '').trim().replace(/\.0+$/, ''), days = Number(String(cell(/shelf/i) ?? '').replace(/[^0-9.]/g, ''));
+    if (sku && Number.isFinite(days) && days >= 1 && days <= 3650) out.set(sku, Math.round(days));
+  }
+  return out;
+}
+
+/** The stock lines with the day each was last received and the product's shelf life, where known. */
+export function withStockAge(tabs: Tabs, received: Map<string, string>, shelf: Map<string, number>): Tabs {
+  const t = tabs.DB_FeederStock;
+  if (!t?.length || (!received.size && !shelf.size)) return tabs;
+  const [head, ...rows] = t, at = (h: string) => head.indexOf(h);
+  return { ...tabs, DB_FeederStock: [[...head, ...AGE_HEAD], ...rows.map((r) => [...r, received.get(stockKey(r[at('sku')], r[at('warehouse')])) ?? null, shelf.get(String(r[at('sku')])) ?? null])] };
+}
 
 const id = (v: unknown) => String(v ?? '').trim().replace(/\.0+$/, '');
 const text = (v: unknown) => String(v ?? '').trim();
@@ -110,7 +138,7 @@ export function blinkitTabs(p: BlinkitParsed): { daily: Tabs; replace: Tabs } {
     const back = num(r.backend_inv_qty), front = num(r.frontend_inv_qty), name = text(r.item_name) || sku;
     stock.set(sku, (stock.get(sku) ?? 0) + back + front);
     if (!products.has(sku)) products.set(sku, { product: name, category: 'Other' });
-    feeders.push([dayOf(r.created_at) || p.inventory!.file.to, BLINKIT, sku, name, text(r.backend_facility_name).replace(/\s*-\s*Feeder Warehouse$/i, '') || 'Not stated', back, front]);
+    feeders.push([dayOf(r.created_at) || p.inventory!.file.to, BLINKIT, sku, name, feeder(r.backend_facility_name) || 'Not stated', back, front]);
   }
   const on = sales.at(-1)?.date ?? p.inventory?.file.to ?? '';
   for (const [sku, units] of stock) {
@@ -170,22 +198,30 @@ function draw(){if(!RAW)return;var b=(META.brand||'brand').replace(/\\s+/g,'_');
   var s=table('tCity',cols,L,{sort:'revenue',total:{units:u,revenue:v,share:v?1:0}});
   document.getElementById('tCityHint').textContent=L.length+' cit'+(L.length===1?'y':'ies')+' · selected dates and products';
   document.getElementById('csvCity').onclick=function(){csv(b+'_sales_by_city_'+F.from+'_'+F.to+'.csv',cols,s.map(function(x){return Object.assign({},x,{share:Math.round(x.share*1000)/10+'%'});}));};}
- if(feed.length){var P={},W={},tb=0,tf=0,lines=[];feed.filter(ok).forEach(function(r){var a=n(r.backend),f=n(r.frontend),w=String(r.warehouse),c=w.replace(/\\s+[A-Za-z]{0,2}\\d+$/,'')||w;
-   var p=P[r.sku]||(P[r.sku]={product:r.product,at:[],backend:0,frontend:0});p.at.push({w:w,city:c,backend:a,frontend:f,total:a+f});p.backend+=a;p.frontend+=f;tb+=a;tf+=f;W[w]=c;
-   lines.push({product:r.product,city:c,warehouse:w,backend:a,frontend:f,total:a+f,status:f>0?'Live':a>0?'In warehouse, not in dark stores':'Out of stock'});});
+ if(feed.length){var P={},W={},tb=0,tf=0,lines=[],MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var utc=function(d){var m=/^(\\d{4})-(\\d{2})-(\\d{2})/.exec(d);return m?Date.UTC(+m[1],+m[2]-1,+m[3]):NaN;},addD=function(d,k){var t=utc(d);return isNaN(t)?'':new Date(t+k*864e5).toISOString().slice(0,10);},gap=function(a,b){return Math.round((utc(b)-utc(a))/864e5);},sd2=function(d){var m=/^(\\d{4})-(\\d{2})-(\\d{2})/.exec(d);return m?(+m[3])+' '+MON[+m[2]-1]:'';};
+  var nw0=new Date(Date.now()+19800000),today=nw0.toISOString().slice(0,10),aged=feed.some(function(r){return r.received||r.shelf_days;});feed.filter(ok).forEach(function(r){var a=n(r.backend),f=n(r.frontend),w=String(r.warehouse),c=w.replace(/\\s+[A-Za-z]{0,2}\\d+$/,'')||w;
+   var rc=r.received?String(r.received).slice(0,10):'',sd=n(r.shelf_days),ex=rc&&sd?addD(rc,sd):'',left=ex?gap(today,ex):null;
+   var p=P[r.sku]||(P[r.sku]={product:r.product,at:[],backend:0,frontend:0,shelf:sd});p.at.push({w:w,city:c,backend:a,frontend:f,total:a+f,rc:rc,ex:ex,left:left});p.backend+=a;p.frontend+=f;tb+=a;tf+=f;W[w]=c;
+   lines.push({product:r.product,city:c,warehouse:w,backend:a,frontend:f,total:a+f,status:f>0?'Live':a>0?'In warehouse, not in dark stores':'Out of stock',received:rc,shelf_days:sd||'',est_expiry:a+f>0?ex:'',days_left:a+f>0&&left!=null?left:''});});
   var L=Object.keys(P).map(function(k){var p=P[k];p.total=p.backend+p.frontend;p.at.sort(function(x,y){return y.total-x.total||x.w.localeCompare(y.w);});p.live=p.at.filter(function(x){return x.frontend>0;});p.held=p.at.filter(function(x){return !x.frontend&&x.backend>0;});p.out=p.at.filter(function(x){return !x.total;});return p;})
    .sort(function(x,y){return y.total-x.total||String(x.product).localeCompare(String(y.product));});
   var e=function(v){return String(v==null?'':v).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
-  var chip=function(x,bg,fg,note){return '<span style="display:inline-block;margin:0 6px 6px 0;padding:3px 9px;border-radius:999px;font-size:12px;white-space:nowrap;background:'+bg+';color:'+fg+'"><b>'+e(x.w)+'</b> '+num(x.total)+(note?' · '+note:'')+'</span>';};
+  var chip=function(x,bg,fg,note){var soon=x.left!=null&&x.left<=7,age=x.ex?(x.left<0?'est. expired '+sd2(x.ex):'exp ~'+sd2(x.ex)):x.rc?'recd '+sd2(x.rc):'';
+   return '<span title="'+e(x.rc?'Last GRN '+sd2(x.rc)+(x.ex?', estimated expiry '+sd2(x.ex):', shelf life not set'):'No GRN on record for this warehouse')+'" style="display:inline-block;margin:0 6px 6px 0;padding:3px 9px;border-radius:999px;font-size:12px;white-space:nowrap;background:'+bg+';color:'+fg+(soon?';box-shadow:inset 0 0 0 2px #d92d20':'')+'"><b>'+e(x.w)+'</b> '+num(x.total)+(note?' · '+note:'')+(age?' · '+age:'')+'</span>';};
+  var first=function(p){var h=p.live.concat(p.held),k=h.filter(function(x){return x.ex;}).sort(function(x,y){return x.ex<y.ex?-1:1;})[0];
+   if(k)return '<b'+(k.left<=7?' style="color:#b42318"':'')+'>'+sd2(k.ex)+'</b><div style="font-size:12px;opacity:.7">'+(k.left<0?Math.abs(k.left)+' day'+(k.left===-1?'':'s')+' past':k.left===0?'today':'in '+k.left+' day'+(k.left===1?'':'s'))+' · '+e(k.w)+'</div>';
+   if(!h.length)return '<span style="opacity:.6">No stock</span>';
+   return '<span style="font-size:12px;opacity:.7">'+(p.shelf?'No GRN on record':'Shelf life not set')+'</span>';};
   var cities=function(l){var s={};l.forEach(function(x){s[x.city]=1;});return Object.keys(s);};
   var rows=L.map(function(p){var lc=cities(p.live);
    var where=p.live.map(function(x){return chip(x,'#dcf5e6','#12623a','');}).join('')+p.held.map(function(x){return chip(x,'#fff0d1','#8a5a00','warehouse only');}).join('')
     +(p.out.length?'<div style="font-size:12px;opacity:.7;white-space:normal">No stock: '+e(p.out.map(function(x){return x.w;}).join(', '))+'</div>':'');
-   return '<tr><td class="t w" style="vertical-align:top"><b>'+e(p.product)+'</b></td><td class="t" style="vertical-align:top;white-space:nowrap">'+(p.live.length?'<b>'+p.live.length+' of '+p.at.length+'</b> warehouses<div style="font-size:12px;opacity:.7">'+e(lc.join(', '))+'</div>':'<span class="tag b">Not live anywhere</span>')+'</td><td class="t" style="white-space:normal;min-width:320px">'+where+'</td><td style="vertical-align:top">'+num(p.frontend)+'</td><td style="vertical-align:top">'+num(p.backend)+'</td><td style="vertical-align:top"><b>'+num(p.total)+'</b></td></tr>';}).join('');
-  document.getElementById('tFeed').innerHTML='<thead><tr><th class="t">Product</th><th class="t">Live in</th><th class="t">Warehouses and units</th><th>Dark stores</th><th>Feeder warehouse</th><th>Total</th></tr></thead><tbody>'+rows+'</tbody><tfoot><tr><td class="t"><b>Total</b></td><td class="t">'+L.length+' product'+(L.length===1?'':'s')+'</td><td></td><td><b>'+num(tf)+'</b></td><td><b>'+num(tb)+'</b></td><td><b>'+num(tb+tf)+'</b></td></tr></tfoot>';
+   return '<tr><td class="t w" style="vertical-align:top"><b>'+e(p.product)+'</b></td><td class="t" style="vertical-align:top;white-space:nowrap">'+(p.live.length?'<b>'+p.live.length+' of '+p.at.length+'</b> warehouses<div style="font-size:12px;opacity:.7">'+e(lc.join(', '))+'</div>':'<span class="tag b">Not live anywhere</span>')+'</td><td class="t" style="white-space:normal;min-width:320px">'+where+'</td><td style="vertical-align:top">'+num(p.frontend)+'</td><td style="vertical-align:top">'+num(p.backend)+'</td><td style="vertical-align:top"><b>'+num(p.total)+'</b></td>'+(aged?'<td class="t" style="vertical-align:top;white-space:nowrap">'+first(p)+'</td>':'')+'</tr>';}).join('');
+  document.getElementById('tFeed').innerHTML='<thead><tr><th class="t">Product</th><th class="t">Live in</th><th class="t">Warehouses and units</th><th>Dark stores</th><th>Feeder warehouse</th><th>Total</th>'+(aged?'<th class="t">Earliest est. expiry</th>':'')+'</tr></thead><tbody>'+rows+'</tbody><tfoot><tr><td class="t"><b>Total</b></td><td class="t">'+L.length+' product'+(L.length===1?'':'s')+'</td><td></td><td><b>'+num(tf)+'</b></td><td><b>'+num(tb)+'</b></td><td><b>'+num(tb+tf)+'</b></td>'+(aged?'<td></td>':'')+'</tr></tfoot>';
   var nw=Object.keys(W).length,nc=cities(Object.keys(W).map(function(w){return{city:W[w]};})).length,dead=L.filter(function(p){return !p.live.length;}).length;
-  document.getElementById('tFeedHint').textContent='Stock on '+dfull(String(feed[0].date))+' (does not follow the dates) · '+L.length+' product'+(L.length===1?'':'s')+' across '+nw+' feeder warehouse'+(nw===1?'':'s')+' in '+nc+' cit'+(nc===1?'y':'ies')+' · green: in dark stores, amber: in the feeder warehouse only'+(dead?' · '+dead+' not live anywhere':'');
-  var fc=[{k:'product',label:'Product'},{k:'city',label:'City'},{k:'warehouse',label:'Warehouse'},{k:'backend',label:'Feeder warehouse'},{k:'frontend',label:'Dark stores'},{k:'total',label:'Total'},{k:'status',label:'Status'}];
+  document.getElementById('tFeedHint').textContent='Stock on '+dfull(String(feed[0].date))+' (does not follow the dates) · '+L.length+' product'+(L.length===1?'':'s')+' across '+nw+' feeder warehouse'+(nw===1?'':'s')+' in '+nc+' cit'+(nc===1?'y':'ies')+' · green: in dark stores, amber: in the feeder warehouse only'+(dead?' · '+dead+' not live anywhere':'')+(aged?' · expiry is an estimate: last GRN date plus shelf life, red outline when 7 days or less':'');
+  var fc=[{k:'product',label:'Product'},{k:'city',label:'City'},{k:'warehouse',label:'Warehouse'},{k:'backend',label:'Feeder warehouse'},{k:'frontend',label:'Dark stores'},{k:'total',label:'Total'},{k:'status',label:'Status'}].concat(aged?[{k:'received',label:'Last received (GRN)'},{k:'shelf_days',label:'Shelf life (days)'},{k:'est_expiry',label:'Estimated expiry'},{k:'days_left',label:'Days left'}]:[]);
   document.getElementById('csvFeed').onclick=function(){csv(b+'_stock_by_product_and_warehouse_'+feed[0].date+'.csv',fc,lines.sort(function(x,y){return String(x.product).localeCompare(String(y.product))||y.total-x.total;}));};}
 }
 var r0=render;render=function(){var o=r0.apply(this,arguments);try{draw();}catch(e){console.error(e);}return o;};
