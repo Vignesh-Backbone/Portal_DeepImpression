@@ -139,3 +139,47 @@ describe("Blinkit's order export and Stock On Hand workbook (HAMMER)", () => {
     expect(rawFile('Hammer_Blinkit_', 'Hammer_Blinkit_Inventory_SOH_01-Jan-2027.xlsx')).toEqual({ kind: 'inventory', from: '2027-01-01', to: '2027-01-01' });
   });
 });
+
+describe('Zepto reports (HAMMER)', () => {
+  const sales = [
+    { Date: '31-10-2026', 'SKU Number': 'aaa-1', 'SKU Name': 'Hammer Cable 1.0 PIECE', EAN: '8906168980791', 'SKU Category': 'Electronics', 'SKU Sub Category': 'Cables', City: 'Gurugram', 'Sales (Qty) - Units': '4', MRP: '999', 'Gross Merchandise Value': '3996' },
+    { Date: '31-10-2026', 'SKU Number': 'aaa-1', 'SKU Name': 'Hammer Cable 1.0 PIECE', EAN: '8906168980791', 'SKU Category': 'Electronics', 'SKU Sub Category': 'Cables', City: 'GURUGRAM', 'Sales (Qty) - Units': '1', MRP: '999', 'Gross Merchandise Value': '999' },
+    { Date: '01-11-2026', 'SKU Number': 'bbb-2', 'SKU Name': 'Hammer Speaker 1.0 PIECE', EAN: '', 'SKU Category': 'Electronics', 'SKU Sub Category': 'Speakers', City: 'Chennai', 'Sales (Qty) - Units': '2', MRP: '2499', 'Gross Merchandise Value': '4998' },
+  ];
+  const stock = [
+    { City: 'TIRUPPUR', 'SKU Name': 'Hammer Cable 1.0 PIECE', 'SKU Code': 'aaa-1', EAN: '8906168980791', Units: '4' },
+    { City: 'Meerut', 'SKU Name': 'Hammer Cable 1.0 PIECE', 'SKU Code': 'aaa-1', EAN: '8906168980791', Units: '17' },
+  ];
+  it('tells the two reports apart', async () => {
+    const { isZeptoSales, isZeptoStock } = await import('./blinkitRaw');
+    expect(isZeptoSales(sales)).toBe(true); expect(isZeptoStock(sales)).toBe(false);
+    expect(isZeptoStock(stock)).toBe(true); expect(isZeptoSales(stock)).toBe(false);
+    expect(isZeptoSales([{ date: '2026-12-01', item_id: '1', qty_sold: 2 }])).toBe(false);
+  });
+  it('reads sales per day, product and city at MRP, with the EAN as the product id', async () => {
+    const { zeptoSalesRows } = await import('./blinkitRaw');
+    const rows = zeptoSalesRows(sales);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toEqual({ date: '2026-10-31', item_id: '8906168980791', item_name: 'Hammer Cable', category: 'Cables', city_name: 'Gurugram', qty_sold: 5, mrp: 4995 });
+    expect(rows[1]).toMatchObject({ date: '2026-11-01', item_id: 'bbb-2', qty_sold: 2, mrp: 4998 }); // no EAN: Zepto's own code
+  });
+  it('reads stock per product and city, and shows it as Zepto on the page', async () => {
+    const { zeptoStockRows, zeptoSalesRows, blinkitTabs, joinTabs } = await import('./blinkitRaw');
+    const inv = zeptoStockRows(stock);
+    expect(inv.map((r) => [r.backend_facility_name, r.frontend_inv_qty])).toEqual([['Tiruppur', 4], ['Meerut', 17]]);
+    const file = { kind: 'sales' as const, from: '2026-10-01', to: '2026-11-30' };
+    const z = blinkitTabs({ sales: [{ file, rows: zeptoSalesRows(sales) }], inventory: { file: { kind: 'inventory', from: '2027-01-01', to: '2027-01-01' }, rows: inv } }, 'Zepto');
+    expect(z.daily.KAM_Upload.slice(1).every((r) => r[1] === 'Zepto')).toBe(true);
+    expect(z.replace.DB_FeederStock.slice(1).map((r) => [r[1], r[4], r[6]])).toEqual([['Zepto', 'Tiruppur', 4], ['Zepto', 'Meerut', 17]]);
+    const both = joinTabs({ KAM_Upload: [z.daily.KAM_Upload[0], ['2026-10-31', 'Blinkit', '1', 'x', 1, 10, 0, 0, 0, null]] }, z.daily);
+    expect(both.KAM_Upload).toHaveLength(1 + 1 + (z.daily.KAM_Upload.length - 1));
+    expect(joinTabs({}, z.daily).KAM_Upload).toBe(z.daily.KAM_Upload);
+  });
+  it('can value a Blinkit order export at MRP, so it adds up with Zepto', async () => {
+    const { orderExportRows } = await import('./blinkitRaw');
+    const csv = 'Order Id,Order Date,Item Id,Product Name,Business Category,Customer City,Order Status,Quantity,MRP (Rs),Selling Price (Rs),Total Gross Bill Amount\n1,2026-12-16 10:00:00,55,Pods,Audio,Delhi,DELIVERED,2,999,300,600\n';
+    expect(orderExportRows(csv)[0].mrp).toBe(600);
+    expect(orderExportRows(csv, 30, 'mrp')[0].mrp).toBe(1998);
+  });
+});
+

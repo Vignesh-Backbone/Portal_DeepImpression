@@ -85,13 +85,15 @@ function cellsOf(line: string): string[] {
 /**
  * The order export summed to a line per day, product and city, in the cells the sales report has, so the rest of
  * this file reads it the same way. The value of a line is what the customers were billed ("Total Gross Bill Amount",
- * the selling price with tax), not the MRP. Only delivered orders count. The `keep` cities with the most sales keep
+ * the selling price with tax), not the MRP, unless `basis` asks for the MRP value. Only delivered orders count. The `keep` cities with the most sales keep
  * their name; the rest become "Other cities", so a brand sold in two hundred cities does not weigh the page down.
  */
-export function orderExportRows(csv: string, keep = 30): Cells[] {
+export function orderExportRows(csv: string, keep = 30, basis: 'billed' | 'mrp' = 'billed'): Cells[] {
   const lines = csv.replace(/^\uFEFF/, '').split(/\r?\n/);
   const head = cellsOf(lines[0] ?? '').map((h) => h.trim().toLowerCase()), at = (name: string) => head.indexOf(name);
-  const c = { date: at('order date'), sku: at('item id'), name: at('product name'), cat: at('business category'), city: at('customer city'), status: at('order status'), qty: at('quantity'), value: at('total gross bill amount') };
+  const c = { date: at('order date'), sku: at('item id'), name: at('product name'), cat: at('business category'), city: at('customer city'), status: at('order status'), qty: at('quantity'), value: at('total gross bill amount'), mrp: at('mrp (rs)') };
+  // at MRP (the unit MRP times the units) when the page needs every platform on one basis; a file without the MRP stays as billed
+  const atMrp = basis === 'mrp' && c.mrp >= 0;
   if (c.date < 0 || c.sku < 0 || c.qty < 0 || c.value < 0) return [];
   const sums = new Map<string, { date: string; sku: string; name: string; cat: string; city: string; units: number; value: number }>(), byCity = new Map<string, number>();
   for (let i = 1; i < lines.length; i++) {
@@ -100,7 +102,7 @@ export function orderExportRows(csv: string, keep = 30): Cells[] {
     const r = cellsOf(line), date = (r[c.date] ?? '').trim().slice(0, 10), sku = (r[c.sku] ?? '').trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !sku) continue;
     if (c.status >= 0 && r[c.status] && !/^delivered$/i.test(r[c.status].trim())) continue;
-    const units = Number(r[c.qty]) || 0, value = Number(r[c.value]) || 0, city = (c.city >= 0 ? r[c.city] ?? '' : '').trim() || 'Not stated';
+    const units = Number(r[c.qty]) || 0, value = atMrp ? (Number(r[c.mrp]) || 0) * units : Number(r[c.value]) || 0, city = (c.city >= 0 ? r[c.city] ?? '' : '').trim() || 'Not stated';
     const k = `${date}|${sku}|${city}`, s = sums.get(k) ?? { date, sku, name: c.name >= 0 ? (r[c.name] ?? '').trim() : '', cat: c.cat >= 0 ? (r[c.cat] ?? '').trim() : '', city, units: 0, value: 0 };
     s.units += units; s.value += value;
     sums.set(k, s);
@@ -117,6 +119,65 @@ export function orderExportRows(csv: string, keep = 30): Cells[] {
   return [...out.values()];
 }
 export const OTHER_CITIES = 'Other cities';
+
+export const ZEPTO = 'Zepto';
+const headOf = (rows: Record<string, unknown>[]) => Object.keys(rows[0] ?? {}).map((h) => h.trim().toLowerCase());
+/** Zepto's sales report: a line per day, product and city, with the units and their value at MRP ("Gross Merchandise Value"). */
+export const isZeptoSales = (rows: Record<string, unknown>[]) => { const h = headOf(rows); return h.includes('sku number') && h.includes('gross merchandise value') && h.includes('city'); };
+/** Zepto's stock report: a line per city and product, with the units there. */
+export const isZeptoStock = (rows: Record<string, unknown>[]) => { const h = headOf(rows); return h.includes('sku code') && h.includes('units') && h.includes('city') && !h.includes('gross merchandise value'); };
+const lower = (r: Record<string, unknown>) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k.trim().toLowerCase(), v]));
+/** "TIRUPPUR" and "Tiruppur" are one city */
+const cityName = (v: unknown) => text(v).toLowerCase().replace(/(^|[\s-])([a-z])/g, (_m, a: string, b: string) => a + b.toUpperCase()) || 'Not stated';
+/** Zepto adds the pack to the name ("... Green 1.0 PIECE") */
+const zeptoName = (v: unknown) => text(v).replace(/\s+\d+(?:\.\d+)?\s*(?:PIECE|PIECES|PC|PCS|UNIT|UNITS)$/i, '');
+/** The product's id on the page: its EAN (short, and the same on every platform); Zepto's own long code when it has none. */
+const zeptoId = (ean: unknown, code: unknown) => id(ean).replace(/\D/g, '') || text(code);
+
+/**
+ * Zepto's sales report in the cells the Blinkit sales report has, so the rest of this file reads it the same way.
+ * The value is at MRP: the report has no selling price. The `keep` cities with the most sales keep their name.
+ */
+export function zeptoSalesRows(rows: Record<string, unknown>[], keep = 30): Cells[] {
+  const sums: { date: string; sku: string; name: string; cat: string; city: string; units: number; value: number }[] = [], byCity = new Map<string, number>();
+  for (const raw of rows) {
+    const r = lower(raw), date = dayOf(r.date), sku = zeptoId(r.ean, r['sku number']);
+    if (!date || !sku) continue;
+    const units = num(r['sales (qty) - units']), value = num(r['gross merchandise value']), city = cityName(r.city);
+    sums.push({ date, sku, name: zeptoName(r['sku name']), cat: text(r['sku sub category']) || text(r['sku category']), city, units, value });
+    byCity.set(city, (byCity.get(city) ?? 0) + value);
+  }
+  const named = new Set([...byCity].sort((a, b) => b[1] - a[1]).slice(0, keep).map(([city]) => city));
+  const out = new Map<string, Cells>();
+  for (const s of sums) {
+    const city = named.has(s.city) ? s.city : OTHER_CITIES, k = `${s.date}|${s.sku}|${city}`;
+    const o = out.get(k) ?? { date: s.date, item_id: s.sku, item_name: s.name, category: s.cat, city_name: city, qty_sold: 0, mrp: 0 };
+    o.qty_sold = (o.qty_sold as number) + s.units; o.mrp = Math.round(((o.mrp as number) + s.value) * 100) / 100;
+    out.set(k, o);
+  }
+  return [...out.values()];
+}
+
+/** Zepto's stock report in the cells the Blinkit stock report has: the city stands for the warehouse, and every unit is counted as in the stores (the report does not split them). */
+export function zeptoStockRows(rows: Record<string, unknown>[]): Cells[] {
+  const out = new Map<string, Cells>();
+  for (const raw of rows) {
+    const r = lower(raw), sku = zeptoId(r.ean, r['sku code']);
+    if (!sku) continue;
+    const city = cityName(r.city), k = `${sku}|${city}`;
+    const o = out.get(k) ?? { item_id: sku, item_name: zeptoName(r['sku name']), backend_facility_name: city, backend_inv_qty: 0, frontend_inv_qty: 0, created_at: null };
+    o.frontend_inv_qty = (o.frontend_inv_qty as number) + num(r.units);
+    out.set(k, o);
+  }
+  return [...out.values()];
+}
+
+/** Two platforms' tabs as one: the same headings, one platform's rows after the other's. */
+export function joinTabs(a: Tabs, b: Tabs): Tabs {
+  const out: Tabs = { ...a };
+  for (const [name, rows] of Object.entries(b)) out[name] = out[name]?.length ? [...out[name], ...rows.slice(1)] : rows;
+  return out;
+}
 
 /**
  * Blinkit's "Stock On Hand" workbook (HAMMER): a title line, a line of groups, then the headings, a line per product
@@ -200,7 +261,7 @@ export function blinkitAds(files: BlinkitAdsFile[]): Ad[] {
  * figures, which are taken whole. Stock (backend + frontend, all feeder warehouses) is put on the last day with
  * sales, so a stock file that is a day ahead of the sales file does not add an empty day to the page.
  */
-export function blinkitTabs(p: BlinkitParsed): { daily: Tabs; replace: Tabs } {
+export function blinkitTabs(p: BlinkitParsed, portal: string = BLINKIT): { daily: Tabs; replace: Tabs } {
   const sales = blinkitSales(p.sales);
   const lines = new Map<string, { date: string; sku: string; product: string; units: number; value: number; stock: number | null }>();
   const cities = new Map<string, unknown[]>(), products = new Map<string, { product: string; category: string }>();
@@ -208,7 +269,7 @@ export function blinkitTabs(p: BlinkitParsed): { daily: Tabs; replace: Tabs } {
     const k = `${s.date}|${s.sku}`, l = lines.get(k) ?? { date: s.date, sku: s.sku, product: s.product, units: 0, value: 0, stock: null };
     l.units += s.units; l.value += s.value;
     lines.set(k, l);
-    const ck = `${k}|${s.city}`, c = cities.get(ck) ?? [s.date, BLINKIT, s.sku, s.city, 0, 0];
+    const ck = `${k}|${s.city}`, c = cities.get(ck) ?? [s.date, portal, s.sku, s.city, 0, 0];
     c[4] = (c[4] as number) + s.units; c[5] = money((c[5] as number) + s.value);
     cities.set(ck, c);
     products.set(s.sku, { product: s.product, category: s.category });
@@ -221,7 +282,7 @@ export function blinkitTabs(p: BlinkitParsed): { daily: Tabs; replace: Tabs } {
     const back = num(r.backend_inv_qty), front = num(r.frontend_inv_qty), name = text(r.item_name) || sku;
     stock.set(sku, (stock.get(sku) ?? 0) + back + front);
     if (!products.has(sku)) products.set(sku, { product: name, category: 'Other' });
-    feeders.push([dayOf(r.created_at) || p.inventory!.file.to, BLINKIT, sku, name, feeder(r.backend_facility_name) || 'Not stated', back, front]);
+    feeders.push([dayOf(r.created_at) || p.inventory!.file.to, portal, sku, name, feeder(r.backend_facility_name) || 'Not stated', back, front]);
   }
   const on = sales.at(-1)?.date ?? p.inventory?.file.to ?? '';
   for (const [sku, units] of stock) {
@@ -233,7 +294,7 @@ export function blinkitTabs(p: BlinkitParsed): { daily: Tabs; replace: Tabs } {
   // ads: a line per campaign and day beside the products ("Ads · <campaign>"), and the day's totals per ad type
   const camps = new Map<string, { date: string; sku: string; product: string; spend: number; sales: number }>(), types = new Map<string, Ad>();
   for (const a of blinkitAds(p.ads ?? [])) {
-    const sku = `Ads · ${a.campaign}`, k = `${a.date}|${sku}`, c = camps.get(k) ?? { date: a.date, sku, product: `Blinkit ads: ${a.campaign}`, spend: 0, sales: 0 };
+    const sku = `Ads · ${a.campaign}`, k = `${a.date}|${sku}`, c = camps.get(k) ?? { date: a.date, sku, product: `${portal} ads: ${a.campaign}`, spend: 0, sales: 0 };
     c.spend += a.spend; c.sales += a.sales;
     camps.set(k, c);
     const tk = `${a.date}|${a.type}`, t = types.get(tk) ?? { ...a, views: 0, clicks: 0, spend: 0, sales: 0, units: 0 };
@@ -241,13 +302,13 @@ export function blinkitTabs(p: BlinkitParsed): { daily: Tabs; replace: Tabs } {
     types.set(tk, t);
   }
 
-  const kam = [...[...lines.values()].map((l) => [l.date, BLINKIT, l.sku, l.product, l.units, money(l.value), 0, 0, 0, l.stock] as (string | number | null)[]),
-    ...[...camps.values()].map((c) => [c.date, BLINKIT, c.sku, c.product, 0, 0, 0, money(c.spend), money(c.sales), null] as (string | number | null)[])]
+  const kam = [...[...lines.values()].map((l) => [l.date, portal, l.sku, l.product, l.units, money(l.value), 0, 0, 0, l.stock] as (string | number | null)[]),
+    ...[...camps.values()].map((c) => [c.date, portal, c.sku, c.product, 0, 0, 0, money(c.spend), money(c.sales), null] as (string | number | null)[])]
     .sort((a, b) => String(a[0]).localeCompare(String(b[0])) || String(a[2]).localeCompare(String(b[2])));
   const daily: Tabs = {}, replace: Tabs = {};
   if (kam.length) {
     daily.KAM_Upload = [KAM_HEAD, ...kam];
-    replace.DB_Products = [PRODUCTS_HEAD, ...[...products].map(([sku, v]) => [BLINKIT, sku, '', v.product, v.category, null, 'blinkit_report'])];
+    replace.DB_Products = [PRODUCTS_HEAD, ...[...products].map(([sku, v]) => [portal, sku, '', v.product, v.category, null, `${portal.toLowerCase()}_report`])];
   }
   if (types.size) daily.DB_AdsDaily = [ADS_HEAD, ...[...types.values()].sort((a, b) => a.date.localeCompare(b.date) || a.type.localeCompare(b.type)).map((t) => [t.date, t.type, t.views, t.clicks, money(t.spend), money(t.sales), t.units])];
   if (cities.size) replace.DB_CityDaily = [CITY_HEAD, ...cities.values()];

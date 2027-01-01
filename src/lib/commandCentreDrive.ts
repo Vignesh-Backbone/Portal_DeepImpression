@@ -20,7 +20,7 @@ import * as XLSX from 'xlsx';
 import { MARKET, isPrivateBrand, blankPageFor, buildPage, deltaFile, lastDay, pageFileName, splitPage, stockTabs, type Tabs } from '@/lib/marketDashboard';
 import { flipkartTabs, rawFile, widenToCells, type Parsed } from '@/lib/flipkartRaw';
 import { bbFile, bigbasketTabs, type BbParsed } from '@/lib/bigbasketRaw';
-import { GRN_TO_EXPIRY, blinkitTabs, isOrderExport, orderExportRows, shelfLife, stockOnHandRows, withQuickCommerce, withStockAge, type BlinkitParsed } from '@/lib/blinkitRaw';
+import { BLINKIT, GRN_TO_EXPIRY, ZEPTO, blinkitTabs, isOrderExport, isZeptoSales, isZeptoStock, joinTabs, orderExportRows, shelfLife, stockOnHandRows, withQuickCommerce, withStockAge, zeptoSalesRows, zeptoStockRows, type BlinkitParsed } from '@/lib/blinkitRaw';
 import { COCOBLU, cocobluDays, cocobluFile, cocobluTabs, vendorValues, type CocobluBook } from '@/lib/cocobluRaw';
 import { accountsTabs } from '@/lib/accountsPage';
 import { SKU_HEAD, daysOfFiles, loadSpFeeds, loadSpStock, overlayRows, pnlTab, recordsOf, toTab, type SpFeed } from '@/lib/amazon/sp/brandFeed';
@@ -401,7 +401,7 @@ async function bigbasketData(prefix: string): Promise<{ daily: Tabs; newest: str
 /** Large files already read (an order export is 50 MB a month), by file, for as long as they are not saved again. */
 const blinkitRead = new Map<string, { modifiedTime: string; rows: Record<string, unknown>[] }>();
 
-async function blinkitData(prefix: string): Promise<{ daily: Tabs; replace: Tabs; newest: string | null; shelf: Map<string, number> }> {
+async function blinkitData(prefix: string, portal: string = BLINKIT, basis: 'billed' | 'mrp' = 'mrp'): Promise<{ daily: Tabs; replace: Tabs; newest: string | null; shelf: Map<string, number> }> {
   const since = new Date(Date.now() - 400 * 864e5).toISOString();
   const q = `name contains '${prefix.replace(/'/g, '')}' and trashed = false and modifiedTime > '${since}'`;
   type F = { id: string; name: string; modifiedTime: string; mimeType: string };
@@ -430,11 +430,13 @@ async function blinkitData(prefix: string): Promise<{ daily: Tabs; replace: Tabs
     const data = await bytes(f.id, f.mimeType);
     let rows: Record<string, unknown>[];
     // an order export (a line per order, tens of MB a month) is summed per day, product and city as it is read
-    if (/\.csv$/i.test(f.name) && isOrderExport(data.subarray(0, 2000).toString('utf8').split(/\r?\n/)[0])) rows = orderExportRows(data.toString('utf8'));
+    if (/\.csv$/i.test(f.name) && isOrderExport(data.subarray(0, 2000).toString('utf8').split(/\r?\n/)[0])) rows = orderExportRows(data.toString('utf8'), 30, basis);
     else {
       // a CSV is read as text, so its days stay as written whatever the server's time zone
       const wb = XLSX.read(data, /\.csv$/i.test(f.name) ? { type: 'buffer', raw: true } : { type: 'buffer', cellDates: false }), ws = wb.Sheets[wb.SheetNames[0]];
       rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: null, raw: true });
+      // Zepto's own reports (HAMMER) are put into the same cells
+      if (isZeptoSales(rows)) rows = zeptoSalesRows(rows); else if (isZeptoStock(rows)) rows = zeptoStockRows(rows);
       // the "Stock On Hand" workbook has two lines above its headings
       if (f.file?.kind === 'inventory' && !rows.some((r) => String(r.item_id ?? '').trim())) { const soh = stockOnHandRows(XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: null, raw: true })); if (soh.length) rows = soh; }
     }
@@ -465,7 +467,7 @@ async function blinkitData(prefix: string): Promise<{ daily: Tabs; replace: Tabs
   let shelf = new Map<string, number>();
   const lifeFile = all.filter((f) => /shelf[\s_-]*life/i.test(f.name) && (f.mimeType === SHEET || !f.mimeType.startsWith('application/vnd.google-apps'))).sort((x, y) => x.modifiedTime.localeCompare(y.modifiedTime)).pop();
   if (lifeFile) try { shelf = shelfLife(await read({ ...lifeFile, file: null })); } catch (e) { console.error('blinkit shelf life file', lifeFile.name, (e as Error).message); }
-  return { ...blinkitTabs(parsed), newest: [...found, ...adFiles].map((f) => f.modifiedTime).sort().pop() ?? null, shelf };
+  return { ...blinkitTabs(parsed, portal), newest: [...found, ...adFiles].map((f) => f.modifiedTime).sort().pop() ?? null, shelf };
 }
 
 /**
@@ -514,7 +516,7 @@ async function blinkitDeltas(): Promise<DeltaRow[]> {
   const out: DeltaRow[] = [];
   for (const [brand, m] of Object.entries(MARKET)) {
     if (!m.blinkit || m.onlyFor) continue;   // a private page's figures are read only for that page
-    const d = await blinkitData(m.blinkit);
+    const d = await blinkitData(m.blinkit, BLINKIT, m.billed ? 'billed' : 'mrp');
     if (d.newest && d.daily.KAM_Upload) out.push({ brand, kind: 'kam', runDate: istDayKey(new Date(d.newest)), tabs: { KAM_Upload: d.daily.KAM_Upload }, stamp: d.newest });
   }
   return out;
@@ -567,9 +569,14 @@ export async function loadMarketDashboard(slug: string, fresh = false, emptyOk =
     raw = blank;
   }
   const bar = { captions: m.captions, accounts: m.accounts };
-  if (m.blinkit) {
-    const bk = await blinkitData(m.blinkit);
-    if (!own && !bk.newest) return null;   // nothing uploaded yet: "being prepared", not an empty page
+  if (m.blinkit || m.zepto) {
+    // A page's total must be on one basis. Zepto reports sales at MRP alone, so a brand with Zepto has every
+    // quick-commerce platform at MRP; a brand marked `billed` (and without Zepto) shows what customers were billed.
+    const basis = m.billed && !m.zepto ? 'billed' : 'mrp';
+    const none = { daily: {} as Tabs, replace: {} as Tabs, newest: null as string | null, shelf: new Map<string, number>() };
+    const [bl, zp] = [m.blinkit ? await blinkitData(m.blinkit, BLINKIT, basis) : none, m.zepto ? await blinkitData(m.zepto, ZEPTO) : none];
+    const bk = { daily: joinTabs(bl.daily, zp.daily), replace: joinTabs(bl.replace, zp.replace), newest: [bl.newest, zp.newest].filter((x): x is string => !!x).sort().pop() ?? null, shelf: new Map([...zp.shelf, ...bl.shelf]) };
+    if (!own && !bk.newest && !emptyOk) return null;   // nothing uploaded yet: "being prepared", not an empty page
     // beside the stock: when each product last reached each warehouse (the PO tracker's GRN dates) and its shelf life.
     // The page still shows its stock when the tracker cannot be read.
     let received = new Map<string, string>();
@@ -577,7 +584,7 @@ export async function loadMarketDashboard(slug: string, fresh = false, emptyOk =
     const replace = withStockAge(bk.replace, received, new Map([...GRN_TO_EXPIRY, ...bk.shelf]));   // the brand's file wins over a figure kept in Desk
     const html = buildPage(raw, Object.keys(bk.daily).length ? [bk.daily] : [], bk.newest ? istStamp(bk.newest) : undefined, replace, m.platforms, bar);
     if (!html) return null;
-    const built = { at: Date.now(), html: withQuickCommerce(html, replace, m.billed ? 'Sales (billed)' : undefined), saved: bk.newest ?? onDrive.modifiedTime };
+    const built = { at: Date.now(), html: withQuickCommerce(html, replace, basis === 'billed' ? 'Sales (billed)' : undefined), saved: bk.newest ?? onDrive.modifiedTime };
     marketPages.set(slug, built);
     return built;
   }
