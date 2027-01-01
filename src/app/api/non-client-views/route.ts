@@ -48,7 +48,7 @@ export async function GET() {
       key: p.slug, name: p.label, logoUrl: MARKET[p.slug].logo ?? null, clientId: null as string | null,
       who: `Only ${(MARKET[p.slug].onlyFor ?? []).map((id) => nameOf.get(id)).filter(Boolean).join(' and ')} can open this`,
       loginsId: brandLoginId(p.slug), logins: count.get(brandLoginId(p.slug)) ?? 0, manage: true, isPrivate: true,
-      links: [{ label: `${p.label} dashboard`, href: p.href }, { label: 'Prices and costs', href: brandExtraPaths(p.href).prices }, { label: 'Account reconciliation', href: brandExtraPaths(p.href).reco }] as Link[],
+      links: [{ label: `${p.label} dashboard`, href: p.href }, { label: 'Profit and loss', href: brandExtraPaths(p.href).pnl }, { label: 'Prices and costs', href: brandExtraPaths(p.href).prices }, { label: 'Account reconciliation', href: brandExtraPaths(p.href).reco }] as Link[],
     })),
     ...(await Promise.all(clients.map(async (c) => ({
       key: c.id, name: c.name, clientId: c.id as string | null,

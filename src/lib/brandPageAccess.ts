@@ -8,7 +8,7 @@ import { brandViewer } from '@/lib/clientPortal/brandViewer';
 import { MARKET, PRIVATE_PATH, isPrivateBrand, mayOpenPrivate } from '@/lib/marketDashboard';
 import { brandExtraPaths, brandPagePath } from '@/lib/nonClients';
 
-export interface BrandPerson { name: string; label: string; logo: string | null; dashboard: string; prices: string; reco: string }
+export interface BrandPerson { name: string; label: string; logo: string | null; dashboard: string; prices: string; reco: string; pnl: string }
 
 export async function brandPerson(slug: string, side: 'staff' | 'brand'): Promise<BrandPerson | null> {
   if (!Object.hasOwn(MARKET, slug) || !isPrivateBrand(slug)) return null;

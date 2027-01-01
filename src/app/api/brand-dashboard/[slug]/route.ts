@@ -8,7 +8,7 @@ import { brandExtraPaths } from '@/lib/nonClients';
 import { withLook } from '@/lib/dashboardLook';
 import { MARKET, mayOpenPrivate, withBrandLogo } from '@/lib/marketDashboard';
 
-const extraLinks = (dashboard: string) => { const x = brandExtraPaths(dashboard); return [{ label: 'Prices and costs', href: x.prices }, { label: 'Account reconciliation', href: x.reco }]; };
+const extraLinks = (dashboard: string) => { const x = brandExtraPaths(dashboard); return [{ label: 'Profit and loss', href: x.pnl }, { label: 'Prices and costs', href: x.prices }, { label: 'Account reconciliation', href: x.reco }]; };
 export const maxDuration = 60;
 
 const note = (text: string, status: number) => new NextResponse(

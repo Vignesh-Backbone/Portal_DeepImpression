@@ -61,7 +61,7 @@ describe('the brand pages', () => {
   it('hold their data without letting it break out of the page', () => {
     const evil = '</script><img src=x onerror=alert(1)>';
     const reco = recoPage({ label: 'HAMMER', logo: null, recos: [{ ...readReco('Zepto', book)!, title: evil }], back: '/d', prices: '/d/prices' });
-    const prices = pricesPage({ label: 'HAMMER', logo: '/logo.png', api: '/d/prices', back: '/d', reco: '/d/reco', me: 'Asha', rows: [{ platform: 'Zepto', sku: '1', code: '', product: evil, category: '', mrp: 1, units: 1, filePrice: null, enteredPrice: null, cogs: null, by: null, at: null }] });
+    const prices = pricesPage({ label: 'HAMMER', logo: '/logo.png', api: '/d/prices', back: '/d', reco: '/d/reco', me: 'Asha', rows: [{ platform: 'Zepto', sku: '1', code: '', product: evil, category: '', mrp: 1, units: 1, filePrice: null, enteredPrice: null, cogs: null, chargePct: null, by: null, at: null }] });
     for (const html of [reco, prices]) {
       expect(html).not.toContain(evil);
       expect(scripts(html)).toHaveLength(2);

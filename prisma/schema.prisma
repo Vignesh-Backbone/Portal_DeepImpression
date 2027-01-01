@@ -2512,8 +2512,18 @@ model BrandSkuCost {
   product      String?
   invoicePrice Float?   // per unit, as invoiced to the platform
   cogs         Float?   // cost of one unit
+  chargePct    Float?   // this product's platform charges, % of its sales before GST; empty = the platform's own rate
   byName       String
   updatedAt    DateTime @updatedAt
+}
+
+// What a dashboards-only brand's team fills for its profit and loss (HAMMER): each platform's charges and GST rate,
+// and the fixed expenses of each month. One row per brand, its id the brand's page, so there is no index to make.
+model BrandPnlInput {
+  id        String   @id @map("_id") // the brand's page (MARKET slug)
+  data      Json     // { platforms: { <platform>: { chargePct, gstPct } }, expenses: [{ id, platform, month, label, amount, by, at }] }
+  byName    String
+  updatedAt DateTime @updatedAt
 }
 
 model BrandProduct {

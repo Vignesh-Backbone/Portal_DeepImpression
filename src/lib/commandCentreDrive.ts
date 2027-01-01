@@ -318,7 +318,7 @@ export async function loadStockFiles(fresh = false): Promise<Map<string, StockFi
   return byBrand;
 }
 
-const marketPages = new Map<string, { at: number; html: string; saved: string }>();
+const marketPages = new Map<string, { at: number; html: string; saved: string; kam?: unknown[][] }>();
 const MARKET_CACHE_MS = 15 * 60_000;
 const istStamp = (iso: string) => `${new Date(new Date(iso).getTime() + 5.5 * 3600_000).toISOString().slice(0, 16).replace('T', ' ')} IST`;
 
@@ -598,6 +598,16 @@ async function enteredFor(slug: string, platform: string): Promise<Map<string, n
   try { return await (await import('@/lib/brandPrices')).enteredPrices(slug, platform); } catch (e) { console.error('entered prices', slug, (e as Error).message); return new Map(); }
 }
 
+/**
+ * What a quick-commerce page's platforms sold and spent on ads, a line per day and product, as the page itself shows
+ * it: [date, platform, product id, product, units, sales value, orders, ad spend, ad sales, stock]. For the brand's
+ * profit and loss; empty for a page without such platforms.
+ */
+export async function loadMarketSold(slug: string): Promise<unknown[][]> {
+  await loadMarketDashboard(slug, false, true);
+  return (marketPages.get(slug)?.kam ?? []).slice(1);
+}
+
 export async function loadMarketDashboard(slug: string, fresh = false, emptyOk = false): Promise<{ html: string; saved: string } | null> {
   const m = Object.hasOwn(MARKET, slug) ? MARKET[slug] : null;
   if (!m) return null;
@@ -628,7 +638,7 @@ export async function loadMarketDashboard(slug: string, fresh = false, emptyOk =
     const replace = withStockAge(bk.replace, received, new Map([...GRN_TO_EXPIRY, ...bk.shelf]));   // the brand's file wins over a figure kept in Desk
     const html = buildPage(raw, Object.keys(bk.daily).length ? [bk.daily] : [], bk.newest ? istStamp(bk.newest) : undefined, replace, m.platforms, bar);
     if (!html) return null;
-    const built = { at: Date.now(), html: withQuickCommerce(html, replace, basis !== 'billed' ? (zp.priced ? 'Sales (Blinkit MRP, Zepto invoice)' : undefined) : !m.zepto ? 'Sales (billed)' : zp.priced ? 'Sales (Blinkit billed, Zepto invoice)' : 'Sales (Blinkit billed, Zepto MRP)',
+    const built = { at: Date.now(), kam: bk.daily.KAM_Upload as unknown[][] | undefined, html: withQuickCommerce(html, replace, basis !== 'billed' ? (zp.priced ? 'Sales (Blinkit MRP, Zepto invoice)' : undefined) : !m.zepto ? 'Sales (billed)' : zp.priced ? 'Sales (Blinkit billed, Zepto invoice)' : 'Sales (Blinkit billed, Zepto MRP)',
       !m.zepto ? '' : zp.priced ? `Zepto sales value is units sold at ${m.label}\u2019s invoice price to Zepto${zp.unpriced ? `; ${zp.unpriced} product${zp.unpriced === 1 ? ' has' : 's have'} no invoice price yet and count${zp.unpriced === 1 ? 's' : ''} as \u20b90 (fill them under Prices and costs)` : ''}` : 'Zepto has no invoice prices yet, so its sales value is the MRP value'), saved: bk.newest ?? onDrive.modifiedTime };
     marketPages.set(slug, built);
     return built;

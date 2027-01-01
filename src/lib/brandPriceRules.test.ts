@@ -55,6 +55,8 @@ describe('prices sent to save', () => {
     expect(cleanChanges({ items: [{ platform: 'Zepto', sku: 'nope', cogs: 5 }] }, list).error).toMatch(/not on the list/);
     expect(cleanChanges({ items: [{ platform: 'Zepto', sku: '8906168980630', invoicePrice: -4 }] }, list).error).toMatch(/above 0/);
     expect(cleanChanges({ items: [{ platform: 'Zepto', sku: '8906168980630', invoicePrice: 'abc' }] }, list).error).toMatch(/above 0/);
+    expect(cleanChanges({ items: [{ platform: 'Zepto', sku: '8906168980630', chargePct: 100 }] }, list).error).toMatch(/between 0 and 100/);
+    expect(cleanChanges({ items: [{ platform: 'Zepto', sku: '8906168980814', chargePct: 0 }, { platform: 'Zepto', sku: '8906168980630', chargePct: '' }] }, list).ok).toEqual([{ platform: 'Zepto', sku: '8906168980814', chargePct: 0 }, { platform: 'Zepto', sku: '8906168980630', chargePct: null }]);
     expect(cleanChanges({ items: [] }, list).error).toBe('Nothing to save.');
     expect(cleanChanges(null, list).error).toBe('Nothing to save.');
     expect(cleanChanges({ items: Array.from({ length: 501 }, () => ({})) }, list).error).toMatch(/Too many/);

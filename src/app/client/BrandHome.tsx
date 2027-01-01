@@ -1,5 +1,5 @@
 import Image from 'next/image';
-import { ArrowUpRight, BarChart3, IndianRupee, Scale } from 'lucide-react';
+import { ArrowUpRight, BarChart3, IndianRupee, Scale, TrendingUp } from 'lucide-react';
 import type { BrandViewer } from '@/lib/clientPortal/brandViewer';
 import { brandExtraPaths, brandPagePath } from '@/lib/nonClients';
 import { SignOutButton } from './SignOutButton';
@@ -32,6 +32,7 @@ export function BrandHome({ viewer }: { viewer: BrandViewer }) {
           <ArrowUpRight className="h-5 w-5 text-gray-400" />
         </a>
         {[
+          { href: extra.pnl, Icon: TrendingUp, title: 'Profit and loss', text: 'Each platform\u2019s profit after COGS, platform charges, ads and your fixed expenses, with the profit and break-even ACoS of every product.' },
           { href: extra.prices, Icon: IndianRupee, title: 'Prices and costs', text: 'Fill the invoice price of products that have none yet, and your cost per unit. The dashboard values sales with them.' },
           { href: extra.reco, Icon: Scale, title: 'Account reconciliation', text: 'POs, invoices, GRNs and payments received from each platform, with deductions and what is still open.' },
         ].map(({ href, Icon, title, text }) => (

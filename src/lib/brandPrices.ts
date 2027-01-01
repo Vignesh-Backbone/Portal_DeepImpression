@@ -12,7 +12,7 @@ export function brandPrefix(slug: string): string | null {
 
 async function saved(slug: string): Promise<SavedCost[]> {
   const rows = await prisma.brandSkuCost.findMany({ where: { brand: slug } });
-  return rows.map((r) => ({ platform: r.platform, sku: r.sku, invoicePrice: r.invoicePrice, cogs: r.cogs, byName: r.byName, updatedAt: r.updatedAt.toISOString() }));
+  return rows.map((r) => ({ platform: r.platform, sku: r.sku, invoicePrice: r.invoicePrice, cogs: r.cogs, chargePct: r.chargePct, byName: r.byName, updatedAt: r.updatedAt.toISOString() }));
 }
 
 /** The invoice prices typed on the dashboard for one platform, by product id. */
@@ -33,7 +33,7 @@ export async function loadPriceList(slug: string): Promise<PriceRow[] | null> {
 export async function savePrices(slug: string, byName: string, changes: PriceChange[], list: PriceRow[]): Promise<void> {
   const names = new Map(list.map((r) => [`${r.platform}|${r.sku}`, r.product]));
   for (const c of changes) {
-    const data = { ...(c.invoicePrice !== undefined ? { invoicePrice: c.invoicePrice } : {}), ...(c.cogs !== undefined ? { cogs: c.cogs } : {}), byName };
+    const data = { ...(c.invoicePrice !== undefined ? { invoicePrice: c.invoicePrice } : {}), ...(c.cogs !== undefined ? { cogs: c.cogs } : {}), ...(c.chargePct !== undefined ? { chargePct: c.chargePct } : {}), byName };
     await prisma.brandSkuCost.upsert({ where: { id: costId(slug, c.platform, c.sku) }, update: data, create: { id: costId(slug, c.platform, c.sku), brand: slug, platform: c.platform, sku: c.sku, product: names.get(`${c.platform}|${c.sku}`) ?? null, ...data } });
   }
   forgetMarketPage(slug);   // the next open of the dashboard uses the new prices

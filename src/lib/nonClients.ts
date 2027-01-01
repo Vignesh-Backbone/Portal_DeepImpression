@@ -35,4 +35,4 @@ export const isNonClientName = (name: string | null | undefined) => { const me =
 /** Where a brand login opens its dashboard (inside the client side, the only part a brand login can reach). */
 export const brandPagePath = (slug: string) => `/api/client/brand/${encodeURIComponent(slug)}`;
 /** A private brand's own pages beside its dashboard: where its team fills prices, and its account reconciliation. */
-export const brandExtraPaths = (dashboard: string) => ({ prices: `${dashboard}/prices`, reco: `${dashboard}/reco` });
+export const brandExtraPaths = (dashboard: string) => ({ prices: `${dashboard}/prices`, reco: `${dashboard}/reco`, pnl: `${dashboard}/pnl` });
