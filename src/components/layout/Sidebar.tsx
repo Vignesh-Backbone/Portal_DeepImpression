@@ -177,14 +177,14 @@ export function Sidebar() {
   const [hasEmployeeReports, setHasEmployeeReports] = useState(false);
   const [hasCommandCentre, setHasCommandCentre] = useState(false);
   const [hasWms, setHasWms] = useState(false);
-  const [privatePages, setPrivatePages] = useState<{ label: string; href: string }[]>([]);
+  const [hasNonClient, setHasNonClient] = useState(false);
 
-  // private brand pages: asked of the server, so their names reach only the people who may open them
+  // "Non-client dashboards" (HAMMER, Bharat Roots): asked of the server, so it shows only for the people who have a brand there
   const userId = session?.user?.id;
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
-    fetch('/api/brand-dashboard').then((r) => r.json()).then((j) => { if (!cancelled && Array.isArray(j.data)) setPrivatePages(j.data); }).catch(() => { /* silent */ });
+    fetch('/api/brand-dashboard').then((r) => r.json()).then((j) => { if (!cancelled) setHasNonClient(!!j.section); }).catch(() => { /* silent */ });
     return () => { cancelled = true; };
   }, [userId]);
 
@@ -223,8 +223,8 @@ export function Sidebar() {
           // Everyone's tasks, apart from their own board: Vineeth, Arun, Anju and Waseem
           ...g.items.flatMap((i) => (i.href === '/tasks' && seesTeamTasks(user) ? [i, { label: 'Team Tasks', href: '/tasks/team', icon: Users }] : [i])),
           ...(isAdmin || hasCommandCentre ? [{ label: 'My Brands', href: '/my-brands', icon: Target }, { label: 'Planning', href: '/planning', icon: CalendarRange }, { label: 'Prices and P&L', href: '/price-master', icon: IndianRupee }, { label: 'Client dashboards', href: '/client-dashboards', icon: Eye }] : []),
-          // a private brand page (HAMMER): only for the people it names
-          ...privatePages.map((p) => ({ label: `${p.label} dashboard`, href: p.href, icon: Eye, newTab: true })),
+          // dashboards-only brands; a private one (HAMMER) is listed there only for the people it names
+          ...(hasNonClient ? [{ label: 'Non-client dashboards', href: '/non-client-dashboards', icon: Eye }] : []),
           ...(isAdmin || hasWms ? [{ label: 'Warehouse', href: '/wms', icon: Warehouse }] : []),
           // Retail partner POs (RK World): the same people as the warehouse (admins and Operations)
           ...(isAdmin || hasWms ? [{ label: 'Retail', href: '/retail', icon: Truck }] : []),

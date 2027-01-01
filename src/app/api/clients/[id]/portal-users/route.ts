@@ -7,6 +7,7 @@ import { sendClientInvite } from '@/lib/clientPortal/invite';
 import { clientNames } from '@/lib/commandCentreScope';
 import { regionsOf } from '@/lib/clientPortal/dashboards';
 import { mayManageClientLogins } from '@/lib/clientPortal/manage';
+import { loginOwner } from '@/lib/clientPortal/owner';
 
 /** The countries this client's dashboards cover: the only values a login can be limited to. */
 async function countriesOf(id: string) {
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Enter a name and a valid email address.' }, { status: 400 });
   const { name, email } = parsed.data;
-  const client = await prisma.client.findUnique({ where: { id }, select: { id: true, name: true } });
+  const client = await loginOwner(id); // a client, or a private brand whose logins are kept under "brand:<slug>"
   if (!client) return NextResponse.json({ error: 'Client not found' }, { status: 404 });
   const [staff, taken] = await Promise.all([
     prisma.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } }, select: { id: true } }),

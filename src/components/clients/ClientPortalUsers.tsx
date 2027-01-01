@@ -23,10 +23,10 @@ const day = (v: string | null) => (v ? new Date(v).toLocaleDateString('en-IN', {
  * dashboards. A new login has no password; the person chooses one through the invite email. Once invited, the same
  * invite (link and how to sign in) can be copied as text, to send on WhatsApp or by hand.
  */
-export function ClientPortalUsers({ clientId, clientName }: { clientId: string; clientName: string }) {
+export function ClientPortalUsers({ clientId, clientName, brand = false }: { clientId: string; clientName: string; /** a dashboards-only brand with no client page to preview (HAMMER) */ brand?: boolean }) {
   const qc = useQueryClient();
   const key = ['clients', clientId, 'portal-users'];
-  const base = `/api/clients/${clientId}/portal-users`;
+  const base = `/api/clients/${encodeURIComponent(clientId)}/portal-users`;
   const { data: got, isLoading } = useQuery({
     queryKey: key,
     queryFn: async () => {
@@ -69,12 +69,12 @@ export function ClientPortalUsers({ clientId, clientName }: { clientId: string; 
     <div className="bg-white dark:bg-surface-dark-3 rounded-xl border border-gray-200 dark:border-violet-900/40 p-6 mb-5">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <p className="text-xs font-medium text-gray-400 dark:text-violet-300/45 uppercase tracking-wider flex items-center gap-1.5">
-          <UserCheck className="w-3.5 h-3.5" /> Client portal logins
+          <UserCheck className="w-3.5 h-3.5" /> {brand ? 'Brand logins' : 'Client portal logins'}
         </p>
         <div className="flex items-center gap-3">
-          <a href={`/client?as=${encodeURIComponent(clientId)}`} target="_blank" rel="noopener" className="flex items-center gap-1 text-sm text-brand hover:underline">
+          {!brand && <a href={`/client?as=${encodeURIComponent(clientId)}`} target="_blank" rel="noopener" className="flex items-center gap-1 text-sm text-brand hover:underline">
             Preview what {clientName} sees <ExternalLink className="w-3.5 h-3.5" />
-          </a>
+          </a>}
           {!adding && (
             <button onClick={() => setAdding(true)} className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-brand text-white rounded-lg hover:bg-brand-hover">
               <Plus className="w-3.5 h-3.5" /> Add login

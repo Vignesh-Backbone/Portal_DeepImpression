@@ -9,6 +9,8 @@ import { byRegion, inRegions, regionOfCurrency } from '@/lib/clientPortal/dashbo
 import { loadKamHome } from '@/lib/kamHomeData';
 import { KINDS, dayName, money, summarise, type Kind } from '@/lib/clientWork';
 import { SignOutButton } from './SignOutButton';
+import { BrandHome } from './BrandHome';
+import { brandViewer } from '@/lib/clientPortal/brandViewer';
 import { Message } from './Frame';
 import { GuestSpotlight } from '@/components/dashboard/SpotCard';
 import { clientSpotlight } from '@/lib/spotlightServer';
@@ -32,6 +34,9 @@ function Spark({ values }: { values: number[] }) {
 /** A client's home: where the brand stands this month, what Backbone won for it, and the way into each page. */
 export default async function ClientHome(props: { searchParams: Promise<{ as?: string }> }) {
   const { as } = await props.searchParams;
+  // a brand login of a dashboards-only brand (HAMMER) has no client record: it gets its one dashboard
+  const brand = await brandViewer();
+  if (brand) return <BrandHome viewer={brand} />;
   const { viewer, error } = await clientViewer(as);
   if (error === 'signed-out') redirect('/login');
   if (error === 'forbidden') return <Message title="This page is for clients" text="Staff use the main portal. A client's account lead or an admin can preview it from that client's profile." />;
