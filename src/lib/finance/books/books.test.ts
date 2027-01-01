@@ -363,3 +363,25 @@ describe('cash available for day to day', () => {
     expect(side.parties[0]).toMatchObject({ billed: 118000, settled: 116000, left: 0 });
   });
 });
+
+describe('free cash: only what is owed as of the bank statement', () => {
+  const row = (month: string, due: number | null, paid: number, status: string) => ({ month, key: `due:PF:${month}`, due, parts: [], typedBy: null, paid, payments: [], gap: null, status });
+  const pf = (rows: ReturnType<typeof row>[]) => ({ key: 'PF', name: 'Provident fund', how: '', source: 'REGISTER', bank: true, earlier: [], due: 0, paid: 0, open: 0, rows }) as never;
+
+  it('does not keep aside a month that began after the last bank statement day', () => {
+    const p = position({
+      balance: 100000, asOf: '2026-12-23', today: '2027-01-01', months: ['2026-11', '2026-12', '2027-01'],
+      dues: [pf([row('2026-11', 42000, 42000, 'MATCHED'), row('2026-12', null, 0, 'NO_FIGURE'), row('2027-01', null, 0, 'NO_FIGURE')])],
+      tally: [], tallyThrough: null, upcoming: [], toReceive: 0, heldByMonth: {}, monthLabel: (m) => m,
+    });
+    expect(p.aside.map((a) => a.name)).toEqual(['Provident fund · 2026-12']);
+    expect(p.free).toBe(58000);
+  });
+
+  it('does not call a tax unpaid when the bank statement does not reach the month it was paid in', () => {
+    const list = [pf([row('2026-02', 64800, 0, 'NOT_SEEN'), row('2026-03', 64800, 0, 'NOT_SEEN')])];
+    const names = (from: string | null) => upcoming(list, [], null, '2027-01-01', (m) => m, from).map((u) => u.name);
+    expect(names('2026-04-01')).toEqual(['Provident fund · 2026-03']); // March is paid in April, which the bank covers
+    expect(names(null)).toHaveLength(2);
+  });
+});

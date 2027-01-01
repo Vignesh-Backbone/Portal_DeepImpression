@@ -97,12 +97,14 @@ const nextMonth = (m: string) => { const [y, mo] = m.split('-').map(Number); ret
 const DUE_DAY: Record<string, string> = { PF: '15', PT: '20', GST: '20', TDS_OTHER: '07' };
 
 /** Taxes and PF with a payable and no (or a short) payment, regular payments due in the next 45 days, and the next salary run. */
-export function upcoming(dueList: DueComponent[], regular: { name: string; amount: number; nextRenewal: string; kind: string | null }[], salary: { month: string; expected: number; paid: number } | null, today: string, monthLabel: (m: string) => string): Upcoming[] {
+export function upcoming(dueList: DueComponent[], regular: { name: string; amount: number; nextRenewal: string; kind: string | null }[], salary: { month: string; expected: number; paid: number } | null, today: string, monthLabel: (m: string) => string, bankFrom: string | null = null): Upcoming[] {
   const out: Upcoming[] = [];
   for (const c of dueList) {
     if (!c.bank) continue;
     for (const r of c.rows) {
       if (r.due == null || !['NOT_DUE', 'NOT_SEEN', 'SHORT'].includes(r.status)) continue;
+      // a month's tax is paid the month after: with no bank statement for that month, "no payment seen" proves nothing
+      if (bankFrom && nextMonth(r.month) < bankFrom.slice(0, 7)) continue;
       const due = `${nextMonth(r.month)}-${DUE_DAY[c.key] ?? '20'}`;
       out.push({ kind: 'TAX', name: `${c.name} · ${monthLabel(r.month)}`, amount: round2(r.due - r.paid), due, overdue: due < today, estimate: false, key: r.key,
         note: r.status === 'SHORT' ? `Payable ₹${r.due.toLocaleString('en-IN')}, paid ₹${r.paid.toLocaleString('en-IN')}` : r.status === 'NOT_SEEN' ? 'No payment seen in the bank' : 'Not due yet' });
