@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AGE_HEAD, FEEDER_HEAD, blinkitAds, blinkitSales, blinkitTabs, shelfLife, stockKey, withQuickCommerce, withStockAge, type BlinkitFile } from './blinkitRaw';
+import { AGE_HEAD, FEEDER_HEAD, GRN_TO_EXPIRY, blinkitAds, blinkitSales, blinkitTabs, shelfLife, stockKey, withQuickCommerce, withStockAge, type BlinkitFile } from './blinkitRaw';
 import { rawFile } from './flipkartRaw';
 import { blankPageFor, buildPage, MARKET, platformLogo, splitPage } from './marketDashboard';
 import { clientNames, slugMatches } from './commandCentreScope';
@@ -75,6 +75,8 @@ describe('blinkit reports', () => {
     expect(withStockAge(tabs, new Map(), new Map())).toBe(tabs);
     expect(stockKey('10352043.0', ' chennai c5 ')).toBe('10352043|chennai c5');
     expect(shelfLife([{ 'Item ID': '7', 'Shelf life (days)': 45 }]).get('7')).toBe(45);
+    expect(shelfLife([{ item_id: '7', shelf_life_days: 12, days_from_grn: 11 }]).get('7')).toBe(11);
+    expect(GRN_TO_EXPIRY.get('10352043')).toBe(11);
   });
 
   it('gives nothing when there are no files', () => {

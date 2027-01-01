@@ -20,7 +20,7 @@ import * as XLSX from 'xlsx';
 import { MARKET, blankPageFor, buildPage, deltaFile, lastDay, pageFileName, splitPage, stockTabs, type Tabs } from '@/lib/marketDashboard';
 import { flipkartTabs, rawFile, widenToCells, type Parsed } from '@/lib/flipkartRaw';
 import { bbFile, bigbasketTabs, type BbParsed } from '@/lib/bigbasketRaw';
-import { blinkitTabs, shelfLife, withQuickCommerce, withStockAge, type BlinkitParsed } from '@/lib/blinkitRaw';
+import { GRN_TO_EXPIRY, blinkitTabs, shelfLife, withQuickCommerce, withStockAge, type BlinkitParsed } from '@/lib/blinkitRaw';
 import { COCOBLU, cocobluDays, cocobluFile, cocobluTabs, vendorValues, type CocobluBook } from '@/lib/cocobluRaw';
 import { accountsTabs } from '@/lib/accountsPage';
 import { SKU_HEAD, daysOfFiles, loadSpFeeds, loadSpStock, overlayRows, pnlTab, recordsOf, toTab, type SpFeed } from '@/lib/amazon/sp/brandFeed';
@@ -556,7 +556,7 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
     // The page still shows its stock when the tracker cannot be read.
     let received = new Map<string, string>();
     try { received = await (await import('@/lib/flipkartPo/received')).lastReceived(); } catch (e) { console.error('blinkit last received', (e as Error).message); }
-    const replace = withStockAge(bk.replace, received, bk.shelf);
+    const replace = withStockAge(bk.replace, received, new Map([...GRN_TO_EXPIRY, ...bk.shelf]));   // the brand's file wins over a figure kept in Desk
     const html = buildPage(raw, Object.keys(bk.daily).length ? [bk.daily] : [], bk.newest ? istStamp(bk.newest) : undefined, replace, m.platforms, bar);
     if (!html) return null;
     const built = { at: Date.now(), html: withQuickCommerce(html, replace), saved: bk.newest ?? onDrive.modifiedTime };
