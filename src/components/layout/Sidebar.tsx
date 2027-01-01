@@ -212,7 +212,7 @@ export function Sidebar() {
       ? { ...g, items: [
           // Everyone's tasks, apart from their own board: Vineeth, Arun, Anju and Waseem
           ...g.items.flatMap((i) => (i.href === '/tasks' && seesTeamTasks(user) ? [i, { label: 'Team Tasks', href: '/tasks/team', icon: Users }] : [i])),
-          ...(isAdmin || hasCommandCentre ? [{ label: 'My Brands', href: '/my-brands', icon: Target }, { label: 'Planning', href: '/planning', icon: CalendarRange }, { label: 'Client dashboards', href: '/client-dashboards', icon: Eye }] : []),
+          ...(isAdmin || hasCommandCentre ? [{ label: 'My Brands', href: '/my-brands', icon: Target }, { label: 'Planning', href: '/planning', icon: CalendarRange }, { label: 'Prices and P&L', href: '/price-master', icon: IndianRupee }, { label: 'Client dashboards', href: '/client-dashboards', icon: Eye }] : []),
           ...(isAdmin || hasWms ? [{ label: 'Warehouse', href: '/wms', icon: Warehouse }] : []),
           // Retail partner POs (RK World): the same people as the warehouse (admins and Operations)
           ...(isAdmin || hasWms ? [{ label: 'Retail', href: '/retail', icon: Truck }] : []),
