@@ -34,7 +34,10 @@ export function position(input: {
   monthLabel: (m: string) => string;
 }): Position {
   const { dues: list, today, monthLabel } = input;
-  const thisMonth = today.slice(0, 7);
+  // the bank balance is as of its last statement day: what is owed is counted up to that month, not a month
+  // that has only begun since (on 1 January, with the bank read to 23 December, January owes nothing yet)
+  const asOfMonth = (input.asOf ?? today).slice(0, 7);
+  const thisMonth = asOfMonth < today.slice(0, 7) ? asOfMonth : today.slice(0, 7);
   const comp = (k: string) => list.find((c) => c.key === k);
   const aside: Aside[] = [];
 
@@ -60,7 +63,7 @@ export function position(input: {
       note: `18% inside the invoices in Tally${input.tallyThrough && input.tallyThrough.slice(0, 7) === t.month ? ` up to ${input.tallyThrough.slice(8)} ${monthLabel(t.month).split(' ')[0]}` : ''}, less 18% inside the bills. Type the GSTR-3B figure under Payable & paid to replace it` });
   }
   const tdsRows = (comp('TDS_OTHER')?.rows ?? []).filter((r) => r.paid > 0).slice(-3);
-  if (tdsRows.length && open('TDS_OTHER', thisMonth)) {
+  if (tdsRows.length && input.months.includes(thisMonth) && open('TDS_OTHER', thisMonth)) {
     const avg = round2(tdsRows.reduce((n, r) => n + r.paid, 0) / tdsRows.length);
     aside.push({ name: `TDS on vendors · ${monthLabel(thisMonth)}`, amount: avg, due: `${nextMonth(thisMonth)}-07`, basis: 'ESTIMATE', overdue: false, note: `The average of the last ${tdsRows.length} months paid; type the month's figure under Payable & paid to replace it` });
   }

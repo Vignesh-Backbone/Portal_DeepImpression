@@ -117,7 +117,7 @@ export async function loadBooks(fyParam?: number) {
   const flow = cashflow(all, months);
   const tally = tallySummary(vouchers, months);
   const receive = settle(bills('SALES', 'CREDIT_NOTE'), all.filter((l) => l.deposit > 0 && l.category === 'Client receipts').map((l) => money(l, l.deposit)), today);
-  const toCome = upcoming(dueList, regular, lastCheck && nextRun && nextRun <= today.slice(0, 7) && !nextPaid ? { month: lastCheck.month, expected: lastCheck.expected, paid: 0 } : null, today, monthLabel);
+  const toCome = upcoming(dueList, regular, lastCheck && nextRun && nextRun <= today.slice(0, 7) && !nextPaid ? { month: lastCheck.month, expected: lastCheck.expected, paid: 0 } : null, today, monthLabel, bankAll.reduce((d, l) => (!d || l.date < d ? l.date : d), '') || null);
   const bankThrough = all.reduce((d, l) => (l.date > d ? l.date : d), '');
 
   return {
