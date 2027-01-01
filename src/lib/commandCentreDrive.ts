@@ -20,7 +20,7 @@ import * as XLSX from 'xlsx';
 import { MARKET, isPrivateBrand, blankPageFor, buildPage, deltaFile, lastDay, pageFileName, splitPage, stockTabs, type Tabs } from '@/lib/marketDashboard';
 import { flipkartTabs, rawFile, widenToCells, type Parsed } from '@/lib/flipkartRaw';
 import { bbFile, bigbasketTabs, type BbParsed } from '@/lib/bigbasketRaw';
-import { BLINKIT, GRN_TO_EXPIRY, ZEPTO, blinkitTabs, isOrderExport, isZeptoSales, isZeptoStock, joinTabs, orderExportRows, shelfLife, stockOnHandRows, withQuickCommerce, withStockAge, zeptoSalesRows, zeptoStockRows, type BlinkitParsed } from '@/lib/blinkitRaw';
+import { BLINKIT, GRN_TO_EXPIRY, ZEPTO, invoicePrices, zeptoUnpriced, blinkitTabs, isOrderExport, isZeptoSales, isZeptoStock, joinTabs, orderExportRows, shelfLife, stockOnHandRows, withQuickCommerce, withStockAge, zeptoSalesRows, zeptoStockRows, type BlinkitParsed } from '@/lib/blinkitRaw';
 import { COCOBLU, cocobluDays, cocobluFile, cocobluTabs, vendorValues, type CocobluBook } from '@/lib/cocobluRaw';
 import { accountsTabs } from '@/lib/accountsPage';
 import { SKU_HEAD, daysOfFiles, loadSpFeeds, loadSpStock, overlayRows, pnlTab, recordsOf, toTab, type SpFeed } from '@/lib/amazon/sp/brandFeed';
@@ -401,7 +401,7 @@ async function bigbasketData(prefix: string): Promise<{ daily: Tabs; newest: str
 /** Large files already read (an order export is 50 MB a month), by file, for as long as they are not saved again. */
 const blinkitRead = new Map<string, { modifiedTime: string; rows: Record<string, unknown>[] }>();
 
-async function blinkitData(prefix: string, portal: string = BLINKIT, basis: 'billed' | 'mrp' = 'mrp'): Promise<{ daily: Tabs; replace: Tabs; newest: string | null; shelf: Map<string, number> }> {
+async function blinkitData(prefix: string, portal: string = BLINKIT, basis: 'billed' | 'mrp' = 'mrp'): Promise<{ daily: Tabs; replace: Tabs; newest: string | null; shelf: Map<string, number>; /** Zepto: sales are at the brand's invoice prices */ priced: boolean; /** sold products with no invoice price */ unpriced: number }> {
   const since = new Date(Date.now() - 400 * 864e5).toISOString();
   const q = `name contains '${prefix.replace(/'/g, '')}' and trashed = false and modifiedTime > '${since}'`;
   type F = { id: string; name: string; modifiedTime: string; mimeType: string };
@@ -424,8 +424,15 @@ async function blinkitData(prefix: string, portal: string = BLINKIT, basis: 'bil
   for (const f of found) if (f.file!.kind === 'sales') byStart.set(f.file!.from, [...(byStart.get(f.file!.from) ?? []), f]);
   const wanted = [...byStart.values()].flatMap((l) => l.sort((x, y) => x.file!.to.localeCompare(y.file!.to) || x.modifiedTime.localeCompare(y.modifiedTime)).slice(-2))
     .sort((x, y) => x.file!.to.localeCompare(y.file!.to)).slice(-120).sort((x, y) => x.modifiedTime.localeCompare(y.modifiedTime));
+  // the brand's invoice prices to the platform (<prefix>Invoice_Price), kept beside the reports; an empty list changes nothing
+  const sheetRows = async (f: F) => { const wb = XLSX.read(await bytes(f.id, f.mimeType), /\.csv$/i.test(f.name) ? { type: 'buffer', raw: true } : { type: 'buffer', cellDates: false }); return XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]], { defval: null, raw: true }); };
+  const priceFile = all.filter((f) => /invoice[\s_-]*price/i.test(f.name) && (f.mimeType === SHEET || !f.mimeType.startsWith('application/vnd.google-apps'))).sort((x, y) => x.modifiedTime.localeCompare(y.modifiedTime)).pop();
+  let prices = new Map<string, number>();
+  if (priceFile) try { prices = invoicePrices(await sheetRows(priceFile)); } catch (e) { console.error('invoice price file', priceFile.name, (e as Error).message); }
+  let unpriced = 0;
+  const stamp = priceFile && prices.size ? `|${priceFile.modifiedTime}` : '';
   const read = async (f: (typeof found)[number]) => {
-    const kept = blinkitRead.get(f.id);
+    const kept = blinkitRead.get(f.id + stamp);
     if (kept && kept.modifiedTime === f.modifiedTime) return kept.rows;
     const data = await bytes(f.id, f.mimeType);
     let rows: Record<string, unknown>[];
@@ -436,12 +443,12 @@ async function blinkitData(prefix: string, portal: string = BLINKIT, basis: 'bil
       const wb = XLSX.read(data, /\.csv$/i.test(f.name) ? { type: 'buffer', raw: true } : { type: 'buffer', cellDates: false }), ws = wb.Sheets[wb.SheetNames[0]];
       rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: null, raw: true });
       // Zepto's own reports (HAMMER) are put into the same cells
-      if (isZeptoSales(rows)) rows = zeptoSalesRows(rows); else if (isZeptoStock(rows)) rows = zeptoStockRows(rows);
+      if (isZeptoSales(rows)) { if (prices.size) unpriced = Math.max(unpriced, zeptoUnpriced(rows, prices)); rows = zeptoSalesRows(rows, 30, prices); } else if (isZeptoStock(rows)) rows = zeptoStockRows(rows);
       // the "Stock On Hand" workbook has two lines above its headings
       if (f.file?.kind === 'inventory' && !rows.some((r) => String(r.item_id ?? '').trim())) { const soh = stockOnHandRows(XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: null, raw: true })); if (soh.length) rows = soh; }
     }
     // a month that has ended is not saved again: its rows are kept while the server stays up
-    if (data.length > 2_000_000) blinkitRead.set(f.id, { modifiedTime: f.modifiedTime, rows });
+    if (data.length > 2_000_000) blinkitRead.set(f.id + stamp, { modifiedTime: f.modifiedTime, rows });
     return rows;
   };
   // ads: the three files that run furthest (each covers weeks), every sheet of each
@@ -467,7 +474,7 @@ async function blinkitData(prefix: string, portal: string = BLINKIT, basis: 'bil
   let shelf = new Map<string, number>();
   const lifeFile = all.filter((f) => /shelf[\s_-]*life/i.test(f.name) && (f.mimeType === SHEET || !f.mimeType.startsWith('application/vnd.google-apps'))).sort((x, y) => x.modifiedTime.localeCompare(y.modifiedTime)).pop();
   if (lifeFile) try { shelf = shelfLife(await read({ ...lifeFile, file: null })); } catch (e) { console.error('blinkit shelf life file', lifeFile.name, (e as Error).message); }
-  return { ...blinkitTabs(parsed, portal), newest: [...found, ...adFiles].map((f) => f.modifiedTime).sort().pop() ?? null, shelf };
+  return { ...blinkitTabs(parsed, portal), newest: [...found, ...adFiles, ...(priceFile && prices.size ? [priceFile] : [])].map((f) => f.modifiedTime).sort().pop() ?? null, shelf, priced: portal === ZEPTO && prices.size > 0, unpriced };
 }
 
 /**
@@ -573,7 +580,7 @@ export async function loadMarketDashboard(slug: string, fresh = false, emptyOk =
     // Zepto reports sales at MRP alone. A brand marked `billed` keeps its Blinkit sales as billed beside it
     // (Vineeth, 1 Jan 2027: "Blinkit billed"), so on such a page the two platforms are on different bases.
     const basis = m.billed ? 'billed' : 'mrp';
-    const none = { daily: {} as Tabs, replace: {} as Tabs, newest: null as string | null, shelf: new Map<string, number>() };
+    const none = { daily: {} as Tabs, replace: {} as Tabs, newest: null as string | null, shelf: new Map<string, number>(), priced: false, unpriced: 0 };
     const [bl, zp] = [m.blinkit ? await blinkitData(m.blinkit, BLINKIT, basis) : none, m.zepto ? await blinkitData(m.zepto, ZEPTO) : none];
     const bk = { daily: joinTabs(bl.daily, zp.daily), replace: joinTabs(bl.replace, zp.replace), newest: [bl.newest, zp.newest].filter((x): x is string => !!x).sort().pop() ?? null, shelf: new Map([...zp.shelf, ...bl.shelf]) };
     if (!own && !bk.newest && !emptyOk) return null;   // nothing uploaded yet: "being prepared", not an empty page
@@ -584,7 +591,8 @@ export async function loadMarketDashboard(slug: string, fresh = false, emptyOk =
     const replace = withStockAge(bk.replace, received, new Map([...GRN_TO_EXPIRY, ...bk.shelf]));   // the brand's file wins over a figure kept in Desk
     const html = buildPage(raw, Object.keys(bk.daily).length ? [bk.daily] : [], bk.newest ? istStamp(bk.newest) : undefined, replace, m.platforms, bar);
     if (!html) return null;
-    const built = { at: Date.now(), html: withQuickCommerce(html, replace, basis !== 'billed' ? undefined : m.zepto ? 'Sales (Blinkit billed, Zepto MRP)' : 'Sales (billed)'), saved: bk.newest ?? onDrive.modifiedTime };
+    const built = { at: Date.now(), html: withQuickCommerce(html, replace, basis !== 'billed' ? (zp.priced ? 'Sales (Blinkit MRP, Zepto invoice)' : undefined) : !m.zepto ? 'Sales (billed)' : zp.priced ? 'Sales (Blinkit billed, Zepto invoice)' : 'Sales (Blinkit billed, Zepto MRP)',
+      !m.zepto ? '' : zp.priced ? `Zepto sales value is units sold at ${m.label}\u2019s invoice price to Zepto${zp.unpriced ? `; ${zp.unpriced} product${zp.unpriced === 1 ? ' has' : 's have'} no invoice price yet and count${zp.unpriced === 1 ? 's' : ''} as \u20b90` : ''}` : 'Zepto has no invoice prices yet, so its sales value is the MRP value'), saved: bk.newest ?? onDrive.modifiedTime };
     marketPages.set(slug, built);
     return built;
   }

@@ -20,7 +20,7 @@ export interface BlinkitFile { file: RawFile; rows: Cells[] }
 export interface BlinkitAdsFile { file: RawFile; /** each sheet as rows of cells, headings included: the sheet's name is the ad type */ sheets: { name: string; rows: unknown[][] }[] }
 export interface BlinkitParsed { sales: BlinkitFile[]; inventory: BlinkitFile | null; ads?: BlinkitAdsFile[] }
 
-export const CITY_HEAD = ['date', 'portal', 'sku', 'city', 'units', 'revenue'];
+export const CITY_HEAD = ['date', 'portal', 'sku', 'city', 'units', 'revenue', 'mrp'];
 export const FEEDER_HEAD = ['date', 'portal', 'sku', 'product', 'warehouse', 'backend', 'frontend'];
 /** Added by withStockAge: the day the product last reached the warehouse (GRN), and its shelf life in days. */
 export const AGE_HEAD = ['received', 'shelf_days'];
@@ -95,16 +95,16 @@ export function orderExportRows(csv: string, keep = 30, basis: 'billed' | 'mrp' 
   // at MRP (the unit MRP times the units) when the page needs every platform on one basis; a file without the MRP stays as billed
   const atMrp = basis === 'mrp' && c.mrp >= 0;
   if (c.date < 0 || c.sku < 0 || c.qty < 0 || c.value < 0) return [];
-  const sums = new Map<string, { date: string; sku: string; name: string; cat: string; city: string; units: number; value: number }>(), byCity = new Map<string, number>();
+  const sums = new Map<string, { date: string; sku: string; name: string; cat: string; city: string; units: number; value: number; mrpv: number }>(), byCity = new Map<string, number>();
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
     if (!line) continue;
     const r = cellsOf(line), date = (r[c.date] ?? '').trim().slice(0, 10), sku = (r[c.sku] ?? '').trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !sku) continue;
     if (c.status >= 0 && r[c.status] && !/^delivered$/i.test(r[c.status].trim())) continue;
-    const units = Number(r[c.qty]) || 0, value = atMrp ? (Number(r[c.mrp]) || 0) * units : Number(r[c.value]) || 0, city = (c.city >= 0 ? r[c.city] ?? '' : '').trim() || 'Not stated';
-    const k = `${date}|${sku}|${city}`, s = sums.get(k) ?? { date, sku, name: c.name >= 0 ? (r[c.name] ?? '').trim() : '', cat: c.cat >= 0 ? (r[c.cat] ?? '').trim() : '', city, units: 0, value: 0 };
-    s.units += units; s.value += value;
+    const units = Number(r[c.qty]) || 0, mrpv = c.mrp >= 0 ? (Number(r[c.mrp]) || 0) * units : 0, value = atMrp ? mrpv : Number(r[c.value]) || 0, city = (c.city >= 0 ? r[c.city] ?? '' : '').trim() || 'Not stated';
+    const k = `${date}|${sku}|${city}`, s = sums.get(k) ?? { date, sku, name: c.name >= 0 ? (r[c.name] ?? '').trim() : '', cat: c.cat >= 0 ? (r[c.cat] ?? '').trim() : '', city, units: 0, value: 0, mrpv: 0 };
+    s.units += units; s.value += value; s.mrpv += mrpv;
     sums.set(k, s);
     byCity.set(city, (byCity.get(city) ?? 0) + value);
   }
@@ -112,8 +112,8 @@ export function orderExportRows(csv: string, keep = 30, basis: 'billed' | 'mrp' 
   const out = new Map<string, Cells>();
   for (const s of sums.values()) {
     const city = named.has(s.city) ? s.city : OTHER_CITIES, k = `${s.date}|${s.sku}|${city}`;
-    const o = out.get(k) ?? { date: s.date, item_id: s.sku, item_name: s.name, category: s.cat, city_name: city, qty_sold: 0, mrp: 0 };
-    o.qty_sold = (o.qty_sold as number) + s.units; o.mrp = Math.round(((o.mrp as number) + s.value) * 100) / 100;
+    const o = out.get(k) ?? { date: s.date, item_id: s.sku, item_name: s.name, category: s.cat, city_name: city, qty_sold: 0, mrp: 0, mrp_value: 0 };
+    o.qty_sold = (o.qty_sold as number) + s.units; o.mrp = Math.round(((o.mrp as number) + s.value) * 100) / 100; o.mrp_value = Math.round(((o.mrp_value as number) + s.mrpv) * 100) / 100;
     out.set(k, o);
   }
   return [...out.values()];
@@ -135,24 +135,53 @@ const zeptoName = (v: unknown) => text(v).replace(/\s+\d+(?:\.\d+)?\s*(?:PIECE|P
 const zeptoId = (ean: unknown, code: unknown) => id(ean).replace(/\D/g, '') || text(code);
 
 /**
- * Zepto's sales report in the cells the Blinkit sales report has, so the rest of this file reads it the same way.
- * The value is at MRP: the report has no selling price. The `keep` cities with the most sales keep their name.
+ * The brand's invoice price to the platform per product, from the list the team keeps beside the reports
+ * (<prefix>Invoice_Price: a column with the EAN or the platform's SKU code, and one headed "Invoice price").
+ * A line with no price is left out. Keyed by EAN (digits) and by SKU code.
  */
-export function zeptoSalesRows(rows: Record<string, unknown>[], keep = 30): Cells[] {
-  const sums: { date: string; sku: string; name: string; cat: string; city: string; units: number; value: number }[] = [], byCity = new Map<string, number>();
+export function invoicePrices(rows: Record<string, unknown>[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const raw of rows) {
+    const r = lower(raw), col = Object.keys(r).find((k) => /invoice/.test(k) && /price|rate|value|amount/.test(k)) ?? Object.keys(r).find((k) => /invoice/.test(k));
+    const price = col ? Number(String(r[col] ?? '').replace(/[₹,\s]|rs\.?/gi, '')) : NaN;
+    if (!(price > 0)) continue;
+    const ean = id(r.ean).replace(/\D/g, ''), code = text(r['sku code'] ?? r['sku number'] ?? r.sku);
+    if (ean) out.set(ean, price);
+    if (code) out.set(code, price);
+  }
+  return out;
+}
+/** Of the products sold in these Zepto sales rows, how many have no invoice price in the list. */
+export function zeptoUnpriced(rows: Record<string, unknown>[], prices: Map<string, number>): number {
+  const sold = new Map<string, boolean>();
+  for (const raw of rows) { const r = lower(raw), sku = zeptoId(r.ean, r['sku number']); if (sku && num(r['sales (qty) - units']) > 0) sold.set(sku, prices.has(sku) || prices.has(text(r['sku number']))); }
+  return [...sold.values()].filter((has) => !has).length;
+}
+
+/**
+ * Zepto's sales report in the cells the Blinkit sales report has, so the rest of this file reads it the same way.
+ * The report gives the value at MRP alone. With the brand's invoice prices, the sales value is the units sold at
+ * the invoice price (what the brand billed Zepto for them: Vineeth, 1 Jan 2027), and a product with no price in the
+ * list counts as nothing; without a list it is the MRP value. The MRP value is kept beside it either way.
+ * The `keep` cities with the most sales keep their name.
+ */
+export function zeptoSalesRows(rows: Record<string, unknown>[], keep = 30, prices?: Map<string, number>): Cells[] {
+  const priced = !!prices?.size;
+  const sums: { date: string; sku: string; name: string; cat: string; city: string; units: number; value: number; mrpv: number }[] = [], byCity = new Map<string, number>();
   for (const raw of rows) {
     const r = lower(raw), date = dayOf(r.date), sku = zeptoId(r.ean, r['sku number']);
     if (!date || !sku) continue;
-    const units = num(r['sales (qty) - units']), value = num(r['gross merchandise value']), city = cityName(r.city);
-    sums.push({ date, sku, name: zeptoName(r['sku name']), cat: text(r['sku sub category']) || text(r['sku category']), city, units, value });
+    const units = num(r['sales (qty) - units']), mrpv = num(r['gross merchandise value']), city = cityName(r.city);
+    const value = priced ? units * (prices!.get(sku) ?? prices!.get(text(r['sku number'])) ?? 0) : mrpv;
+    sums.push({ date, sku, name: zeptoName(r['sku name']), cat: text(r['sku sub category']) || text(r['sku category']), city, units, value, mrpv });
     byCity.set(city, (byCity.get(city) ?? 0) + value);
   }
   const named = new Set([...byCity].sort((a, b) => b[1] - a[1]).slice(0, keep).map(([city]) => city));
   const out = new Map<string, Cells>();
   for (const s of sums) {
     const city = named.has(s.city) ? s.city : OTHER_CITIES, k = `${s.date}|${s.sku}|${city}`;
-    const o = out.get(k) ?? { date: s.date, item_id: s.sku, item_name: s.name, category: s.cat, city_name: city, qty_sold: 0, mrp: 0 };
-    o.qty_sold = (o.qty_sold as number) + s.units; o.mrp = Math.round(((o.mrp as number) + s.value) * 100) / 100;
+    const o = out.get(k) ?? { date: s.date, item_id: s.sku, item_name: s.name, category: s.cat, city_name: city, qty_sold: 0, mrp: 0, mrp_value: 0 };
+    o.qty_sold = (o.qty_sold as number) + s.units; o.mrp = Math.round(((o.mrp as number) + s.value) * 100) / 100; o.mrp_value = Math.round(((o.mrp_value as number) + s.mrpv) * 100) / 100;
     out.set(k, o);
   }
   return [...out.values()];
@@ -199,7 +228,7 @@ const id = (v: unknown) => String(v ?? '').trim().replace(/\.0+$/, '');
 const text = (v: unknown) => String(v ?? '').trim();
 const money = (v: number) => Math.round(v * 100) / 100;
 
-interface Sale { date: string; sku: string; product: string; category: string; city: string; units: number; value: number }
+interface Sale { date: string; sku: string; product: string; category: string; city: string; units: number; value: number; /** the same units at MRP, where the file gives it (shown beside the sales value) */ mrpValue: number }
 
 /**
  * Every sale once. The files overlap (each is month to date), so a day is taken whole from the file that runs
@@ -213,7 +242,7 @@ export function blinkitSales(files: BlinkitFile[]): Sale[] {
     for (const r of f.rows) {
       const date = dayOf(r.date), sku = id(r.item_id);
       if (!date || !sku) continue;
-      const s = { date, sku, product: text(r.item_name) || sku, category: text(r.category) || 'Other', city: text(r.city_name) || 'Not stated', units: num(r.qty_sold), value: num(r.mrp) };
+      const s = { date, sku, product: text(r.item_name) || sku, category: text(r.category) || 'Other', city: text(r.city_name) || 'Not stated', units: num(r.qty_sold), value: num(r.mrp), mrpValue: num(r.mrp_value) };
       mine.set(date, [...(mine.get(date) ?? []), s]);
     }
     if (!mine.size) continue;
@@ -269,8 +298,8 @@ export function blinkitTabs(p: BlinkitParsed, portal: string = BLINKIT): { daily
     const k = `${s.date}|${s.sku}`, l = lines.get(k) ?? { date: s.date, sku: s.sku, product: s.product, units: 0, value: 0, stock: null };
     l.units += s.units; l.value += s.value;
     lines.set(k, l);
-    const ck = `${k}|${s.city}`, c = cities.get(ck) ?? [s.date, portal, s.sku, s.city, 0, 0];
-    c[4] = (c[4] as number) + s.units; c[5] = money((c[5] as number) + s.value);
+    const ck = `${k}|${s.city}`, c = cities.get(ck) ?? [s.date, portal, s.sku, s.city, 0, 0, 0];
+    c[4] = (c[4] as number) + s.units; c[5] = money((c[5] as number) + s.value); c[6] = money((c[6] as number) + s.mrpValue);
     cities.set(ck, c);
     products.set(s.sku, { product: s.product, category: s.category });
   }
@@ -321,27 +350,34 @@ export function blinkitTabs(p: BlinkitParsed, portal: string = BLINKIT): { daily
  * warehouses it is live in: Vineeth, 31 Dec 2026). They follow the page's filters: platform, category, product and search; sales by city the dates too. The page comes back
  * unchanged when it has no such figures.
  */
-export function withQuickCommerce(html: string, tabs: Tabs, valueLabel = 'Sales (MRP)'): string {
+export function withQuickCommerce(html: string, tabs: Tabs, valueLabel = 'Sales (MRP)', note = ''): string {
   if (!tabs.DB_CityDaily && !tabs.DB_FeederStock) return html;
   const script = `<script>(function(){
 if(typeof SNAPSHOT==='undefined'||typeof table!=='function'||typeof render!=='function')return;
 var T=SNAPSHOT.tabs||{};
 function objs(t){if(!t||!t.length)return[];return t.slice(1).map(function(r){var o={};t[0].forEach(function(h,i){o[h]=r[i];});return o;});}
-var city=objs(T.DB_CityDaily),feed=objs(T.DB_FeederStock);
+var city=objs(T.DB_CityDaily),feed=objs(T.DB_FeederStock),NOTE=${JSON.stringify(note).replace(/</g, '\\u003c')};
 function card(id,title,csvId,wide){return '<div class="card c6"'+(wide?' style="grid-column:1/-1"':'')+'><div class="chead"><div><h3>'+title+'</h3><div class="hint" id="'+id+'Hint"></div></div><button class="btn" id="'+csvId+'">Download CSV</button></div><div class="tw"><table id="'+id+'"></table></div></div>';}
 var g=document.createElement('div');g.className='grid';g.id='qcGrid';g.style.marginTop='12px';
-g.innerHTML=(city.length?card('tCity','Sales by city','csvCity'):'')+(feed.length?card('tFeed','Stock by product and location','csvFeed',true):'');
+var hasMrp=city.some(function(r){return n(r.mrp)>0;});
+g.innerHTML=(city.length?card('tCity','Sales by city','csvCity'):'')+(hasMrp?card('tVal','Sales value and MRP value by product','csvVal'):'')+(feed.length?card('tFeed','Stock by product and location','csvFeed',true):'');
 var inv=document.getElementById('s-inv');if(!inv)return;
 g.dataset.page='sales';if(inv.classList.contains('pg-off'))g.classList.add('pg-off');
 inv.parentElement.insertBefore(g,inv);
 function ok(r){var k=keyOf(r.portal,String(r.sku)),p=RAW.P.get(k);return prodOk({portal:r.portal,key:k,sku:String(r.sku),category:p?p.category:UNCAT,brand:p?p.brand:'',product:p?p.product:'',asin:''});}
 function draw(){if(!RAW)return;var b=(META.brand||'brand').replace(/\\s+/g,'_');
- if(city.length){var by={},u=0,v=0;city.filter(function(r){return inRange(r)&&ok(r);}).forEach(function(r){var c=by[r.city]||(by[r.city]={city:r.city,units:0,revenue:0});c.units+=n(r.units);c.revenue+=n(r.revenue);u+=n(r.units);v+=n(r.revenue);});
+ if(city.length){var by={},bp={},u=0,v=0,mv=0;city.filter(function(r){return inRange(r)&&ok(r);}).forEach(function(r){var c=by[r.city]||(by[r.city]={city:r.city,units:0,revenue:0,mrp:0});c.units+=n(r.units);c.revenue+=n(r.revenue);c.mrp+=n(r.mrp);u+=n(r.units);v+=n(r.revenue);mv+=n(r.mrp);
+   var k=keyOf(r.portal,String(r.sku)),p=RAW.P.get(k),x=bp[k]||(bp[k]={product:p?p.product:String(r.sku),portal:r.portal,units:0,revenue:0,mrp:0});x.units+=n(r.units);x.revenue+=n(r.revenue);x.mrp+=n(r.mrp);});
   var L=Object.keys(by).map(function(k){var c=by[k];c.share=v?c.revenue/v:0;return c;});
-  var cols=[{k:'city',label:'City',cls:'t'},{k:'units',label:'Units',fmt:function(x){return num(x);}},{k:'revenue',label:${JSON.stringify(valueLabel).replace(/</g, '\\u003c')},fmt:inr},{k:'share',label:'Share',fmt:function(x){return (x*100).toFixed(1)+'%';}}];
-  var s=table('tCity',cols,L,{sort:'revenue',total:{units:u,revenue:v,share:v?1:0}});
+  var cols=[{k:'city',label:'City',cls:'t'},{k:'units',label:'Units',fmt:function(x){return num(x);}},{k:'revenue',label:${JSON.stringify(valueLabel).replace(/</g, '\\u003c')},fmt:inr},{k:'share',label:'Share',fmt:function(x){return (x*100).toFixed(1)+'%';}}].concat(hasMrp?[{k:'mrp',label:'MRP value',fmt:inr}]:[]);
+  var s=table('tCity',cols,L,{sort:'revenue',total:{units:u,revenue:v,share:v?1:0,mrp:mv}});
   document.getElementById('tCityHint').textContent=L.length+' cit'+(L.length===1?'y':'ies')+' · selected dates and products';
-  document.getElementById('csvCity').onclick=function(){csv(b+'_sales_by_city_'+F.from+'_'+F.to+'.csv',cols,s.map(function(x){return Object.assign({},x,{share:Math.round(x.share*1000)/10+'%'});}));};}
+  document.getElementById('csvCity').onclick=function(){csv(b+'_sales_by_city_'+F.from+'_'+F.to+'.csv',cols,s.map(function(x){return Object.assign({},x,{share:Math.round(x.share*1000)/10+'%'});}));};
+  if(hasMrp){var pc=function(x){return x?(x*100).toFixed(1)+'%':'\u2014';},PL=Object.keys(bp).map(function(k){var x=bp[k];x.pct=x.mrp?x.revenue/x.mrp:0;return x;});
+   var vc=[{k:'product',label:'Product',cls:'t w'},{k:'portal',label:'Platform',cls:'t'},{k:'units',label:'Units',fmt:function(x){return num(x);}},{k:'revenue',label:'Sales value',fmt:inr},{k:'mrp',label:'MRP value',fmt:inr},{k:'pct',label:'Sales as % of MRP',fmt:pc}];
+   var vs=table('tVal',vc,PL,{sort:'revenue',total:{units:u,revenue:v,mrp:mv,pct:mv?v/mv:0}});
+   document.getElementById('tValHint').textContent=PL.length+' product'+(PL.length===1?'':'s')+' · selected dates and products'+(NOTE?' · '+NOTE:'');
+   document.getElementById('csvVal').onclick=function(){csv(b+'_sales_value_and_mrp_'+F.from+'_'+F.to+'.csv',vc,vs.map(function(x){return Object.assign({},x,{pct:Math.round(x.pct*1000)/10+'%'});}));};}}
  if(feed.length){var P={},W={},tb=0,tf=0,lines=[],MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   var utc=function(d){var m=/^(\\d{4})-(\\d{2})-(\\d{2})/.exec(d);return m?Date.UTC(+m[1],+m[2]-1,+m[3]):NaN;},addD=function(d,k){var t=utc(d);return isNaN(t)?'':new Date(t+k*864e5).toISOString().slice(0,10);},gap=function(a,b){return Math.round((utc(b)-utc(a))/864e5);},sd2=function(d){var m=/^(\\d{4})-(\\d{2})-(\\d{2})/.exec(d);return m?(+m[3])+' '+MON[+m[2]-1]:'';};
   var nw0=new Date(Date.now()+19800000),today=nw0.toISOString().slice(0,10),aged=feed.some(function(r){return r.received||r.shelf_days;});feed.filter(ok).forEach(function(r){var a=n(r.backend),f=n(r.frontend),w=String(r.warehouse),c=w.replace(/\\s+[A-Za-z]{0,2}\\d+$/,'')||w;

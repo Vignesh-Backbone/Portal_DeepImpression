@@ -118,9 +118,9 @@ describe("Blinkit's order export and Stock On Hand workbook (HAMMER)", () => {
       line(4, '2026-12-17', 11, '"Hub, USB C"', 'Nashik', 1, 999), line(5, '2026-12-17', 11, '"Hub, USB C"', 'Mumbai', 1, 999, 'CANCELLED'), ''].join('\r\n');
     const rows = orderExportRows(csv, 2);
     expect(rows).toEqual([
-      { date: '2026-12-16', item_id: '10', item_name: 'Drop Speaker', category: 'Electronics - Speakers', city_name: 'Mumbai', qty_sold: 3, mrp: 1647 },
-      { date: '2026-12-16', item_id: '10', item_name: 'Drop Speaker', category: 'Electronics - Speakers', city_name: OTHER_CITIES, qty_sold: 1, mrp: 549 },
-      { date: '2026-12-17', item_id: '11', item_name: 'Hub, USB C', category: 'Electronics - Speakers', city_name: 'Nashik', qty_sold: 1, mrp: 999 },
+      { date: '2026-12-16', item_id: '10', item_name: 'Drop Speaker', category: 'Electronics - Speakers', city_name: 'Mumbai', qty_sold: 3, mrp_value: expect.any(Number), mrp: 1647 },
+      { date: '2026-12-16', item_id: '10', item_name: 'Drop Speaker', category: 'Electronics - Speakers', city_name: OTHER_CITIES, qty_sold: 1, mrp_value: expect.any(Number), mrp: 549 },
+      { date: '2026-12-17', item_id: '11', item_name: 'Hub, USB C', category: 'Electronics - Speakers', city_name: 'Nashik', qty_sold: 1, mrp_value: expect.any(Number), mrp: 999 },
     ]);
     const tabs = blinkitTabs({ sales: [{ file: { kind: 'sales', from: '2026-12-01', to: '2026-12-31' }, rows }], inventory: null });
     expect(tabs.daily.KAM_Upload.slice(1).map((r) => [r[0], r[2], r[4], r[5]])).toEqual([['2026-12-16', '10', 4, 2196], ['2026-12-17', '11', 1, 999]]);
@@ -160,7 +160,7 @@ describe('Zepto reports (HAMMER)', () => {
     const { zeptoSalesRows } = await import('./blinkitRaw');
     const rows = zeptoSalesRows(sales);
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toEqual({ date: '2026-10-31', item_id: '8906168980791', item_name: 'Hammer Cable', category: 'Cables', city_name: 'Gurugram', qty_sold: 5, mrp: 4995 });
+    expect(rows[0]).toEqual({ date: '2026-10-31', item_id: '8906168980791', item_name: 'Hammer Cable', category: 'Cables', city_name: 'Gurugram', qty_sold: 5, mrp: 4995, mrp_value: 4995 });
     expect(rows[1]).toMatchObject({ date: '2026-11-01', item_id: 'bbb-2', qty_sold: 2, mrp: 4998 }); // no EAN: Zepto's own code
   });
   it('reads stock per product and city, and shows it as Zepto on the page', async () => {
@@ -180,6 +180,41 @@ describe('Zepto reports (HAMMER)', () => {
     const csv = 'Order Id,Order Date,Item Id,Product Name,Business Category,Customer City,Order Status,Quantity,MRP (Rs),Selling Price (Rs),Total Gross Bill Amount\n1,2026-12-16 10:00:00,55,Pods,Audio,Delhi,DELIVERED,2,999,300,600\n';
     expect(orderExportRows(csv)[0].mrp).toBe(600);
     expect(orderExportRows(csv, 30, 'mrp')[0].mrp).toBe(1998);
+  });
+});
+
+describe('invoice prices (HAMMER on Zepto)', () => {
+  const sales = [
+    { Date: '31-10-2026', 'SKU Number': 'aaa-1', 'SKU Name': 'Cable 1.0 PIECE', EAN: '8906168980791', 'SKU Sub Category': 'Cables', City: 'Gurugram', 'Sales (Qty) - Units': '4', MRP: '999', 'Gross Merchandise Value': '3996' },
+    { Date: '31-10-2026', 'SKU Number': 'bbb-2', 'SKU Name': 'Speaker 1.0 PIECE', EAN: '8906168980937', 'SKU Sub Category': 'Speakers', City: 'Chennai', 'Sales (Qty) - Units': '2', MRP: '2499', 'Gross Merchandise Value': '4998' },
+  ];
+  it('reads the list by EAN or SKU code and leaves out lines with no price', async () => {
+    const { invoicePrices } = await import('./blinkitRaw');
+    const p = invoicePrices([{ EAN: 8906168980791, 'SKU Code': 'aaa-1', 'Invoice price': '₹ 1,250.50' }, { EAN: '8906168980937', 'SKU Code': 'bbb-2', 'Invoice price': null }, { EAN: '', 'SKU Code': 'ccc-3', 'Invoice Price (Rs)': 80 }]);
+    expect(p.get('8906168980791')).toBe(1250.5); expect(p.get('aaa-1')).toBe(1250.5);
+    expect(p.has('8906168980937')).toBe(false);
+    expect(p.get('ccc-3')).toBe(80);
+  });
+  it('values Zepto sales at the invoice price and keeps the MRP value beside it', async () => {
+    const { invoicePrices, zeptoSalesRows, zeptoUnpriced, blinkitTabs } = await import('./blinkitRaw');
+    const prices = invoicePrices([{ EAN: '8906168980791', 'Invoice price': 300 }]);
+    const rows = zeptoSalesRows(sales, 30, prices);
+    expect(rows.map((r) => [r.item_id, r.mrp, r.mrp_value])).toEqual([['8906168980791', 1200, 3996], ['8906168980937', 0, 4998]]); // no price: nothing
+    expect(zeptoUnpriced(sales, prices)).toBe(1);
+    expect(zeptoSalesRows(sales).map((r) => [r.mrp, r.mrp_value])).toEqual([[3996, 3996], [4998, 4998]]); // no list: MRP value
+    expect(zeptoSalesRows(sales, 30, new Map()).map((r) => r.mrp)).toEqual([3996, 4998]); // an empty list changes nothing
+    const t = blinkitTabs({ sales: [{ file: { kind: 'sales', from: '2026-10-01', to: '2026-10-31' }, rows }], inventory: null }, 'Zepto');
+    expect(t.replace.DB_CityDaily[0]).toEqual(['date', 'portal', 'sku', 'city', 'units', 'revenue', 'mrp']);
+    expect(t.replace.DB_CityDaily[1]).toEqual(['2026-10-31', 'Zepto', '8906168980791', 'Gurugram', 4, 1200, 3996]);
+  });
+  it('keeps the MRP value of a Blinkit order export beside the billed value', async () => {
+    const { orderExportRows } = await import('./blinkitRaw');
+    const csv = 'Order Id,Order Date,Item Id,Product Name,Business Category,Customer City,Order Status,Quantity,MRP (Rs),Selling Price (Rs),Total Gross Bill Amount\n1,2026-12-16 10:00:00,55,Pods,Audio,Delhi,DELIVERED,2,999,300,600\n';
+    expect(orderExportRows(csv)[0]).toMatchObject({ mrp: 600, mrp_value: 1998 });
+  });
+  it('adds the MRP table to the page only when there is an MRP value', async () => {
+    const { withQuickCommerce } = await import('./blinkitRaw');
+    expect(withQuickCommerce('<body></body>', { DB_CityDaily: [['date', 'portal', 'sku', 'city', 'units', 'revenue', 'mrp']] }, 'Sales', 'a <b> note')).toContain('a \\u003cb> note');
   });
 });
 
