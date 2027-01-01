@@ -125,12 +125,12 @@ R.forEach(function(r,i){var b=el('button','',r.platform);b.onclick=function(){sh
 if(R.length)show(0);})();`;
 
 /** "Account reconciliation": one tab per platform that has a reconciliation workbook. */
-export function recoPage(o: { label: string; logo: string | null; recos: Reco[]; back: string; prices: string }): string {
+export function recoPage(o: { label: string; logo: string | null; recos: Reco[]; back: string; prices?: string; backLabel?: string }): string {
   const body = o.recos.length
     ? `<div class="hint" style="margin-top:4px">Against each PO: the invoice raised, the GRN and the payment received, with deductions and what is still open. A platform shows here once its reconciliation file is in the brand's "Account Reco" folder on Drive.</div><div class="tabs" id="tabs"></div><div id="reco"></div>
 <script>var DATA=${data({ brand: o.label, recos: o.recos })};</script><script>${RECO_JS}</script>`
     : `<div class="card"><h2>No reconciliation yet</h2><div class="hint">A platform shows here once its file, named like "Brand_Platform_Account_Reco_Oct-Dec-2026.xlsx", is in the brand's "Account Reco" folder on Drive.</div></div>`;
-  return shell('Account reconciliation', o.label, o.logo, link(o.prices, 'Prices and costs') + link(o.back, 'Back to the dashboard'), body);
+  return shell('Account reconciliation', o.label, o.logo, (o.prices ? link(o.prices, 'Prices and costs') : '') + link(o.back, o.backLabel ?? 'Back to the dashboard'), body);
 }
 
 /** The dashboard with its two side pages one click away: a small bar at the bottom left (Beebi sits at the bottom right). */

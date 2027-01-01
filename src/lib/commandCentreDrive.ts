@@ -412,6 +412,19 @@ export async function brandBooks(prefix: string, test: RegExp): Promise<{ name: 
   });
 }
 
+/** Every account reconciliation workbook the robot can see, any brand's: "<Brand>_<Platform>_Account_Reco_<period>.xlsx". Names only. */
+export async function recoFiles(): Promise<{ id: string; name: string; modifiedTime: string }[]> {
+  const q = `name contains 'Account_Reco' and trashed = false`;
+  const r = (await (await get(`${API}/files?q=${encodeURIComponent(q)}&pageSize=1000&fields=files(id,name,modifiedTime,mimeType)&supportsAllDrives=true&includeItemsFromAllDrives=true`)).json()) as { files?: { id: string; name: string; modifiedTime: string; mimeType: string }[] };
+  return (r.files ?? []).filter((f) => /\.xlsx?$/i.test(f.name) && !f.mimeType.startsWith('application/vnd.google-apps')).map(({ id, name, modifiedTime }) => ({ id, name, modifiedTime }));
+}
+
+/** One of those workbooks, as its sheets' rows of cells. */
+export async function recoBook(f: { id: string; name: string; modifiedTime: string }): Promise<{ name: string; modifiedTime: string; sheets: { name: string; rows: unknown[][] }[] }> {
+  const wb = XLSX.read(await bytes(f.id), { type: 'buffer', raw: true });
+  return { name: f.name, modifiedTime: f.modifiedTime, sheets: wb.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, defval: null, raw: true }) })) };
+}
+
 /** A brand's Blinkit reports from the last 13 months (month-to-date files), read and turned into dashboard tabs. */
 /** Large files already read (an order export is 50 MB a month), by file, for as long as they are not saved again. */
 const blinkitRead = new Map<string, { modifiedTime: string; rows: Record<string, unknown>[] }>();

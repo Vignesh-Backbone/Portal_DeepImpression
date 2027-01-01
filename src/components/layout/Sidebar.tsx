@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { NotebookPen, Siren } from 'lucide-react';
 import { ESCALATION_LEAD_ID } from '@/lib/taskEscalation';
 import { seesTeamTasks } from '@/lib/seesAll';
-import { X, BadgeCheck, CalendarRange, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Warehouse, Target, Trophy, Crown, LifeBuoy, type LucideIcon, Activity, Eye, ShoppingCart, Truck } from 'lucide-react';
+import { X, BadgeCheck, CalendarRange, ChevronsUpDown, Settings, Filter, Wallet, FileSignature, Warehouse, Target, Trophy, Crown, LifeBuoy, type LucideIcon, Activity, Eye, ShoppingCart, Truck, Scale } from 'lucide-react';
 import {
   LayoutDashboard,
   CalendarDays,
@@ -178,13 +178,14 @@ export function Sidebar() {
   const [hasCommandCentre, setHasCommandCentre] = useState(false);
   const [hasWms, setHasWms] = useState(false);
   const [hasNonClient, setHasNonClient] = useState(false);
+  const [hasReco, setHasReco] = useState(false);
 
   // "Non-client dashboards" (HAMMER, Bharat Roots): asked of the server, so it shows only for the people who have a brand there
   const userId = session?.user?.id;
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
-    fetch('/api/brand-dashboard').then((r) => r.json()).then((j) => { if (!cancelled) setHasNonClient(!!j.section); }).catch(() => { /* silent */ });
+    fetch('/api/brand-dashboard').then((r) => r.json()).then((j) => { if (!cancelled) { setHasNonClient(!!j.section); setHasReco(!!j.reco); } }).catch(() => { /* silent */ });
     return () => { cancelled = true; };
   }, [userId]);
 
@@ -225,6 +226,8 @@ export function Sidebar() {
           ...(isAdmin || hasCommandCentre ? [{ label: 'My Brands', href: '/my-brands', icon: Target }, { label: 'Planning', href: '/planning', icon: CalendarRange }, { label: 'Prices and P&L', href: '/price-master', icon: IndianRupee }, { label: 'Client dashboards', href: '/client-dashboards', icon: Eye }] : []),
           // dashboards-only brands; a private one (HAMMER) is listed there only for the people it names
           ...(hasNonClient ? [{ label: 'Non-client dashboards', href: '/non-client-dashboards', icon: Eye }] : []),
+          // account reconciliations with the platforms, HAMMER's only for its own people
+          ...(hasReco ? [{ label: 'Reconciliations', href: '/reconciliations', icon: Scale }] : []),
           ...(isAdmin || hasWms ? [{ label: 'Warehouse', href: '/wms', icon: Warehouse }] : []),
           // Retail partner POs (RK World): the same people as the warehouse (admins and Operations)
           ...(isAdmin || hasWms ? [{ label: 'Retail', href: '/retail', icon: Truck }] : []),
