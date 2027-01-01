@@ -42,7 +42,11 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
   // the brand's own full dashboard takes the second card; any other report is listed further down
   // a brand with one full report (boAt) has its card open that report straight away, with no page in between
   const full = all.find((d) => d.key.startsWith('market-')) ?? (all.length === 1 ? all[0] : null);
-  const dashboards = all.filter((d) => d !== full);
+  // a brand with one full dashboard per country (Salpido: India, UAE) has them side by side, a card each (Vineeth, 1 Jan 2027)
+  const market = all.filter((d) => d.key.startsWith('market-'));
+  const perCountry = market.length > 1 && market.every((d) => !!d.region) && new Set(market.map((d) => d.region)).size === market.length;
+  const fulls = perCountry ? market : full ? [full] : [];
+  const dashboards = all.filter((d) => !fulls.includes(d));
   // one login, several countries (Double Horse: India and UAE): the dashboards are grouped by country and take the second card
   const groups = byRegion(dashboards), countries = groups.filter((g) => g.region);
   const q = viewer.preview ? `?as=${encodeURIComponent(client.id)}` : '';
@@ -161,20 +165,20 @@ export default async function ClientHome(props: { searchParams: Promise<{ as?: s
       </section>
 
       <main className="mx-auto max-w-5xl px-4 pb-12 sm:px-6">
-        <div className="-mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className={`-mt-6 grid grid-cols-1 gap-4 ${fulls.length > 1 ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
           <Link href={`/client/work${q}`} className="group rounded-2xl border border-gray-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[#2B246D]/40 hover:shadow-md">
             <div className="flex items-center justify-between"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-100 text-amber-700"><Trophy className="h-5 w-5" /></span><ArrowRight className="h-4 w-4 text-gray-400 transition group-hover:translate-x-1 group-hover:text-[#2B246D]" /></div>
             <p className="mt-4 text-lg font-semibold text-gray-900">Your wins with Backbone</p>
             <p className="mt-1 text-sm text-gray-600">{s.jobs > 0 ? `${s.jobs} ${s.jobs === 1 ? 'win' : 'wins'} so far${s.saved + s.sales > 0 ? `, worth ${money(s.saved + s.sales, s.currency)} to you` : ''}. See each one, who did it and the proof.` : 'Money saved, sales gained and problems solved for you, each with proof. Your first wins will appear here soon.'}</p>
           </Link>
-          {full ? (
-            <a href={`/api/client/dashboard/${full.key}${q}`} target="_blank" rel="noopener" className="group rounded-2xl border border-gray-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[#2B246D]/40 hover:shadow-md">
+          {fulls.length ? fulls.map((full) => (
+            <a key={full.key} href={`/api/client/dashboard/${full.key}${q}`} target="_blank" rel="noopener" className="group rounded-2xl border border-gray-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:border-[#2B246D]/40 hover:shadow-md">
               <div className="flex items-center justify-between"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#2B246D]/10 text-[#2B246D]"><LineChart className="h-5 w-5" /></span><ArrowUpRight className="h-4 w-4 text-gray-400 transition group-hover:text-[#2B246D]" /></div>
-              <p className="mt-4 text-lg font-semibold text-gray-900">{full.key.startsWith('market-') ? full.label : `Sales and ads · ${full.label}`}</p>
+              <p className="mt-4 text-lg font-semibold text-gray-900">{fulls.length > 1 ? full.label.split(' · ').pop() : full.key.startsWith('market-') ? full.label : `Sales and ads · ${full.label}`}</p>
               <p className="mt-1 text-sm text-gray-600">Sales, profit, advertising, stock and returns across your marketplaces, with date filters. Opens in a new tab.</p>
-              {spark.length > 1 && <div className="mt-3"><Spark values={spark} /></div>}
+              {fulls.length === 1 && spark.length > 1 && <div className="mt-3"><Spark values={spark} /></div>}
             </a>
-          ) : countries.length > 0 ? (
+          )) : countries.length > 0 ? (
             <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
               <div className="flex items-center justify-between"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#2B246D]/10 text-[#2B246D]"><LineChart className="h-5 w-5" /></span></div>
               <p className="mt-4 text-lg font-semibold text-gray-900">Your dashboards · {countries.map((g) => g.region).join(' and ')}</p>
