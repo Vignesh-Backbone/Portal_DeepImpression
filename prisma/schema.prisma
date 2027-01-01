@@ -2501,6 +2501,21 @@ model SkuPrice {
   @@index([brand, month])
 }
 
+// What a dashboards-only brand's own team enters on its dashboard (HAMMER): the invoice price to a platform for a
+// product no invoice gives a price for, and the cost of one unit. One row per brand, platform and product, found by
+// its id alone, so there is no index to make.
+model BrandSkuCost {
+  id           String   @id @map("_id") // "<brand>|<platform>|<sku>" in lower case
+  brand        String   // the brand's page (MARKET slug)
+  platform     String
+  sku          String   // the product's id on the dashboard: EAN, or the platform's own code
+  product      String?
+  invoicePrice Float?   // per unit, as invoiced to the platform
+  cogs         Float?   // cost of one unit
+  byName       String
+  updatedAt    DateTime @updatedAt
+}
+
 model BrandProduct {
   id        String   @id @map("_id") // "<brand>|<asin>", so a product has one row
   brand     String   // Command Centre brand slug

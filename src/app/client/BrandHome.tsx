@@ -1,12 +1,12 @@
 import Image from 'next/image';
-import { ArrowUpRight, BarChart3 } from 'lucide-react';
+import { ArrowUpRight, BarChart3, IndianRupee, Scale } from 'lucide-react';
 import type { BrandViewer } from '@/lib/clientPortal/brandViewer';
-import { brandPagePath } from '@/lib/nonClients';
+import { brandExtraPaths, brandPagePath } from '@/lib/nonClients';
 import { SignOutButton } from './SignOutButton';
 
 /** What a brand login of a dashboards-only brand (HAMMER) sees after signing in: its one dashboard, and sign out. */
 export function BrandHome({ viewer }: { viewer: BrandViewer }) {
-  const first = viewer.name.trim().split(/\s+/)[0] || viewer.label;
+  const first = viewer.name.trim().split(/\s+/)[0] || viewer.label, extra = brandExtraPaths(brandPagePath(viewer.slug));
   return (
     <>
       <header className="border-b border-gray-200 bg-white">
@@ -31,6 +31,19 @@ export function BrandHome({ viewer }: { viewer: BrandViewer }) {
           </span>
           <ArrowUpRight className="h-5 w-5 text-gray-400" />
         </a>
+        {[
+          { href: extra.prices, Icon: IndianRupee, title: 'Prices and costs', text: 'Fill the invoice price of products that have none yet, and your cost per unit. The dashboard values sales with them.' },
+          { href: extra.reco, Icon: Scale, title: 'Account reconciliation', text: 'POs, invoices, GRNs and payments received from each platform, with deductions and what is still open.' },
+        ].map(({ href, Icon, title, text }) => (
+          <a key={href} href={href} target="_blank" rel="noopener" className="mt-3 flex items-center gap-4 rounded-2xl border border-gray-200 bg-white p-5 hover:border-[#2B246D]">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-[#2B246D]"><Icon className="h-5 w-5" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-semibold text-gray-900">{title}</span>
+              <span className="block text-sm text-gray-600">{text}</span>
+            </span>
+            <ArrowUpRight className="h-5 w-5 text-gray-400" />
+          </a>
+        ))}
       </main>
     </>
   );

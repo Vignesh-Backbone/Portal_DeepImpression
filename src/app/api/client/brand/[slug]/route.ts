@@ -3,10 +3,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { brandViewer } from '@/lib/clientPortal/brandViewer';
 import { commandCentreAccount, loadMarketDashboard } from '@/lib/commandCentreDrive';
+import { withBrandLinks } from '@/lib/brandPagesHtml';
+import { brandExtraPaths, brandPagePath } from '@/lib/nonClients';
 import { withLook } from '@/lib/dashboardLook';
 import { MARKET, withBrandLogo } from '@/lib/marketDashboard';
 
 export const dynamic = 'force-dynamic';
+const extraLinks = (dashboard: string) => { const x = brandExtraPaths(dashboard); return [{ label: 'Prices and costs', href: x.prices }, { label: 'Account reconciliation', href: x.reco }]; };
 export const maxDuration = 60;
 
 const note = (text: string, status: number) => new NextResponse(
@@ -30,7 +33,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ slug: str
   try {
     const page = await loadMarketDashboard(slug, false, true);
     if (!page) return note('This dashboard is being prepared. Please check back later.', 404);
-    const html = withLook(withBrandLogo(page.html, MARKET[slug].logo));
+    const html = withBrandLinks(withLook(withBrandLogo(page.html, MARKET[slug].logo)), extraLinks(brandPagePath(slug)));
     const headers: Record<string, string> = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' };
     if (!/\bgzip\b/.test(req.headers.get('accept-encoding') ?? '')) return new Response(new Blob([html]).stream(), { headers });
     return new Response(new Uint8Array(gzipSync(html)), { headers: { ...headers, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } });

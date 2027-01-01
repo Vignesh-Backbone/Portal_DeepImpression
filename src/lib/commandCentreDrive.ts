@@ -397,11 +397,26 @@ async function bigbasketData(prefix: string): Promise<{ daily: Tabs; newest: str
   return { daily: bigbasketTabs(parsed), newest: found.at(-1)?.modifiedTime ?? null };
 }
 
+/**
+ * The small workbooks a brand keeps beside its reports (its price masters, its account reconciliation): every file
+ * whose name starts with `prefix` and matches `test`, newest first, each as its sheets' rows of cells.
+ */
+export async function brandBooks(prefix: string, test: RegExp): Promise<{ name: string; modifiedTime: string; sheets: { name: string; rows: unknown[][] }[] }[]> {
+  const q = `name contains '${prefix.replace(/'/g, '')}' and trashed = false`;
+  const r = (await (await get(`${API}/files?q=${encodeURIComponent(q)}&pageSize=1000&fields=files(id,name,modifiedTime,mimeType)&supportsAllDrives=true&includeItemsFromAllDrives=true`)).json()) as { files?: { id: string; name: string; modifiedTime: string; mimeType: string }[] };
+  const files = (r.files ?? []).filter((f) => f.name.toLowerCase().startsWith(prefix.toLowerCase()) && test.test(f.name) && (f.mimeType === SHEET || !f.mimeType.startsWith('application/vnd.google-apps')))
+    .sort((a, b) => b.modifiedTime.localeCompare(a.modifiedTime));
+  return inBatches(files, 3, async (f) => {
+    const wb = XLSX.read(await bytes(f.id, f.mimeType), { type: 'buffer', raw: true });
+    return { name: f.name, modifiedTime: f.modifiedTime, sheets: wb.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, defval: null, raw: true }) })) };
+  });
+}
+
 /** A brand's Blinkit reports from the last 13 months (month-to-date files), read and turned into dashboard tabs. */
 /** Large files already read (an order export is 50 MB a month), by file, for as long as they are not saved again. */
 const blinkitRead = new Map<string, { modifiedTime: string; rows: Record<string, unknown>[] }>();
 
-async function blinkitData(prefix: string, portal: string = BLINKIT, basis: 'billed' | 'mrp' = 'mrp'): Promise<{ daily: Tabs; replace: Tabs; newest: string | null; shelf: Map<string, number>; /** Zepto: sales are at the brand's invoice prices */ priced: boolean; /** sold products with no invoice price */ unpriced: number }> {
+async function blinkitData(prefix: string, portal: string = BLINKIT, basis: 'billed' | 'mrp' = 'mrp', entered?: Map<string, number>): Promise<{ daily: Tabs; replace: Tabs; newest: string | null; shelf: Map<string, number>; /** Zepto: sales are at the brand's invoice prices */ priced: boolean; /** sold products with no invoice price */ unpriced: number }> {
   const since = new Date(Date.now() - 400 * 864e5).toISOString();
   const q = `name contains '${prefix.replace(/'/g, '')}' and trashed = false and modifiedTime > '${since}'`;
   type F = { id: string; name: string; modifiedTime: string; mimeType: string };
@@ -429,8 +444,11 @@ async function blinkitData(prefix: string, portal: string = BLINKIT, basis: 'bil
   const priceFile = all.filter((f) => /invoice[\s_-]*price/i.test(f.name) && (f.mimeType === SHEET || !f.mimeType.startsWith('application/vnd.google-apps'))).sort((x, y) => x.modifiedTime.localeCompare(y.modifiedTime)).pop();
   let prices = new Map<string, number>();
   if (priceFile) try { prices = invoicePrices(await sheetRows(priceFile)); } catch (e) { console.error('invoice price file', priceFile.name, (e as Error).message); }
+  // prices the brand's team entered on the dashboard fill the gaps: a price from the invoices always wins
+  let typed = 0;
+  for (const [k, v] of entered ?? []) if (!prices.has(k)) { prices.set(k, v); typed += v; }
   let unpriced = 0;
-  const stamp = priceFile && prices.size ? `|${priceFile.modifiedTime}` : '';
+  const stamp = prices.size ? `|${priceFile?.modifiedTime ?? ''}|${entered?.size ?? 0}|${typed}` : '';
   const read = async (f: (typeof found)[number]) => {
     const kept = blinkitRead.get(f.id + stamp);
     if (kept && kept.modifiedTime === f.modifiedTime) return kept.rows;
@@ -561,6 +579,11 @@ async function deltaTabs(slug: string, since: string): Promise<{ files: Tabs[]; 
  * laid over it here, on the server. Null when no page has been saved for the brand. `emptyOk`: a page made from
  * another brand's is sent even before its first daily file, every platform reading "Not started".
  */
+/** The invoice prices a brand's team entered on its dashboard for one platform (none if they cannot be read: the page still shows). */
+async function enteredFor(slug: string, platform: string): Promise<Map<string, number>> {
+  try { return await (await import('@/lib/brandPrices')).enteredPrices(slug, platform); } catch (e) { console.error('entered prices', slug, (e as Error).message); return new Map(); }
+}
+
 export async function loadMarketDashboard(slug: string, fresh = false, emptyOk = false): Promise<{ html: string; saved: string } | null> {
   const m = Object.hasOwn(MARKET, slug) ? MARKET[slug] : null;
   if (!m) return null;
@@ -581,7 +604,7 @@ export async function loadMarketDashboard(slug: string, fresh = false, emptyOk =
     // (Vineeth, 1 Jan 2027: "Blinkit billed"), so on such a page the two platforms are on different bases.
     const basis = m.billed ? 'billed' : 'mrp';
     const none = { daily: {} as Tabs, replace: {} as Tabs, newest: null as string | null, shelf: new Map<string, number>(), priced: false, unpriced: 0 };
-    const [bl, zp] = [m.blinkit ? await blinkitData(m.blinkit, BLINKIT, basis) : none, m.zepto ? await blinkitData(m.zepto, ZEPTO) : none];
+    const [bl, zp] = [m.blinkit ? await blinkitData(m.blinkit, BLINKIT, basis) : none, m.zepto ? await blinkitData(m.zepto, ZEPTO, 'mrp', await enteredFor(slug, ZEPTO)) : none];
     const bk = { daily: joinTabs(bl.daily, zp.daily), replace: joinTabs(bl.replace, zp.replace), newest: [bl.newest, zp.newest].filter((x): x is string => !!x).sort().pop() ?? null, shelf: new Map([...zp.shelf, ...bl.shelf]) };
     if (!own && !bk.newest && !emptyOk) return null;   // nothing uploaded yet: "being prepared", not an empty page
     // beside the stock: when each product last reached each warehouse (the PO tracker's GRN dates) and its shelf life.
@@ -592,7 +615,7 @@ export async function loadMarketDashboard(slug: string, fresh = false, emptyOk =
     const html = buildPage(raw, Object.keys(bk.daily).length ? [bk.daily] : [], bk.newest ? istStamp(bk.newest) : undefined, replace, m.platforms, bar);
     if (!html) return null;
     const built = { at: Date.now(), html: withQuickCommerce(html, replace, basis !== 'billed' ? (zp.priced ? 'Sales (Blinkit MRP, Zepto invoice)' : undefined) : !m.zepto ? 'Sales (billed)' : zp.priced ? 'Sales (Blinkit billed, Zepto invoice)' : 'Sales (Blinkit billed, Zepto MRP)',
-      !m.zepto ? '' : zp.priced ? `Zepto sales value is units sold at ${m.label}\u2019s invoice price to Zepto${zp.unpriced ? `; ${zp.unpriced} product${zp.unpriced === 1 ? ' has' : 's have'} no invoice price yet and count${zp.unpriced === 1 ? 's' : ''} as \u20b90` : ''}` : 'Zepto has no invoice prices yet, so its sales value is the MRP value'), saved: bk.newest ?? onDrive.modifiedTime };
+      !m.zepto ? '' : zp.priced ? `Zepto sales value is units sold at ${m.label}\u2019s invoice price to Zepto${zp.unpriced ? `; ${zp.unpriced} product${zp.unpriced === 1 ? ' has' : 's have'} no invoice price yet and count${zp.unpriced === 1 ? 's' : ''} as \u20b90 (fill them under Prices and costs)` : ''}` : 'Zepto has no invoice prices yet, so its sales value is the MRP value'), saved: bk.newest ?? onDrive.modifiedTime };
     marketPages.set(slug, built);
     return built;
   }

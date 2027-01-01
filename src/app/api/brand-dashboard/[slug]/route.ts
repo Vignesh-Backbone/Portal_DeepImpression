@@ -3,9 +3,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/requireAuth';
 import { commandCentreAccount, loadMarketDashboard } from '@/lib/commandCentreDrive';
 import { withBeebi } from '@/lib/dashboardBeebi';
+import { withBrandLinks } from '@/lib/brandPagesHtml';
+import { brandExtraPaths } from '@/lib/nonClients';
 import { withLook } from '@/lib/dashboardLook';
 import { MARKET, mayOpenPrivate, withBrandLogo } from '@/lib/marketDashboard';
 
+const extraLinks = (dashboard: string) => { const x = brandExtraPaths(dashboard); return [{ label: 'Prices and costs', href: x.prices }, { label: 'Account reconciliation', href: x.reco }]; };
 export const maxDuration = 60;
 
 const note = (text: string, status: number) => new NextResponse(
@@ -27,7 +30,7 @@ export async function GET(req: NextRequest, props: { params: Promise<{ slug: str
     const page = await loadMarketDashboard(slug, req.nextUrl.searchParams.get('fresh') === '1', true);
     if (!page) return note('This dashboard could not be prepared. Its layout page was not found on Google Drive.', 404);
     // Ask Beebi, for the page's own people (Vineeth, 1 Jan 2027): it reads what the open tab shows, nothing else
-    const html = withBeebi(withLook(withBrandLogo(page.html, MARKET[slug].logo)), `/api/brand-dashboard/${encodeURIComponent(slug)}/ask`, `${MARKET[slug].label} dashboard`);
+    const html = withBeebi(withBrandLinks(withLook(withBrandLogo(page.html, MARKET[slug].logo)), extraLinks(`/api/brand-dashboard/${encodeURIComponent(slug)}`)), `/api/brand-dashboard/${encodeURIComponent(slug)}/ask`, `${MARKET[slug].label} dashboard`);
     const headers: Record<string, string> = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' };
     if (!/\bgzip\b/.test(req.headers.get('accept-encoding') ?? '')) return new Response(new Blob([html]).stream(), { headers });
     return new Response(new Uint8Array(gzipSync(html)), { headers: { ...headers, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } });
