@@ -2479,6 +2479,28 @@ model StockInbound {
 }
 
 /// What the KAM decided for one Amazon product of a brand (My Brands → Product actions). Not set = keep selling.
+/// The price and cost master (Vineeth, 1 Jan 2027): one row per brand, platform, SKU and month. A month with no row of
+/// its own uses the latest earlier one, so only a change needs a new row.
+model SkuPrice {
+  id        String   @id @map("_id") // "<brand>|<platform>|<sku>|<yyyy-MM>" in lower case
+  brand     String   // Command Centre brand slug
+  platform  String
+  sku       String
+  month     String   // yyyy-MM: the month these figures start from
+  code      String?  // the platform's own code: ASIN, FSN ...
+  product   String?
+  mrp       Float?
+  price     Float?   // selling price to the customer, with tax
+  gstPct    Float?
+  feePct    Float?   // marketplace: commission and other platform fees, % of the selling price
+  marginPct Float?   // PO based (vendor): the platform's margin, % of the selling price
+  cogs      Float?   // cost of one unit, before tax
+  byName    String
+  updatedAt DateTime @updatedAt
+
+  @@index([brand, month])
+}
+
 model BrandProduct {
   id        String   @id @map("_id") // "<brand>|<asin>", so a product has one row
   brand     String   // Command Centre brand slug
