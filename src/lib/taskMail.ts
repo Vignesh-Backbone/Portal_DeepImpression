@@ -13,6 +13,7 @@
 import { correctionNotes, ownerNotes, wrongNamesake } from '@/lib/teamScope';
 import { CASE_MAILBOX } from '@/lib/caseMail';
 import { WIN_RULES, WINS_SCHEMA } from '@/lib/winCapture';
+import { BRAND_ASKS_SCHEMA } from '@/lib/brandAsks';
 
 export const TASK_MAIL_QUERY = (days: number) =>
   `{to:${CASE_MAILBOX} cc:${CASE_MAILBOX} from:${CASE_MAILBOX} deliveredto:${CASE_MAILBOX}} newer_than:${days}d`;
@@ -104,6 +105,7 @@ export const REPORT_MOVES = {
         },
       },
       wins: WINS_SCHEMA,
+      brand_asks: BRAND_ASKS_SCHEMA,
     },
     required: ['moves'],
   },

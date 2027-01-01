@@ -60,6 +60,80 @@ export function withStockAge(tabs: Tabs, received: Map<string, string>, shelf: M
   return { ...tabs, DB_FeederStock: [[...head, ...AGE_HEAD], ...rows.map((r) => [...r, received.get(stockKey(r[at('sku')], r[at('warehouse')])) ?? null, shelf.get(String(r[at('sku')])) ?? null])] };
 }
 
+/**
+ * Blinkit's order export (HAMMER): a line per order and product, some 130,000 a month, with headings "Order Id",
+ * "Order Date", "Item Id", "Customer City", "Quantity", "Total Gross Bill Amount". Is this file one? Its first line says.
+ */
+export const isOrderExport = (firstLine: string) => /(^|,)"?Order Id"?,/i.test(firstLine) && /Total Gross Bill Amount/i.test(firstLine);
+
+/** One line of a CSV as its cells: quoted cells may hold commas, and a doubled quote is a quote. */
+function cellsOf(line: string): string[] {
+  if (!line.includes('"')) return line.split(',');
+  const out: string[] = [];
+  let cur = '', quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quoted) { if (c === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else quoted = false; } else cur += c; }
+    else if (c === '"') quoted = true;
+    else if (c === ',') { out.push(cur); cur = ''; }
+    else cur += c;
+  }
+  out.push(cur);
+  return out;
+}
+
+/**
+ * The order export summed to a line per day, product and city, in the cells the sales report has, so the rest of
+ * this file reads it the same way. The value of a line is what the customers were billed ("Total Gross Bill Amount",
+ * the selling price with tax), not the MRP. Only delivered orders count. The `keep` cities with the most sales keep
+ * their name; the rest become "Other cities", so a brand sold in two hundred cities does not weigh the page down.
+ */
+export function orderExportRows(csv: string, keep = 30): Cells[] {
+  const lines = csv.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const head = cellsOf(lines[0] ?? '').map((h) => h.trim().toLowerCase()), at = (name: string) => head.indexOf(name);
+  const c = { date: at('order date'), sku: at('item id'), name: at('product name'), cat: at('business category'), city: at('customer city'), status: at('order status'), qty: at('quantity'), value: at('total gross bill amount') };
+  if (c.date < 0 || c.sku < 0 || c.qty < 0 || c.value < 0) return [];
+  const sums = new Map<string, { date: string; sku: string; name: string; cat: string; city: string; units: number; value: number }>(), byCity = new Map<string, number>();
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line) continue;
+    const r = cellsOf(line), date = (r[c.date] ?? '').trim().slice(0, 10), sku = (r[c.sku] ?? '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !sku) continue;
+    if (c.status >= 0 && r[c.status] && !/^delivered$/i.test(r[c.status].trim())) continue;
+    const units = Number(r[c.qty]) || 0, value = Number(r[c.value]) || 0, city = (c.city >= 0 ? r[c.city] ?? '' : '').trim() || 'Not stated';
+    const k = `${date}|${sku}|${city}`, s = sums.get(k) ?? { date, sku, name: c.name >= 0 ? (r[c.name] ?? '').trim() : '', cat: c.cat >= 0 ? (r[c.cat] ?? '').trim() : '', city, units: 0, value: 0 };
+    s.units += units; s.value += value;
+    sums.set(k, s);
+    byCity.set(city, (byCity.get(city) ?? 0) + value);
+  }
+  const named = new Set([...byCity].sort((a, b) => b[1] - a[1]).slice(0, keep).map(([city]) => city));
+  const out = new Map<string, Cells>();
+  for (const s of sums.values()) {
+    const city = named.has(s.city) ? s.city : OTHER_CITIES, k = `${s.date}|${s.sku}|${city}`;
+    const o = out.get(k) ?? { date: s.date, item_id: s.sku, item_name: s.name, category: s.cat, city_name: city, qty_sold: 0, mrp: 0 };
+    o.qty_sold = (o.qty_sold as number) + s.units; o.mrp = Math.round(((o.mrp as number) + s.value) * 100) / 100;
+    out.set(k, o);
+  }
+  return [...out.values()];
+}
+export const OTHER_CITIES = 'Other cities';
+
+/**
+ * Blinkit's "Stock On Hand" workbook (HAMMER): a title line, a line of groups, then the headings, a line per product
+ * and warehouse. Given as rows of cells, it comes back in the cells the stock report has: what is sellable in the
+ * warehouse or on its way to the dark stores is the feeder warehouse's, what is in the dark stores is the front's.
+ * Empty when the rows are not that workbook.
+ */
+export function stockOnHandRows(rows: unknown[][]): Cells[] {
+  const at = rows.findIndex((r) => Array.isArray(r) && r.some((c) => /^item id$/i.test(text(c))) && r.some((c) => /^warehouse facility name$/i.test(text(c))));
+  if (at < 0) return [];
+  const head = rows[at].map((c) => text(c).toLowerCase()), col = (n: string) => head.indexOf(n);
+  const c = { sku: col('item id'), name: col('item name'), wh: col('warehouse facility name'), back: col('warehouse'), mid: col('in-between'), front: col('darkstore') };
+  const made = /generated at (\d{4}-\d{2}-\d{2})/i.exec(text(rows[0]?.[0]))?.[1] ?? null;
+  return rows.slice(at + 1).filter((r) => Array.isArray(r) && id(r[c.sku])).map((r) => ({ item_id: id(r[c.sku]), item_name: text(r[c.name]), backend_facility_name: text(r[c.wh]),
+    backend_inv_qty: num(r[c.back]) + (c.mid >= 0 ? num(r[c.mid]) : 0), frontend_inv_qty: c.front >= 0 ? num(r[c.front]) : 0, created_at: made }));
+}
+
 const id = (v: unknown) => String(v ?? '').trim().replace(/\.0+$/, '');
 const text = (v: unknown) => String(v ?? '').trim();
 const money = (v: number) => Math.round(v * 100) / 100;
@@ -186,7 +260,7 @@ export function blinkitTabs(p: BlinkitParsed): { daily: Tabs; replace: Tabs } {
  * warehouses it is live in: Vineeth, 31 Dec 2026). They follow the page's filters: platform, category, product and search; sales by city the dates too. The page comes back
  * unchanged when it has no such figures.
  */
-export function withQuickCommerce(html: string, tabs: Tabs): string {
+export function withQuickCommerce(html: string, tabs: Tabs, valueLabel = 'Sales (MRP)'): string {
   if (!tabs.DB_CityDaily && !tabs.DB_FeederStock) return html;
   const script = `<script>(function(){
 if(typeof SNAPSHOT==='undefined'||typeof table!=='function'||typeof render!=='function')return;
@@ -203,7 +277,7 @@ function ok(r){var k=keyOf(r.portal,String(r.sku)),p=RAW.P.get(k);return prodOk(
 function draw(){if(!RAW)return;var b=(META.brand||'brand').replace(/\\s+/g,'_');
  if(city.length){var by={},u=0,v=0;city.filter(function(r){return inRange(r)&&ok(r);}).forEach(function(r){var c=by[r.city]||(by[r.city]={city:r.city,units:0,revenue:0});c.units+=n(r.units);c.revenue+=n(r.revenue);u+=n(r.units);v+=n(r.revenue);});
   var L=Object.keys(by).map(function(k){var c=by[k];c.share=v?c.revenue/v:0;return c;});
-  var cols=[{k:'city',label:'City',cls:'t'},{k:'units',label:'Units',fmt:function(x){return num(x);}},{k:'revenue',label:'Sales (MRP)',fmt:inr},{k:'share',label:'Share',fmt:function(x){return (x*100).toFixed(1)+'%';}}];
+  var cols=[{k:'city',label:'City',cls:'t'},{k:'units',label:'Units',fmt:function(x){return num(x);}},{k:'revenue',label:${JSON.stringify(valueLabel).replace(/</g, '\\u003c')},fmt:inr},{k:'share',label:'Share',fmt:function(x){return (x*100).toFixed(1)+'%';}}];
   var s=table('tCity',cols,L,{sort:'revenue',total:{units:u,revenue:v,share:v?1:0}});
   document.getElementById('tCityHint').textContent=L.length+' cit'+(L.length===1?'y':'ies')+' · selected dates and products';
   document.getElementById('csvCity').onclick=function(){csv(b+'_sales_by_city_'+F.from+'_'+F.to+'.csv',cols,s.map(function(x){return Object.assign({},x,{share:Math.round(x.share*1000)/10+'%'});}));};}

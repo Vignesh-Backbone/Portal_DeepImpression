@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { clientViewer } from '@/lib/clientPortal/access';
 import { KINDS, TEAMS, dayName, hours, money, monthName, summarise, type Kind, type Team } from '@/lib/clientWork';
 import { Frame, Message } from '../Frame';
+import { AskUpdate } from '../AskUpdate';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +35,7 @@ export default async function ClientWorkPage(props: { searchParams: Promise<{ as
     <Frame viewer={viewer} at="work">
       <h1 className="text-2xl font-semibold text-[#2B246D]">Your wins with Backbone</h1>
       <p className="mt-1 text-sm text-gray-600">{s.since ? `Since ${dayName(s.since)} ${s.since.slice(0, 4)}. Each entry shows who did it, the proof, and how the value was worked out.` : 'Every win we deliver for you is listed here with what it was worth.'}</p>
+      <AskUpdate about="Work and wins" preview={viewer.preview} />
 
       {rows.length === 0 ? <p className="mt-6 rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-600">Your first wins will appear here soon. Your Backbone team adds each one as it is delivered.</p> : <>
         <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">

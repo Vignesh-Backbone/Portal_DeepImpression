@@ -204,6 +204,7 @@ describe('private pages (HAMMER)', () => {
   });
   it('has a tile for each platform, with a logo', async () => {
     const { MARKET, platformLogo } = await import('@/lib/marketDashboard');
+    expect(MARKET.hammer.blinkit).toBe('Hammer_Blinkit_');
     expect(MARKET.hammer.platforms).toEqual(['Amazon Vendor (1P)', 'Flipkart', 'Blinkit', 'Zepto', 'Swiggy Instamart']);
     for (const p of MARKET.hammer.platforms) expect(platformLogo(p)?.logo).toMatch(/^\/platform-logos\/.+\.webp$/);
   });

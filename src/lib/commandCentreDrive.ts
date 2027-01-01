@@ -20,7 +20,7 @@ import * as XLSX from 'xlsx';
 import { MARKET, isPrivateBrand, blankPageFor, buildPage, deltaFile, lastDay, pageFileName, splitPage, stockTabs, type Tabs } from '@/lib/marketDashboard';
 import { flipkartTabs, rawFile, widenToCells, type Parsed } from '@/lib/flipkartRaw';
 import { bbFile, bigbasketTabs, type BbParsed } from '@/lib/bigbasketRaw';
-import { GRN_TO_EXPIRY, blinkitTabs, shelfLife, withQuickCommerce, withStockAge, type BlinkitParsed } from '@/lib/blinkitRaw';
+import { GRN_TO_EXPIRY, blinkitTabs, isOrderExport, orderExportRows, shelfLife, stockOnHandRows, withQuickCommerce, withStockAge, type BlinkitParsed } from '@/lib/blinkitRaw';
 import { COCOBLU, cocobluDays, cocobluFile, cocobluTabs, vendorValues, type CocobluBook } from '@/lib/cocobluRaw';
 import { accountsTabs } from '@/lib/accountsPage';
 import { SKU_HEAD, daysOfFiles, loadSpFeeds, loadSpStock, overlayRows, pnlTab, recordsOf, toTab, type SpFeed } from '@/lib/amazon/sp/brandFeed';
@@ -398,6 +398,9 @@ async function bigbasketData(prefix: string): Promise<{ daily: Tabs; newest: str
 }
 
 /** A brand's Blinkit reports from the last 13 months (month-to-date files), read and turned into dashboard tabs. */
+/** Large files already read (an order export is 50 MB a month), by file, for as long as they are not saved again. */
+const blinkitRead = new Map<string, { modifiedTime: string; rows: Record<string, unknown>[] }>();
+
 async function blinkitData(prefix: string): Promise<{ daily: Tabs; replace: Tabs; newest: string | null; shelf: Map<string, number> }> {
   const since = new Date(Date.now() - 400 * 864e5).toISOString();
   const q = `name contains '${prefix.replace(/'/g, '')}' and trashed = false and modifiedTime > '${since}'`;
@@ -422,9 +425,22 @@ async function blinkitData(prefix: string): Promise<{ daily: Tabs; replace: Tabs
   const wanted = [...byStart.values()].flatMap((l) => l.sort((x, y) => x.file!.to.localeCompare(y.file!.to) || x.modifiedTime.localeCompare(y.modifiedTime)).slice(-2))
     .sort((x, y) => x.file!.to.localeCompare(y.file!.to)).slice(-120).sort((x, y) => x.modifiedTime.localeCompare(y.modifiedTime));
   const read = async (f: (typeof found)[number]) => {
-    // a CSV is read as text, so its days stay as written whatever the server's time zone
-    const wb = XLSX.read(await bytes(f.id, f.mimeType), /\.csv$/i.test(f.name) ? { type: 'buffer', raw: true } : { type: 'buffer', cellDates: false });
-    return XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]], { defval: null, raw: true });
+    const kept = blinkitRead.get(f.id);
+    if (kept && kept.modifiedTime === f.modifiedTime) return kept.rows;
+    const data = await bytes(f.id, f.mimeType);
+    let rows: Record<string, unknown>[];
+    // an order export (a line per order, tens of MB a month) is summed per day, product and city as it is read
+    if (/\.csv$/i.test(f.name) && isOrderExport(data.subarray(0, 2000).toString('utf8').split(/\r?\n/)[0])) rows = orderExportRows(data.toString('utf8'));
+    else {
+      // a CSV is read as text, so its days stay as written whatever the server's time zone
+      const wb = XLSX.read(data, /\.csv$/i.test(f.name) ? { type: 'buffer', raw: true } : { type: 'buffer', cellDates: false }), ws = wb.Sheets[wb.SheetNames[0]];
+      rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: null, raw: true });
+      // the "Stock On Hand" workbook has two lines above its headings
+      if (f.file?.kind === 'inventory' && !rows.some((r) => String(r.item_id ?? '').trim())) { const soh = stockOnHandRows(XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: null, raw: true })); if (soh.length) rows = soh; }
+    }
+    // a month that has ended is not saved again: its rows are kept while the server stays up
+    if (data.length > 2_000_000) blinkitRead.set(f.id, { modifiedTime: f.modifiedTime, rows });
+    return rows;
   };
   // ads: the three files that run furthest (each covers weeks), every sheet of each
   const adFiles = all.map((f) => ({ ...f, file: rawFile(prefix, f.name) })).filter((f) => f.file?.kind === 'ads' && (f.mimeType === SHEET || !f.mimeType.startsWith('application/vnd.google-apps')))
@@ -438,7 +454,7 @@ async function blinkitData(prefix: string): Promise<{ daily: Tabs; replace: Tabs
     } catch (e) { console.error('blinkit ads file', f.name, (e as Error).message); return null; }
   })).filter((x): x is NonNullable<typeof x> => !!x);
   // a sales file that cannot be read is an error, not a gap: a page with days quietly missing would mislead
-  parsed.sales = await inBatches(wanted, 8, async (f) => ({ file: f.file!, rows: await read(f) }));
+  parsed.sales = await inBatches(wanted, 3, async (f) => ({ file: f.file!, rows: await read(f) }));
   for (const f of stocks) {
     const rows = await read(f);
     if (!rows.some((r) => String(r.item_id ?? '').trim())) continue;
@@ -497,7 +513,7 @@ async function cocobluDeltas(read: DeltaRow[]): Promise<DeltaRow[]> {
 async function blinkitDeltas(): Promise<DeltaRow[]> {
   const out: DeltaRow[] = [];
   for (const [brand, m] of Object.entries(MARKET)) {
-    if (!m.blinkit) continue;
+    if (!m.blinkit || m.onlyFor) continue;   // a private page's figures are read only for that page
     const d = await blinkitData(m.blinkit);
     if (d.newest && d.daily.KAM_Upload) out.push({ brand, kind: 'kam', runDate: istDayKey(new Date(d.newest)), tabs: { KAM_Upload: d.daily.KAM_Upload }, stamp: d.newest });
   }
@@ -561,7 +577,7 @@ export async function loadMarketDashboard(slug: string, fresh = false, emptyOk =
     const replace = withStockAge(bk.replace, received, new Map([...GRN_TO_EXPIRY, ...bk.shelf]));   // the brand's file wins over a figure kept in Desk
     const html = buildPage(raw, Object.keys(bk.daily).length ? [bk.daily] : [], bk.newest ? istStamp(bk.newest) : undefined, replace, m.platforms, bar);
     if (!html) return null;
-    const built = { at: Date.now(), html: withQuickCommerce(html, replace), saved: bk.newest ?? onDrive.modifiedTime };
+    const built = { at: Date.now(), html: withQuickCommerce(html, replace, m.billed ? 'Sales (billed)' : undefined), saved: bk.newest ?? onDrive.modifiedTime };
     marketPages.set(slug, built);
     return built;
   }

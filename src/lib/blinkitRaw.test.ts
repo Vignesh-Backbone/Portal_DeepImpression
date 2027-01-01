@@ -102,3 +102,40 @@ describe('blinkit reports', () => {
     for (const p of MARKET['shrikrishna-sweets'].platforms) expect(platformLogo(p)).not.toBeNull();
   });
 });
+
+describe("Blinkit's order export and Stock On Hand workbook (HAMMER)", () => {
+  const HEAD = 'Order Id,Order Date,Item Id,Product Name,Brand Name,UPC,Variant Description,"Mapping on consumer app (L0, L1, L2)",Business Category,Expansion Level,Supply City,Supply State,Supply State GST,Customer City,Customer State,Order Status,HSN Code,IGST(%),CGST(%),SGST(%),CESS(%),Quantity,MRP (Rs),Selling Price (Rs),IGST Value,CGST Value,SGST Value,CESS Value,Total Tax,Total Gross Bill Amount';
+  const line = (order: number, day: string, item: number, name: string, city: string, qty: number, bill: number, status = 'DELIVERED') =>
+    `${order},${day},${item},${name},Hammer,890,x,"Electronics -> Audio, and more -> Speakers",Electronics - Speakers,L4,Mumbai,Maharashtra,27A,${city},Maharashtra,${status},8518,0.0,9.0,9.0,0.0,${qty},3499,${bill / qty},0,1,1,0,2,${bill}`;
+  it('knows an order export by its first line', async () => {
+    const { isOrderExport } = await import('./blinkitRaw');
+    expect(isOrderExport(HEAD)).toBe(true);
+    expect(isOrderExport('date,item_id,item_name,city_name,qty_sold,mrp')).toBe(false);
+  });
+  it('sums orders per day, product and city, on what was billed, and keeps only the largest cities by name', async () => {
+    const { orderExportRows, blinkitTabs, OTHER_CITIES } = await import('./blinkitRaw');
+    const csv = [HEAD, line(1, '2026-12-16', 10, 'Drop Speaker', 'Mumbai', 1, 549), line(2, '2026-12-16', 10, 'Drop Speaker', 'Mumbai', 2, 1098), line(3, '2026-12-16', 10, 'Drop Speaker', 'Pune', 1, 549),
+      line(4, '2026-12-17', 11, '"Hub, USB C"', 'Nashik', 1, 999), line(5, '2026-12-17', 11, '"Hub, USB C"', 'Mumbai', 1, 999, 'CANCELLED'), ''].join('\r\n');
+    const rows = orderExportRows(csv, 2);
+    expect(rows).toEqual([
+      { date: '2026-12-16', item_id: '10', item_name: 'Drop Speaker', category: 'Electronics - Speakers', city_name: 'Mumbai', qty_sold: 3, mrp: 1647 },
+      { date: '2026-12-16', item_id: '10', item_name: 'Drop Speaker', category: 'Electronics - Speakers', city_name: OTHER_CITIES, qty_sold: 1, mrp: 549 },
+      { date: '2026-12-17', item_id: '11', item_name: 'Hub, USB C', category: 'Electronics - Speakers', city_name: 'Nashik', qty_sold: 1, mrp: 999 },
+    ]);
+    const tabs = blinkitTabs({ sales: [{ file: { kind: 'sales', from: '2026-12-01', to: '2026-12-31' }, rows }], inventory: null });
+    expect(tabs.daily.KAM_Upload.slice(1).map((r) => [r[0], r[2], r[4], r[5]])).toEqual([['2026-12-16', '10', 4, 2196], ['2026-12-17', '11', 1, 999]]);
+  });
+  it('reads the Stock On Hand workbook from the line that names its columns', async () => {
+    const { stockOnHandRows } = await import('./blinkitRaw');
+    const rows = stockOnHandRows([['This sheet was generated at 2027-01-01 13:13:03'], ['Product details', null], ['Item ID', 'Item Name', 'Brand Name', 'UPC', 'UoM', 'Warehouse Facility ID', 'Warehouse Facility Name', 'Net scheduled inventory', 'Incoming scheduled inventory', 'Recalled inventory', 'Total sellable', 'Warehouse', 'In-between', 'Darkstore'],
+      [10225181, 'Bash Max', 'Hammer', '890', '1 unit', 43, 'Hyderabad H2', 0, 0, 0, 60, 20, 5, 35]]);
+    expect(rows).toEqual([{ item_id: '10225181', item_name: 'Bash Max', backend_facility_name: 'Hyderabad H2', backend_inv_qty: 25, frontend_inv_qty: 35, created_at: '2027-01-01' }]);
+    expect(stockOnHandRows([['item_id', 'backend_inv_qty']])).toEqual([]);
+  });
+  it('reads a month-only file name as the whole month', async () => {
+    const { rawFile } = await import('./flipkartRaw');
+    expect(rawFile('Hammer_Blinkit_', 'Hammer_Blinkit_Sales_Dec-2026.csv')).toEqual({ kind: 'sales', from: '2026-12-01', to: '2026-12-31' });
+    expect(rawFile('Hammer_Blinkit_', 'Hammer_Blinkit_Sales_Feb-2027.csv')).toEqual({ kind: 'sales', from: '2027-02-01', to: '2027-02-28' });
+    expect(rawFile('Hammer_Blinkit_', 'Hammer_Blinkit_Inventory_SOH_01-Jan-2027.xlsx')).toEqual({ kind: 'inventory', from: '2027-01-01', to: '2027-01-01' });
+  });
+});

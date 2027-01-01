@@ -22,6 +22,7 @@ export const MARKET: Record<string, { label: string; /** every platform the bran
   /** the title of the page named in `layout`, when that page is not a brand in this list */ layoutLabel?: string;
   /** the word under a platform's logo on this page, where it differs from the usual one */ captions?: Record<string, string>;
   /** its platforms are accounts of one marketplace: the bar says "All accounts" */ accounts?: boolean;
+  /** its Blinkit sales are the amount billed to customers (an order export), not units x MRP */ billed?: boolean;
   /** a private page: only these people (employee ids) may open it, whatever their role. It is no client's page, and it is left out of every list of brands (see isPrivateBrand) */ onlyFor?: string[] }> = {
   arabgraph: { label: 'Arabgraph', platforms: ['Amazon.ae', 'Noon'] },
   brita: { label: 'Brita', platforms: ['Amazon.in', 'Flipkart'] },
@@ -47,8 +48,11 @@ export const MARKET: Record<string, { label: string; /** every platform the bran
   // HAMMER: dashboard only, no client record, and only Vineeth and Prejith Narayan may open it (Vineeth, 1 Jan 2027).
   // Its daily files are `hammer_delta_<date>.json` (and `…_kam.json`), each row naming its platform. The Amazon vendor
   // accounts are one tile until their names are known. The page is made from Sahyapure's, emptied.
-  hammer: { label: 'HAMMER', platforms: ['Amazon Vendor (1P)', 'Flipkart', 'Blinkit', 'Zepto', 'Swiggy Instamart'], captions: { 'Amazon Vendor (1P)': 'Vendor accounts' },
-    layout: 'sahyapure', kam: 'Vineeth', currency: 'INR', logo: '/client-logos/hammer.webp', onlyFor: ['cmx9vaffz0000qt851pq2qa1v', 'cmxfm3hf80001iz2wm4l2cweo'] },
+  // Blinkit (Vineeth, 1 Jan 2027): read from the files the team uploads to the HAMMER folder on Drive, a month of orders
+  // each (Hammer_Blinkit_Sales_Dec-2026.csv) and the stock workbook (Hammer_Blinkit_Inventory_SOH_<day>.xlsx); its sales
+  // are what customers were billed, not MRP.
+  hammer: { label: 'HAMMER', platforms: ['Amazon Vendor (1P)', 'Flipkart', 'Blinkit', 'Zepto', 'Swiggy Instamart'], captions: { 'Amazon Vendor (1P)': 'Vendor accounts' }, blinkit: 'Hammer_Blinkit_', billed: true,
+    layout: 'sahyapure', kam: 'Vineeth', logo: '/client-logos/hammer.webp', onlyFor: ['cmx9vaffz0000qt851pq2qa1v', 'cmxfm3hf80001iz2wm4l2cweo'] },
   'shrikrishna-sweets': { label: 'Shrikrishna Sweets', platforms: ['Blinkit', 'Flipkart Minutes', 'First Club'], blinkit: 'Srikrishna_Sweets_Blinkit_', layout: 'sahyapure', kam: 'Vineeth', logo: '/client-logos/shrikrishna-sweets.webp' },
 };
 
