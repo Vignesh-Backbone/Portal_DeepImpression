@@ -570,9 +570,9 @@ export async function loadMarketDashboard(slug: string, fresh = false, emptyOk =
   }
   const bar = { captions: m.captions, accounts: m.accounts };
   if (m.blinkit || m.zepto) {
-    // A page's total must be on one basis. Zepto reports sales at MRP alone, so a brand with Zepto has every
-    // quick-commerce platform at MRP; a brand marked `billed` (and without Zepto) shows what customers were billed.
-    const basis = m.billed && !m.zepto ? 'billed' : 'mrp';
+    // Zepto reports sales at MRP alone. A brand marked `billed` keeps its Blinkit sales as billed beside it
+    // (Vineeth, 1 Jan 2027: "Blinkit billed"), so on such a page the two platforms are on different bases.
+    const basis = m.billed ? 'billed' : 'mrp';
     const none = { daily: {} as Tabs, replace: {} as Tabs, newest: null as string | null, shelf: new Map<string, number>() };
     const [bl, zp] = [m.blinkit ? await blinkitData(m.blinkit, BLINKIT, basis) : none, m.zepto ? await blinkitData(m.zepto, ZEPTO) : none];
     const bk = { daily: joinTabs(bl.daily, zp.daily), replace: joinTabs(bl.replace, zp.replace), newest: [bl.newest, zp.newest].filter((x): x is string => !!x).sort().pop() ?? null, shelf: new Map([...zp.shelf, ...bl.shelf]) };
@@ -584,7 +584,7 @@ export async function loadMarketDashboard(slug: string, fresh = false, emptyOk =
     const replace = withStockAge(bk.replace, received, new Map([...GRN_TO_EXPIRY, ...bk.shelf]));   // the brand's file wins over a figure kept in Desk
     const html = buildPage(raw, Object.keys(bk.daily).length ? [bk.daily] : [], bk.newest ? istStamp(bk.newest) : undefined, replace, m.platforms, bar);
     if (!html) return null;
-    const built = { at: Date.now(), html: withQuickCommerce(html, replace, basis === 'billed' ? 'Sales (billed)' : undefined), saved: bk.newest ?? onDrive.modifiedTime };
+    const built = { at: Date.now(), html: withQuickCommerce(html, replace, basis !== 'billed' ? undefined : m.zepto ? 'Sales (Blinkit billed, Zepto MRP)' : 'Sales (billed)'), saved: bk.newest ?? onDrive.modifiedTime };
     marketPages.set(slug, built);
     return built;
   }
