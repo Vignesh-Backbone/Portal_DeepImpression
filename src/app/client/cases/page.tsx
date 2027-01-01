@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { clientViewer } from '@/lib/clientPortal/access';
 import { CASE_STATUS_TEXT, ageDays, caseSummary, clientUpdates, isClosed, type CaseStatus, type CaseUpdate } from '@/lib/brandCases';
 import { Frame, Message } from '../Frame';
+import { AskUpdate } from '../AskUpdate';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,6 +47,7 @@ export default async function ClientCasesPage(props: { searchParams: Promise<{ a
     <Frame viewer={viewer} at="cases">
       <h1 className="text-2xl font-semibold text-[#2B246D]">Cases with the marketplaces</h1>
       <p className="mt-1 text-sm text-gray-600">Every case your Backbone team raised with Amazon, Noon, Flipkart and others for your brand, and where it stands.</p>
+      <AskUpdate about="Marketplace cases" preview={viewer.preview} />
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {([['Open', s.open], ['Waiting on you', s.waitingBrand], ['Open over 7 days', s.over7], ['Resolved, last 30 days', s.resolved30]] as [string, number][]).map(([l, v]) => (
           <div key={l} className="rounded-xl border border-gray-200 bg-white p-4"><p className="text-[11px] uppercase tracking-wider text-gray-500">{l}</p><p className="mt-1 text-2xl font-semibold tabular-nums text-gray-900">{v}</p></div>

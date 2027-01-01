@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { clientViewer } from '@/lib/clientPortal/access';
 import { dailyLog, windowStart } from '@/lib/clientDaily';
 import { Frame, Message } from '../Frame';
+import { AskUpdate } from '../AskUpdate';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,7 @@ export default async function ClientDailyPage(props: { searchParams: Promise<{ a
     <Frame viewer={viewer} at="daily">
       <h1 className="text-2xl font-semibold text-[#2B246D]">Daily work</h1>
       <p className="mt-1 text-sm text-gray-600">What your Backbone team did for {viewer.client.name}, day by day: account work, listings, ads, creatives, warehouse and the cases we work with the marketplaces. Last {DAYS} days.</p>
+      <AskUpdate about="Daily work" preview={viewer.preview} />
       {!log.length ? <p className="mt-6 rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-600">Your team&apos;s work will appear here day by day as it is logged.</p> : <>
         <p className="mt-4 text-sm text-gray-700"><span className="font-semibold">{items}</span> {items === 1 ? 'thing' : 'things'} done on <span className="font-semibold">{log.length}</span> {log.length === 1 ? 'day' : 'days'}.</p>
         <div className="mt-4 flex flex-col gap-4">

@@ -8,6 +8,7 @@
  */
 import { correctionNotes, ownerNotes, wrongNamesake } from '@/lib/teamScope';
 import { WIN_RULES } from '@/lib/winCapture';
+import { BRAND_ASK_RULES } from '@/lib/brandAsks';
 import { STATUS_WORDS, type MailTask, type TaskStatus } from '@/lib/taskMail';
 
 export interface TeamPerson { id: string; name: string | null; email: string }
@@ -121,6 +122,8 @@ Separately, list NEW work (new_tasks) that someone clearly asked a team member t
 - title: a short action, e.g. "Share Fulva A+ content"; due: the date asked for as YYYY-MM-DD, or empty;
 - copy the words that ask for the work into evidence;
 - nothing for greetings, thanks, FYIs, questions already answered in the conversation, or work already done in it. At most 3. Report none when unsure.
+
+${BRAND_ASK_RULES}
 
 ${WIN_RULES}
 

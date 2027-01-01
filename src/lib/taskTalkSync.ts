@@ -5,6 +5,8 @@
  * Also used for mails a brand sends to info@ (taskMailSync.ts): those can move the brand's tasks.
  */
 import { correctionLine } from '@/lib/teamScope';
+import { acceptBrandAsks } from '@/lib/brandAsks';
+import { makeAskTask } from '@/lib/brandAsksServer';
 import { saveWins } from '@/lib/winCaptureServer';
 import { dueFor } from '@/lib/taskTimelineServer';
 import { finishStamp } from '@/lib/taskFinish';
@@ -162,7 +164,9 @@ export async function progressFromTalk(ctx: TalkContext, a: {
   const open = ownerIds.length ? await prisma.task.findMany({ where: { ...LIVE, status: { in: OPEN as never[] }, assigneeId: { in: ownerIds } }, select: { assigneeId: true, title: true }, take: 500 }) : [];
   const openTitles = new Map<string, string[]>();
   for (const t of open) if (t.assigneeId) openTitles.set(t.assigneeId, [...(openTitles.get(t.assigneeId) ?? []), t.title]);
+  const taken: string[] = [];
   for (const n of acceptNewTasks(input, { team: ctx.team, brands: ctx.clients.map((c) => c.name), mailText: text, openTitles })) {
+    taken.push(n.evidence);
     const client = (n.brand && ctx.clients.find((c) => c.name === n.brand)) || (a.clientId && ctx.clients.find((c) => c.id === a.clientId)) || ctx.internal;
     if (!client) continue;
     const line = lineOf(n.evidence, a.lines);
@@ -184,6 +188,16 @@ export async function progressFromTalk(ctx: TalkContext, a: {
     await createTaskHistory({ taskId: task.id, actorId: reporterId, action: 'TASK_CREATED', metadata: { title: n.title, itemType: 'TASK', source: a.source, ref: a.ref, place: a.place } }, prisma);
     if (n.ownerId !== line?.userId) await createNotification(n.ownerId, 'TASK_ASSIGNED', `New task from ${a.source === 'WHATSAPP' ? 'WhatsApp' : a.source === 'CHAT' ? 'Desk chat' : 'a mail'}${client.id !== ctx.internal?.id ? ` · ${client.name}` : ''}`, n.title, `/tasks?task=${task.id}`);
     out.created++; out.newTasks.push({ humanId: task.humanId, title: n.title });
+  }
+  // What the brand asked in its WhatsApp group with nobody named, and its questions about where things stand: to the KAM.
+  // (A brand's mail already gets a "Reply:" task.)
+  const asker = a.source === 'WHATSAPP' && a.clientId ? ctx.clients.find((c) => c.id === a.clientId) : null;
+  const kamId = asker ? ctx.rules.find((r) => r.clientId === asker.id)?.kamId ?? asker.accountLeadId : null;
+  if (asker && kamId && ctx.team.some((p) => p.id === kamId)) {
+    for (const ask of acceptBrandAsks(input, { lines: a.lines, taskIds: tasks.map((t) => t.id), takenEvidence: taken })) {
+      const made = await makeAskTask({ client: asker, kamId, kind: ask.kind, title: ask.title, by: ask.by, place: a.place, words: ask.evidence, aboutTaskId: ask.aboutTaskId, source: 'WHATSAPP', ref: a.ref });
+      if (made) { out.created++; out.newTasks.push({ humanId: made.humanId, title: made.title }); }
+    }
   }
   return out;
 }
