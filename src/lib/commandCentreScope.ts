@@ -1,4 +1,6 @@
 /** Which Command Centre brands a set of client names covers. No database here, so it can be tested on its own. See commandCentreAccess.ts. */
+import { isPrivateBrand } from '@/lib/marketDashboard';
+
 export type Scope = { all: true } | { all: false; names: string[] };
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -19,5 +21,6 @@ export function slugMatches(slug: string, names: string[]): boolean {
   return names.some((n) => whole.startsWith(n) || words.includes(n) || (ALSO[whole] ?? []).includes(n));
 }
 
-export const canSee = (scope: Scope, slug: string) => scope.all || slugMatches(slug, scope.names);
+/** A private page's brand (HAMMER) is nobody's here, whatever they otherwise see: it has its own address and its own list of people. */
+export const canSee = (scope: Scope, slug: string) => !isPrivateBrand(slug) && (scope.all || slugMatches(slug, scope.names));
 

@@ -21,7 +21,8 @@ export const MARKET: Record<string, { label: string; /** every platform the bran
   /** one page for several accounts: per platform, the name its daily files are saved under (`<name>_delta_<date>.json`) */ sources?: Record<string, string>;
   /** the title of the page named in `layout`, when that page is not a brand in this list */ layoutLabel?: string;
   /** the word under a platform's logo on this page, where it differs from the usual one */ captions?: Record<string, string>;
-  /** its platforms are accounts of one marketplace: the bar says "All accounts" */ accounts?: boolean }> = {
+  /** its platforms are accounts of one marketplace: the bar says "All accounts" */ accounts?: boolean;
+  /** a private page: only these people (employee ids) may open it, whatever their role. It is no client's page, and it is left out of every list of brands (see isPrivateBrand) */ onlyFor?: string[] }> = {
   arabgraph: { label: 'Arabgraph', platforms: ['Amazon.ae', 'Noon'] },
   brita: { label: 'Brita', platforms: ['Amazon.in', 'Flipkart'] },
   'bsy-noni': { label: 'BSY Noni', platforms: ['Amazon.com'] },
@@ -43,6 +44,11 @@ export const MARKET: Record<string, { label: string; /** every platform the bran
     sources: { 'Amazon.in': 'salpido-seller', 'Amazon (Cocoblu)': 'salpido-cocoblu', 'Amazon (Clicktech)': 'salpido-clicktech', 'Amazon (Etrade)': 'salpido-etrade' } },
   'salpido-uae': { label: 'Salpido UAE', platforms: ['Amazon.ae', 'Noon'], accounts: true, region: 'UAE' },
   sahyapure: { label: 'Sahyapure', platforms: ['Amazon.in', 'Flipkart', 'Blinkit'], flipkart: 'Sahyapure_Flipkart_' },
+  // HAMMER: dashboard only, no client record, and only Vineeth and Prejith Narayan may open it (Vineeth, 1 Jan 2027).
+  // Its daily files are `hammer_delta_<date>.json` (and `…_kam.json`), each row naming its platform. The Amazon vendor
+  // accounts are one tile until their names are known. The page is made from Sahyapure's, emptied.
+  hammer: { label: 'HAMMER', platforms: ['Amazon Vendor (1P)', 'Flipkart', 'Blinkit', 'Zepto', 'Swiggy Instamart'], captions: { 'Amazon Vendor (1P)': 'Vendor accounts' },
+    layout: 'sahyapure', kam: 'Vineeth', currency: 'INR', logo: '/client-logos/hammer.webp', onlyFor: ['cmx9vaffz0000qt851pq2qa1v', 'cmxfm3hf80001iz2wm4l2cweo'] },
   'shrikrishna-sweets': { label: 'Shrikrishna Sweets', platforms: ['Blinkit', 'Flipkart Minutes', 'First Club'], blinkit: 'Srikrishna_Sweets_Blinkit_', layout: 'sahyapure', kam: 'Vineeth', logo: '/client-logos/shrikrishna-sweets.webp' },
 };
 
@@ -52,9 +58,16 @@ const PLATFORM_LOGO: Record<string, { logo: string; caption?: string }> = {
   'Amazon Vendor (1P)': { logo: 'amazon-in.webp', caption: 'Vendor (1P)' }, 'Amazon (Cocoblu)': { logo: 'amazon-in.webp', caption: 'Cocoblu' },
   'Amazon (Clicktech)': { logo: 'amazon-in.webp', caption: 'Clicktech' }, 'Amazon (Etrade)': { logo: 'amazon-in.webp', caption: 'Etrade' },
   Noon: { logo: 'noon.webp' }, Flipkart: { logo: 'flipkart.webp' }, 'Flipkart Minutes': { logo: 'flipkart.webp', caption: 'Minutes' }, Blinkit: { logo: 'blinkit.webp' },
-  'Swiggy Instamart': { logo: 'swiggy-instamart.webp' }, BigBasket: { logo: 'bigbasket.webp' }, Meesho: { logo: 'meesho.webp' }, 'First Club': { logo: 'first-club.webp' },
+  'Swiggy Instamart': { logo: 'swiggy-instamart.webp' }, Zepto: { logo: 'zepto.webp' }, BigBasket: { logo: 'bigbasket.webp' }, Meesho: { logo: 'meesho.webp' }, 'First Club': { logo: 'first-club.webp' },
 };
 export const platformLogo = (name: string) => PLATFORM_LOGO[name] ? { ...PLATFORM_LOGO[name], logo: `/platform-logos/${PLATFORM_LOGO[name].logo}` } : null;
+/** Is this the name of a private page, or of one of its daily files' brands ("hammer", "hammer-flipkart")? Such a brand is shown in no list. */
+export const isPrivateBrand = (slug: string) => Object.entries(MARKET).some(([k, m]) => !!m.onlyFor && (slug === k || slug.startsWith(`${k}-`)));
+/** May this person open this private page? Only the people it names: being an admin is not enough. */
+export const mayOpenPrivate = (slug: string, userId: string | null | undefined) => !!userId && Object.hasOwn(MARKET, slug) && !!MARKET[slug].onlyFor?.includes(userId);
+/** The private pages this person may open, for their menu. */
+export const privatePagesFor = (userId: string | null | undefined) => Object.keys(MARKET).filter((slug) => mayOpenPrivate(slug, userId)).map((slug) => ({ slug, label: MARKET[slug].label, href: `${PRIVATE_PATH}${slug}` }));
+export const PRIVATE_PATH = '/api/brand-dashboard/';
 /** The Drive file holding a brand's built page. */
 export const pageFileName = (slug: string) => `${slug}_marketplace_dashboard.html`;
 export const MARKET_KEY = 'market-';

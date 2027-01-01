@@ -19,7 +19,7 @@ export async function GET() {
   if (user.role !== 'ADMIN') return NextResponse.json({ error: 'Only an admin can see this.' }, { status: 403 });
   if (!commandCentreAccount()) return NextResponse.json({ error: 'The Command Centre is not connected to Google Drive yet.' }, { status: 503 });
   const saved = await marketPagesOnDrive();
-  return NextResponse.json({ brands: Object.entries(MARKET).map(([slug, m]) => ({ slug, label: m.label, source: m.flipkart ? 'Flipkart reports on Drive' : m.blinkit ? 'Blinkit reports on Drive' : 'Daily files (engine)', automatic: !!m.layout, saved: saved[slug] ?? null })) });
+  return NextResponse.json({ brands: Object.entries(MARKET).filter(([, m]) => !m.onlyFor || m.onlyFor.includes(user.id)).map(([slug, m]) => ({ slug, label: m.label, source: m.flipkart ? 'Flipkart reports on Drive' : m.blinkit ? 'Blinkit reports on Drive' : 'Daily files (engine)', automatic: !!m.layout, saved: saved[slug] ?? null })) });
 }
 
 export async function POST(req: NextRequest) {
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
   const form = await req.formData().catch(() => null);
   const slug = String(form?.get('slug') ?? '');
   const file = form?.get('file');
-  if (!Object.hasOwn(MARKET, slug)) return NextResponse.json({ error: 'Pick a brand.' }, { status: 400 });
+  if (!Object.hasOwn(MARKET, slug) || (MARKET[slug].onlyFor && !MARKET[slug].onlyFor.includes(user.id))) return NextResponse.json({ error: 'Pick a brand.' }, { status: 400 });
   if (!(file instanceof Blob) || file.size === 0) return NextResponse.json({ error: 'Choose the page file (.html).' }, { status: 400 });
   if (file.size > 20 * 1024 * 1024) return NextResponse.json({ error: 'That file is too large for a dashboard page.' }, { status: 400 });
   const raw = await file.text();

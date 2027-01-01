@@ -13,6 +13,8 @@ interface SidebarItemProps {
   onClick?:  () => void;
   /** Longer matches win, so /attendance/team does not also light up /attendance. */
   exact?:    boolean;
+  /** A whole page of its own (a full dashboard): opens in a new tab, as a plain link. */
+  newTab?:   boolean;
 }
 
 /** Whether `href` is the section the user is in (the most specific nav item wins). */
@@ -22,7 +24,7 @@ export function isActivePath(pathname: string | null, href: string, exact = fals
   return !exact && href !== '/dashboard' && pathname.startsWith(href + '/');
 }
 
-export function SidebarItem({ href, label, icon: Icon, collapsed, onClick, exact }: SidebarItemProps) {
+export function SidebarItem({ href, label, icon: Icon, collapsed, onClick, exact, newTab }: SidebarItemProps) {
   const pathname = usePathname();
   const active = isActivePath(pathname, href, exact);
 
@@ -30,6 +32,7 @@ export function SidebarItem({ href, label, icon: Icon, collapsed, onClick, exact
     <Link
       href={href}
       onClick={onClick}
+      {...(newTab ? { target: '_blank', rel: 'noopener', prefetch: false } : {})}
       aria-current={active ? 'page' : undefined}
       title={collapsed ? label : undefined}
       className={cn(

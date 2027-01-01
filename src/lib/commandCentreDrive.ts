@@ -17,7 +17,7 @@ import { readStockFile, type StockFile } from '@/lib/productActions';
 import { BOAT_DATA_FILE, BOAT_PAGE_FILE, boatDeltas, type BoatPayload } from '@/lib/commandCentreBoat';
 import { istDayKey } from '@/lib/recurringSchedule';
 import * as XLSX from 'xlsx';
-import { MARKET, blankPageFor, buildPage, deltaFile, lastDay, pageFileName, splitPage, stockTabs, type Tabs } from '@/lib/marketDashboard';
+import { MARKET, isPrivateBrand, blankPageFor, buildPage, deltaFile, lastDay, pageFileName, splitPage, stockTabs, type Tabs } from '@/lib/marketDashboard';
 import { flipkartTabs, rawFile, widenToCells, type Parsed } from '@/lib/flipkartRaw';
 import { bbFile, bigbasketTabs, type BbParsed } from '@/lib/bigbasketRaw';
 import { GRN_TO_EXPIRY, blinkitTabs, shelfLife, withQuickCommerce, withStockAge, type BlinkitParsed } from '@/lib/blinkitRaw';
@@ -161,7 +161,8 @@ let cache: Raw | null = null;
 async function loadRows(today: string, weeks: number, fresh: boolean): Promise<Raw> {
   if (!fresh && cache && cache.today === today && cache.weeks >= weeks && Date.now() - cache.at < CACHE_MS) return cache;
   const groups = new Map<string, Found[]>();
-  for (const f of await listFiles(weeks * 7 + 10)) { if (IN_ANOTHER_BRAND.has(f.brand)) continue; const k = `${f.brand}|${f.kind}`; if (!groups.has(k)) groups.set(k, []); groups.get(k)!.push(f); }
+  for (const f of await listFiles(weeks * 7 + 10)) { if (IN_ANOTHER_BRAND.has(f.brand) || isPrivateBrand(f.brand)) continue;   // a private page's files are read only for that page
+    const k = `${f.brand}|${f.kind}`; if (!groups.has(k)) groups.set(k, []); groups.get(k)!.push(f); }
   // one run date a week per brand, and every copy saved for that run date (at most 4, newest first)
   const wanted = [...groups.values()].flatMap((g) => {
     const dates = new Set(pickWeekly([...new Map(g.map((f) => [f.runDate, f])).values()], weeks).map((f) => f.runDate));
@@ -532,9 +533,10 @@ async function deltaTabs(slug: string, since: string): Promise<{ files: Tabs[]; 
 /**
  * A brand's full Marketplace Dashboard, ready to send to its own client (see marketDashboard.ts).
  * The built page is the copy saved on Drive (`<slug>_marketplace_dashboard.html`); the daily files saved since are
- * laid over it here, on the server. Null when no page has been saved for the brand.
+ * laid over it here, on the server. Null when no page has been saved for the brand. `emptyOk`: a page made from
+ * another brand's is sent even before its first daily file, every platform reading "Not started".
  */
-export async function loadMarketDashboard(slug: string, fresh = false): Promise<{ html: string; saved: string } | null> {
+export async function loadMarketDashboard(slug: string, fresh = false, emptyOk = false): Promise<{ html: string; saved: string } | null> {
   const m = Object.hasOwn(MARKET, slug) ? MARKET[slug] : null;
   if (!m) return null;
   const hit = marketPages.get(slug);
@@ -613,7 +615,7 @@ export async function loadMarketDashboard(slug: string, fresh = false): Promise<
   // a page made from another brand's has no history of its own: every daily file kept on Drive is read (the newest 240)
   const since = !own ? new Date(Date.now() - 400 * 864e5).toISOString() : from > floor ? from : floor;
   const [{ files: deltas, newest: dNewest }, bb, stock] = await Promise.all([deltaTabs(slug, since), m.bigbasket ? bigbasketData(m.bigbasket) : null, !own ? loadStockFiles().then((s) => s.get(slug)?.now ?? null).catch(() => null) : null]);
-  if (!own && !deltas.length) return null;   // no figures yet: "being prepared", not an empty page
+  if (!own && !deltas.length && !emptyOk) return null;   // no figures yet: "being prepared", not an empty page
   // BigBasket rows go last, so for their days they take the place of any BigBasket rows in the page or the daily files
   const files = [...deltas, ...(bb && Object.keys(bb.daily).length ? [bb.daily] : [])];
   const newest = [dNewest, bb?.newest].filter((x): x is string => !!x).sort().pop();

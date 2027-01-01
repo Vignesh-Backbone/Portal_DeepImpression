@@ -35,7 +35,7 @@ import { useFinanceAccess } from '@/components/finance/AccessGate';
 
 // ── Nav structure ─────────────────────────────────────────────────────────────
 
-interface NavItem { label: string; href: string; icon: LucideIcon; exact?: boolean; module?: 'sales' | 'finance' | 'agreements' | 'activity' }
+interface NavItem { label: string; href: string; icon: LucideIcon; exact?: boolean; newTab?: boolean; module?: 'sales' | 'finance' | 'agreements' | 'activity' }
 interface NavGroup { key: string; label: string; items: NavItem[]; adminOnly?: boolean }
 
 const NAV_GROUPS: NavGroup[] = [
@@ -177,6 +177,16 @@ export function Sidebar() {
   const [hasEmployeeReports, setHasEmployeeReports] = useState(false);
   const [hasCommandCentre, setHasCommandCentre] = useState(false);
   const [hasWms, setHasWms] = useState(false);
+  const [privatePages, setPrivatePages] = useState<{ label: string; href: string }[]>([]);
+
+  // private brand pages: asked of the server, so their names reach only the people who may open them
+  const userId = session?.user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    fetch('/api/brand-dashboard').then((r) => r.json()).then((j) => { if (!cancelled && Array.isArray(j.data)) setPrivatePages(j.data); }).catch(() => { /* silent */ });
+    return () => { cancelled = true; };
+  }, [userId]);
 
   useEffect(() => {
     if (isAdmin || !session?.user) return;
@@ -213,6 +223,8 @@ export function Sidebar() {
           // Everyone's tasks, apart from their own board: Vineeth, Arun, Anju and Waseem
           ...g.items.flatMap((i) => (i.href === '/tasks' && seesTeamTasks(user) ? [i, { label: 'Team Tasks', href: '/tasks/team', icon: Users }] : [i])),
           ...(isAdmin || hasCommandCentre ? [{ label: 'My Brands', href: '/my-brands', icon: Target }, { label: 'Planning', href: '/planning', icon: CalendarRange }, { label: 'Client dashboards', href: '/client-dashboards', icon: Eye }] : []),
+          // a private brand page (HAMMER): only for the people it names
+          ...privatePages.map((p) => ({ label: `${p.label} dashboard`, href: p.href, icon: Eye, newTab: true })),
           ...(isAdmin || hasWms ? [{ label: 'Warehouse', href: '/wms', icon: Warehouse }] : []),
           // Retail partner POs (RK World): the same people as the warehouse (admins and Operations)
           ...(isAdmin || hasWms ? [{ label: 'Retail', href: '/retail', icon: Truck }] : []),

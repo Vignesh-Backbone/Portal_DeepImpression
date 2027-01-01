@@ -11,7 +11,8 @@ export function byRegion<T extends { region?: string }>(list: T[]): { region: st
 
 /** The full dashboards a client may open: those whose brand carries the client's name or one of its brand names. */
 export function dashboardsFor(names: string[]): { key: string; label: string; about?: string; region?: string }[] {
-  const market = Object.keys(MARKET).filter((slug) => slugMatches(slug, names));
+  // a private page is no client's: a client that happens to share its name does not get it
+  const market = Object.keys(MARKET).filter((slug) => !MARKET[slug].onlyFor && slugMatches(slug, names));
   return [
     // a client with several brand pages sees which is which
     ...market.map((slug) => ({ key: MARKET_KEY + slug, label: market.length > 1 ? `${MARKET_LABEL} · ${MARKET[slug].label}` : MARKET_LABEL, about: MARKET_ABOUT, ...(MARKET[slug].region ? { region: MARKET[slug].region } : {}) })),
@@ -20,7 +21,7 @@ export function dashboardsFor(names: string[]): { key: string; label: string; ab
 }
 
 /** Does the client sell to Flipkart Minutes on purchase orders? Its logins then get the Orders page even before the first PO. */
-export const sellsOnPos = (names: string[]) => Object.keys(MARKET).some((slug) => slugMatches(slug, names) && MARKET[slug].platforms.includes('Flipkart Minutes'));
+export const sellsOnPos = (names: string[]) => Object.keys(MARKET).some((slug) => !MARKET[slug].onlyFor && slugMatches(slug, names) && MARKET[slug].platforms.includes('Flipkart Minutes'));
 
 /** The country a brand's daily figures are for, from their currency. */
 const CURRENCY_REGION: Record<string, string> = { INR: 'India', AED: 'UAE', SAR: 'KSA' };

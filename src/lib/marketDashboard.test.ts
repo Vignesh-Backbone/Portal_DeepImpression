@@ -175,3 +175,36 @@ describe('a page made from another brand\'s names itself in the browser tab', ()
     expect(made).not.toContain('Cocoblu Dashboard');
   });
 });
+
+describe('private pages (HAMMER)', () => {
+  const VINEETH = 'cmx9vaffz0000qt851pq2qa1v', PREJITH = 'cmxfm3hf80001iz2wm4l2cweo', ANJU = 'c493nlazeaubf233ra73l5a5o';
+  it('opens only for the people it names', async () => {
+    const { mayOpenPrivate, privatePagesFor } = await import('@/lib/marketDashboard');
+    expect(mayOpenPrivate('hammer', VINEETH)).toBe(true);
+    expect(mayOpenPrivate('hammer', PREJITH)).toBe(true);
+    expect(mayOpenPrivate('hammer', ANJU)).toBe(false);
+    expect(mayOpenPrivate('hammer', null)).toBe(false);
+    expect(mayOpenPrivate('sahyapure', VINEETH)).toBe(false);   // not a private page: it has no address here
+    expect(privatePagesFor(PREJITH)).toEqual([{ slug: 'hammer', label: 'HAMMER', href: '/api/brand-dashboard/hammer' }]);
+    expect(privatePagesFor(ANJU)).toEqual([]);
+  });
+  it('is in no list of brands, even for someone who sees every brand', async () => {
+    const { isPrivateBrand } = await import('@/lib/marketDashboard');
+    const { canSee } = await import('@/lib/commandCentreScope');
+    const { dashboardsFor, sellsOnPos } = await import('@/lib/clientPortal/dashboards');
+    expect(isPrivateBrand('hammer')).toBe(true);
+    expect(isPrivateBrand('hammer-flipkart')).toBe(true);
+    expect(isPrivateBrand('hammerhead')).toBe(false);
+    expect(isPrivateBrand('sahyapure')).toBe(false);
+    expect(canSee({ all: true }, 'hammer')).toBe(false);
+    expect(canSee({ all: false, names: ['hammer'] }, 'hammer')).toBe(false);
+    expect(canSee({ all: true }, 'sahyapure')).toBe(true);
+    expect(dashboardsFor(['hammer'])).toEqual([]);   // a client that shares the name does not get the page
+    expect(sellsOnPos(['hammer'])).toBe(false);
+  });
+  it('has a tile for each platform, with a logo', async () => {
+    const { MARKET, platformLogo } = await import('@/lib/marketDashboard');
+    expect(MARKET.hammer.platforms).toEqual(['Amazon Vendor (1P)', 'Flipkart', 'Blinkit', 'Zepto', 'Swiggy Instamart']);
+    for (const p of MARKET.hammer.platforms) expect(platformLogo(p)?.logo).toMatch(/^\/platform-logos\/.+\.webp$/);
+  });
+});
