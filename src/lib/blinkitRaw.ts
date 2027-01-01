@@ -30,14 +30,23 @@ const feeder = (v: unknown) => String(v ?? '').trim().replace(/\s*-\s*Feeder War
 export const stockKey = (sku: unknown, warehouse: unknown): string => { const a = String(sku ?? '').trim().replace(/\.0+$/, ''), b = feeder(warehouse).toLowerCase(); return a && b ? `${a}|${b}` : ''; };
 
 /**
+ * Days from the GRN date to the expiry, for products whose figure Vineeth has given: it stands until the brand's
+ * shelf-life file on Drive names the product. Fresh Mysurpa (Shrikrishna Sweets): 12 days of shelf life, 11 of them
+ * left at the GRN (Vineeth, 1 Jan 2027).
+ */
+export const GRN_TO_EXPIRY: ReadonlyMap<string, number> = new Map([['10352043', 11]]);
+
+/**
  * The shelf-life file the team keeps beside the reports (<Brand>_Blinkit_Shelf_Life.csv): a line per product with its
- * Blinkit item id and the shelf life in days. Lines without a whole number of days above zero are left out.
+ * Blinkit item id and the shelf life in days. Lines without a whole number of days above zero are left out. The days
+ * are counted from the GRN date: a column named for the GRN (`days_from_grn`) is used when the file has one, as a
+ * product has usually lost a day or more of its shelf life by the time it is received.
  */
 export function shelfLife(rows: Record<string, unknown>[]): Map<string, number> {
   const out = new Map<string, number>();
   for (const r of rows) {
     const cell = (re: RegExp) => { const k = Object.keys(r).find((h) => re.test(h.trim())); return k ? r[k] : null; };
-    const sku = String(cell(/^item[_ ]?id$/i) ?? cell(/^sku$/i) ?? '').trim().replace(/\.0+$/, ''), days = Number(String(cell(/shelf/i) ?? '').replace(/[^0-9.]/g, ''));
+    const sku = String(cell(/^item[_ ]?id$/i) ?? cell(/^sku$/i) ?? '').trim().replace(/\.0+$/, ''), days = Number(String(cell(/grn/i) ?? cell(/shelf/i) ?? '').replace(/[^0-9.]/g, ''));
     if (sku && Number.isFinite(days) && days >= 1 && days <= 3650) out.set(sku, Math.round(days));
   }
   return out;
@@ -220,8 +229,8 @@ function draw(){if(!RAW)return;var b=(META.brand||'brand').replace(/\\s+/g,'_');
    return '<tr><td class="t w" style="vertical-align:top"><b>'+e(p.product)+'</b></td><td class="t" style="vertical-align:top;white-space:nowrap">'+(p.live.length?'<b>'+p.live.length+' of '+p.at.length+'</b> warehouses<div style="font-size:12px;opacity:.7">'+e(lc.join(', '))+'</div>':'<span class="tag b">Not live anywhere</span>')+'</td><td class="t" style="white-space:normal;min-width:320px">'+where+'</td><td style="vertical-align:top">'+num(p.frontend)+'</td><td style="vertical-align:top">'+num(p.backend)+'</td><td style="vertical-align:top"><b>'+num(p.total)+'</b></td>'+(aged?'<td class="t" style="vertical-align:top;white-space:nowrap">'+first(p)+'</td>':'')+'</tr>';}).join('');
   document.getElementById('tFeed').innerHTML='<thead><tr><th class="t">Product</th><th class="t">Live in</th><th class="t">Warehouses and units</th><th>Dark stores</th><th>Feeder warehouse</th><th>Total</th>'+(aged?'<th class="t">Earliest est. expiry</th>':'')+'</tr></thead><tbody>'+rows+'</tbody><tfoot><tr><td class="t"><b>Total</b></td><td class="t">'+L.length+' product'+(L.length===1?'':'s')+'</td><td></td><td><b>'+num(tf)+'</b></td><td><b>'+num(tb)+'</b></td><td><b>'+num(tb+tf)+'</b></td>'+(aged?'<td></td>':'')+'</tr></tfoot>';
   var nw=Object.keys(W).length,nc=cities(Object.keys(W).map(function(w){return{city:W[w]};})).length,dead=L.filter(function(p){return !p.live.length;}).length;
-  document.getElementById('tFeedHint').textContent='Stock on '+dfull(String(feed[0].date))+' (does not follow the dates) · '+L.length+' product'+(L.length===1?'':'s')+' across '+nw+' feeder warehouse'+(nw===1?'':'s')+' in '+nc+' cit'+(nc===1?'y':'ies')+' · green: in dark stores, amber: in the feeder warehouse only'+(dead?' · '+dead+' not live anywhere':'')+(aged?' · expiry is an estimate: last GRN date plus shelf life, red outline when 7 days or less':'');
-  var fc=[{k:'product',label:'Product'},{k:'city',label:'City'},{k:'warehouse',label:'Warehouse'},{k:'backend',label:'Feeder warehouse'},{k:'frontend',label:'Dark stores'},{k:'total',label:'Total'},{k:'status',label:'Status'}].concat(aged?[{k:'received',label:'Last received (GRN)'},{k:'shelf_days',label:'Shelf life (days)'},{k:'est_expiry',label:'Estimated expiry'},{k:'days_left',label:'Days left'}]:[]);
+  document.getElementById('tFeedHint').textContent='Stock on '+dfull(String(feed[0].date))+' (does not follow the dates) · '+L.length+' product'+(L.length===1?'':'s')+' across '+nw+' feeder warehouse'+(nw===1?'':'s')+' in '+nc+' cit'+(nc===1?'y':'ies')+' · green: in dark stores, amber: in the feeder warehouse only'+(dead?' · '+dead+' not live anywhere':'')+(aged?' · expiry is an estimate: last GRN date plus the shelf life left at the GRN, red outline when 7 days or less':'');
+  var fc=[{k:'product',label:'Product'},{k:'city',label:'City'},{k:'warehouse',label:'Warehouse'},{k:'backend',label:'Feeder warehouse'},{k:'frontend',label:'Dark stores'},{k:'total',label:'Total'},{k:'status',label:'Status'}].concat(aged?[{k:'received',label:'Last received (GRN)'},{k:'shelf_days',label:'Days from GRN to expiry'},{k:'est_expiry',label:'Estimated expiry'},{k:'days_left',label:'Days left'}]:[]);
   document.getElementById('csvFeed').onclick=function(){csv(b+'_stock_by_product_and_warehouse_'+feed[0].date+'.csv',fc,lines.sort(function(x,y){return String(x.product).localeCompare(String(y.product))||y.total-x.total;}));};}
 }
 var r0=render;render=function(){var o=r0.apply(this,arguments);try{draw();}catch(e){console.error(e);}return o;};
