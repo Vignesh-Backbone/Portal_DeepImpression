@@ -25,15 +25,21 @@ export function rawFile(prefix: string, name: string): RawFile | null {
   const m = /^(Sales|Ads|Inventory)_(?:[A-Za-z]+_)*(.+?)(?:\.(?:xlsx?|csv))?$/i.exec(name.slice(prefix.length));
   if (!m) return null;
   const kind = m[1].toLowerCase() as RawFile['kind'];
-  // 10-Dec-2026 · 06-07-Dec-2026 · 30-Nov-02-Dec-2026 · Oct-2026
+  // 10-Dec-2026 · 06-07-Dec-2026 · 30-Nov-02-Dec-2026 · Oct-2026 · Oct-Dec-2026
   const one = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/.exec(m[2]);
   const sameMonth = /^(\d{1,2})-(\d{1,2})-([A-Za-z]{3})-(\d{4})$/.exec(m[2]);
   const twoMonths = /^(\d{1,2})-([A-Za-z]{3})-(\d{1,2})-([A-Za-z]{3})-(\d{4})$/.exec(m[2]);
   const iso = (d: string, mon: string, y: string) => (MONTHS[mon.toLowerCase()] ? `${y}-${MONTHS[mon.toLowerCase()]}-${pad(d)}` : '');
   // a whole month: Oct-2026
   const month = /^([A-Za-z]{3})-(\d{4})$/.exec(m[2]);
+  // several whole months: Oct-Dec-2026 (a range across the new year starts in the year before)
+  const months = /^([A-Za-z]{3})-([A-Za-z]{3})-(\d{4})$/.exec(m[2]);
   let from = '', to = '';
-  if (month && MONTHS[month[1].toLowerCase()]) { from = iso('1', month[1], month[2]); to = iso(String(new Date(Date.UTC(Number(month[2]), Number(MONTHS[month[1].toLowerCase()]), 0)).getUTCDate()), month[1], month[2]); }
+  if (months && MONTHS[months[1].toLowerCase()] && MONTHS[months[2].toLowerCase()]) {
+    const y = Number(months[3]) - (MONTHS[months[1].toLowerCase()] > MONTHS[months[2].toLowerCase()] ? 1 : 0);
+    from = iso('1', months[1], String(y));
+    to = iso(String(new Date(Date.UTC(Number(months[3]), Number(MONTHS[months[2].toLowerCase()]), 0)).getUTCDate()), months[2], months[3]);
+  } else if (month && MONTHS[month[1].toLowerCase()]) { from = iso('1', month[1], month[2]); to = iso(String(new Date(Date.UTC(Number(month[2]), Number(MONTHS[month[1].toLowerCase()]), 0)).getUTCDate()), month[1], month[2]); }
   else if (one) from = to = iso(one[1], one[2], one[3]);
   else if (sameMonth) { from = iso(sameMonth[1], sameMonth[3], sameMonth[4]); to = iso(sameMonth[2], sameMonth[3], sameMonth[4]); }
   else if (twoMonths) {

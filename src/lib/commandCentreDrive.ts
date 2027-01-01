@@ -20,7 +20,7 @@ import * as XLSX from 'xlsx';
 import { MARKET, isPrivateBrand, blankPageFor, buildPage, deltaFile, lastDay, pageFileName, splitPage, stockTabs, type Tabs } from '@/lib/marketDashboard';
 import { flipkartTabs, rawFile, widenToCells, type Parsed } from '@/lib/flipkartRaw';
 import { bbFile, bigbasketTabs, type BbParsed } from '@/lib/bigbasketRaw';
-import { BLINKIT, GRN_TO_EXPIRY, ZEPTO, invoicePrices, zeptoUnpriced, blinkitTabs, isOrderExport, isZeptoSales, isZeptoStock, joinTabs, orderExportRows, shelfLife, stockOnHandRows, withQuickCommerce, withStockAge, zeptoSalesRows, zeptoStockRows, type BlinkitParsed } from '@/lib/blinkitRaw';
+import { BLINKIT, GRN_TO_EXPIRY, ZEPTO, zeptoAdsSheets, invoicePrices, zeptoUnpriced, blinkitTabs, isOrderExport, isZeptoSales, isZeptoStock, joinTabs, orderExportRows, shelfLife, stockOnHandRows, withQuickCommerce, withStockAge, zeptoSalesRows, zeptoStockRows, type BlinkitParsed } from '@/lib/blinkitRaw';
 import { COCOBLU, cocobluDays, cocobluFile, cocobluTabs, vendorValues, type CocobluBook } from '@/lib/cocobluRaw';
 import { accountsTabs } from '@/lib/accountsPage';
 import { SKU_HEAD, daysOfFiles, loadSpFeeds, loadSpStock, overlayRows, pnlTab, recordsOf, toTab, type SpFeed } from '@/lib/amazon/sp/brandFeed';
@@ -477,7 +477,8 @@ async function blinkitData(prefix: string, portal: string = BLINKIT, basis: 'bil
   parsed.ads = (await inBatches(adFiles, 3, async (f) => {
     try {
       const wb = XLSX.read(await bytes(f.id, f.mimeType), /\.csv$/i.test(f.name) ? { type: 'buffer', raw: true } : { type: 'buffer', cellDates: false });
-      return { file: f.file!, sheets: wb.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, defval: null, raw: true }) })) };
+      const sheets = wb.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, defval: null, raw: true }) }));
+      return { file: f.file!, sheets: portal === ZEPTO ? zeptoAdsSheets(sheets) : sheets };
     } catch (e) { console.error('blinkit ads file', f.name, (e as Error).message); return null; }
   })).filter((x): x is NonNullable<typeof x> => !!x);
   // a sales file that cannot be read is an error, not a gap: a page with days quietly missing would mislead

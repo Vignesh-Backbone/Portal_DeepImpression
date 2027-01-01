@@ -252,15 +252,31 @@ export function blinkitSales(files: BlinkitFile[]): Sale[] {
   return [...byDay.keys()].sort().flatMap((d) => byDay.get(d)!);
 }
 
+/**
+ * Zepto's ads report ("Brand metrics": Date, BrandID, BrandName, Spends) gives only what the brand spent each day: no
+ * campaigns, views, clicks or sales. Its sheets come back as one "campaign" per day, so the rest of this file reads
+ * them like Blinkit's. Zepto's wallet statement ("Transaction logs") and any other sheet is left out.
+ */
+export function zeptoAdsSheets(sheets: { name: string; rows: unknown[][] }[]): { name: string; rows: unknown[][] }[] {
+  const out: unknown[][] = [['Date', 'Campaign Name', 'Spend']];
+  for (const sh of sheets) {
+    const at = sh.rows.findIndex((r) => Array.isArray(r) && r.some((c) => /^spends?$/i.test(text(c))) && r.some((c) => /^date$/i.test(text(c))));
+    if (at < 0) continue;
+    const head = sh.rows[at].map((c) => text(c).toLowerCase()), d = head.indexOf('date'), s = head.findIndex((h) => /^spends?$/.test(h));
+    for (const r of sh.rows.slice(at + 1)) if (Array.isArray(r) && dayOf(r[d]) && num(r[s]) > 0) out.push([r[d], 'All campaigns', num(r[s])]);
+  }
+  return out.length > 1 ? [{ name: 'ads', rows: out }] : [];
+}
+
 interface Ad { date: string; type: string; campaign: string; views: number; clicks: number; spend: number; sales: number; units: number }
-const adType = (sheet: string) => `Blinkit ${sheet.replace(/_/g, ' ').trim().toLowerCase()}`;
+const adType = (sheet: string, portal: string = BLINKIT) => `${portal} ${sheet.replace(/_/g, ' ').trim().toLowerCase()}`;
 
 /**
  * Every ad line once. Blinkit does not split a campaign's spend by product, so a line is a campaign on a day. Spend is
  * "Estimated Budget Consumed"; sales are direct plus indirect. Files overlap like the sales files, so a day is taken
  * whole from the file that runs furthest. A sheet is read from the row that names its columns.
  */
-export function blinkitAds(files: BlinkitAdsFile[]): Ad[] {
+export function blinkitAds(files: BlinkitAdsFile[], portal: string = BLINKIT): Ad[] {
   const byDay = new Map<string, Ad[]>();
   const ordered = files.map((f, i) => ({ f, i })).sort((a, b) => a.f.file.to.localeCompare(b.f.file.to) || a.i - b.i);
   for (const { f } of ordered) {
@@ -275,7 +291,7 @@ export function blinkitAds(files: BlinkitAdsFile[]): Ad[] {
       for (const r of sh.rows.slice(at + 1)) {
         const date = dayOf(r?.[c.date]), campaign = text(r?.[c.name]);
         if (!date || !campaign) continue;
-        mine.set(date, [...(mine.get(date) ?? []), { date, type: adType(sh.name), campaign, views: cell(r, c.views), clicks: cell(r, c.clicks), spend: cell(r, c.spend), sales: cell(r, c.ds) + cell(r, c.is), units: cell(r, c.dq) + cell(r, c.iq) }]);
+        mine.set(date, [...(mine.get(date) ?? []), { date, type: adType(sh.name, portal), campaign, views: cell(r, c.views), clicks: cell(r, c.clicks), spend: cell(r, c.spend), sales: cell(r, c.ds) + cell(r, c.is), units: cell(r, c.dq) + cell(r, c.iq) }]);
       }
     }
     if (!mine.size) continue;
@@ -322,7 +338,7 @@ export function blinkitTabs(p: BlinkitParsed, portal: string = BLINKIT): { daily
 
   // ads: a line per campaign and day beside the products ("Ads · <campaign>"), and the day's totals per ad type
   const camps = new Map<string, { date: string; sku: string; product: string; spend: number; sales: number }>(), types = new Map<string, Ad>();
-  for (const a of blinkitAds(p.ads ?? [])) {
+  for (const a of blinkitAds(p.ads ?? [], portal)) {
     const sku = `Ads · ${a.campaign}`, k = `${a.date}|${sku}`, c = camps.get(k) ?? { date: a.date, sku, product: `${portal} ads: ${a.campaign}`, spend: 0, sales: 0 };
     c.spend += a.spend; c.sales += a.sales;
     camps.set(k, c);
