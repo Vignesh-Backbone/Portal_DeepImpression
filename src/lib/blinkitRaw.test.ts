@@ -62,7 +62,7 @@ describe('blinkit reports', () => {
     expect(rows.map((r) => r[0])).not.toContain('2026-12-03');
     expect(rows.filter((r) => r[0] === '2026-12-02').map((r) => [r[2], r[9]])).toEqual([['1', 50], ['2', null], ['3', 0]]);
     expect(replace.DB_CityDaily).toHaveLength(4);
-    expect(replace.DB_FeederStock[1]).toEqual(['2026-12-03', 'Blinkit', '1', 'Item 1', 'Chennai C5', 17, 31]);
+    expect(replace.DB_FeederStock[1]).toEqual(['2026-12-03', 'Blinkit', '1', 'Item 1', 'Chennai C5', 17, 31, null]);
   });
 
   it('puts the last GRN day and the shelf life beside each stock line', () => {
@@ -218,3 +218,56 @@ describe('invoice prices (HAMMER on Zepto)', () => {
   });
 });
 
+
+describe('stock by product and location', () => {
+  it('knows what sold at each location in the last 30 days', async () => {
+    const { zeptoStockRows, zeptoSalesRows, blinkitTabs, stockOnHandRows } = await import('./blinkitRaw');
+    const z = (date: string, city: string, units: number) => ({ Date: date, 'SKU Number': 'a', 'SKU Name': 'Cable 1.0 PIECE', EAN: '111', 'SKU Category': 'E', 'SKU Sub Category': 'Cables', City: city, 'Sales (Qty) - Units': units, MRP: 100, 'Gross Merchandise Value': units * 100 });
+    // one city is kept by name (keep = 1: Hapur, which sold most), the other is shown with "Other cities" but still counts for its own stock
+    const sales = zeptoSalesRows([z('01-12-2026', 'PUNE', 9), z('20-12-2026', 'PUNE', 1), z('20-12-2026', 'Hapur', 4), z('01-11-2026', 'Hapur', 50)], 1);
+    const inv = zeptoStockRows([{ City: 'Hapur', 'SKU Name': 'Cable 1.0 PIECE', 'SKU Code': 'a', EAN: '111', Units: 6 }, { City: 'PUNE', 'SKU Name': 'Cable', 'SKU Code': 'a', EAN: '111', Units: 2 }, { City: 'Agra', 'SKU Name': 'Cable', 'SKU Code': 'a', EAN: '111', Units: 3 }]);
+    const t = blinkitTabs({ sales: [{ file: { kind: 'sales', from: '2026-11-01', to: '2026-12-20' }, rows: sales }], inventory: { file: { kind: 'inventory', from: '2027-01-01', to: '2027-01-01' }, rows: inv } }, 'Zepto');
+    expect(t.replace.DB_FeederStock[0]).toEqual(FEEDER_HEAD);
+    // 30 days to the last day with sales (21 Nov to 20 Dec): the sale of 1 Nov is too old; Agra sold nothing
+    expect(t.replace.DB_FeederStock.slice(1).map((r) => [r[4], r[6], r[7]])).toEqual([['Hapur', 6, 4], ['Pune', 2, 10], ['Agra', 3, 0]]);
+    expect(t.replace.DB_CityDaily.slice(1).map((r) => r[3]).sort()).toEqual(['Hapur', 'Hapur', 'Other cities', 'Other cities']);   // Pune sold less, so it is shown with the others
+    // Blinkit's Stock On Hand workbook carries its own figure
+    const soh = stockOnHandRows([['This sheet was generated at 2027-01-01 13:13:03'], [], ['Item ID', 'Item Name', 'Warehouse Facility Name', 'Warehouse', 'In-between', 'Darkstore', 'Last 30 days'], [7, 'Speaker', 'Pune P3', 5, 1, 20, 33]]);
+    expect(soh[0]).toMatchObject({ backend_inv_qty: 6, frontend_inv_qty: 20, sold_30d: 33 });
+    expect(blinkitTabs({ sales: [], inventory: { file: { kind: 'inventory', from: '2027-01-01', to: '2027-01-01' }, rows: soh } }).replace.DB_FeederStock[1]).toEqual(['2027-01-01', 'Blinkit', '7', 'Speaker', 'Pune P3', 6, 20, 33]);
+  });
+
+  it('draws the grid, the list and the filters', async () => {
+    const { STOCK_GRID_JS } = await import('./stockGridJs');
+    expect(STOCK_GRID_JS).not.toMatch(/<\/script/i);
+    const el = new Map<string, Record<string, unknown>>(), get = (id: string) => { if (!el.has(id)) el.set(id, { id, style: {}, dataset: {}, innerHTML: '', textContent: '', value: '' }); return el.get(id)!; };
+    let listed: Record<string, unknown>[] = [];
+    const feed = [
+      { date: '2027-01-01', portal: 'Blinkit', sku: '1', product: 'Cable <b>', warehouse: 'Pune P3', backend: 4, frontend: 60, sold30: 30 },    // 64 / 1 a day: healthy
+      { date: '2027-01-01', portal: 'Blinkit', sku: '1', product: 'Cable <b>', warehouse: 'Goa G2', backend: 9, frontend: 0, sold30: 3 },      // in the warehouse only
+      { date: '2027-01-01', portal: 'Blinkit', sku: '1', product: 'Cable <b>', warehouse: 'Agra A1', backend: 0, frontend: 0, sold30: 12 },    // out of stock
+      { date: '2027-01-01', portal: 'Blinkit', sku: '1', product: 'Cable <b>', warehouse: 'Kochi K1', backend: 0, frontend: 0, sold30: 0 },    // not stocked
+      { date: '2027-01-01', portal: 'Zepto', sku: '9', product: 'Speaker', warehouse: 'Hapur', backend: 0, frontend: 5, sold30: 60 },          // 2.5 days: low
+      { date: '2027-01-01', portal: 'Zepto', sku: '9', product: 'Speaker', warehouse: 'Meerut', backend: 0, frontend: 5, sold30: 0 },          // no sales
+    ];
+    const run = new Function('document', 'n', 'num', 'table', 'csv', 'dfull', 'META', 'feed', `${STOCK_GRID_JS}; var card=stockCard(); SFdraw=function(){drawStock(feed,function(){return true;});}; SFdraw(); return {card:card,SF:SF,draw:SFdraw};`);
+    const out = run({ getElementById: get }, (v: unknown) => Number(v) || 0, (v: unknown) => String(v), (_id: string, _c: unknown, rows: Record<string, unknown>[]) => { listed = rows; return rows; }, () => undefined, (d: string) => d, { brand: 'HAMMER' }, feed);
+    expect(out.card).toContain('Stock by product and location');
+    const grid = () => String(get('sfGrid').innerHTML);
+    expect(get('sfChips').innerHTML).toMatch(/Out of stock · 1.*Low: under 7 days · 1.*In warehouse only · 1.*No sales in 30 days · 1.*Healthy · 1/);
+    expect(grid()).toContain('Cable &lt;b&gt;');
+    expect(grid()).not.toContain('Cable <b>');
+    expect(grid()).toMatch(/Blinkit[\s\S]*1 product[\s\S]*4 locations[\s\S]*Zepto[\s\S]*2 locations/);
+    expect(grid()).toContain('3 days of cover');
+    expect(grid().split('Zepto')[1]).not.toContain('Feeder');   // Zepto has no feeder warehouse figure
+    expect(String(get('tFeedHint').textContent)).toBe('Stock on 2027-01-01 (does not follow the dates) · 2 products · 6 locations');
+    out.SF.status = 'out'; out.draw();
+    expect(grid()).toContain('Agra A1');
+    expect(grid()).not.toContain('Pune P3');
+    expect(grid()).toContain('1 of 3');   // still the product's own count: in dark stores at 1 of the 3 locations that stock or sold it
+    out.SF.status = 'all'; out.SF.view = 'list'; out.draw();
+    expect(listed.map((r) => r.status)).toEqual(['Healthy', 'In warehouse only', 'Out of stock', 'Low: under 7 days', 'No sales in 30 days']);   // "not stocked" is left out
+    out.SF.q = 'hap'; out.draw();
+    expect(listed.map((r) => r.warehouse)).toEqual(['Hapur']);
+  });
+});
