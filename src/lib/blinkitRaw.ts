@@ -12,6 +12,7 @@
  */
 import type { Tabs } from '@/lib/marketDashboard';
 import { ADS_HEAD, KAM_HEAD, PRODUCTS_HEAD, dayOf, num, type RawFile } from '@/lib/flipkartRaw';
+import { STOCK_GRID_JS } from '@/lib/stockGridJs';
 
 export const BLINKIT = 'Blinkit';
 type Cells = Record<string, unknown>;
@@ -21,7 +22,8 @@ export interface BlinkitAdsFile { file: RawFile; /** each sheet as rows of cells
 export interface BlinkitParsed { sales: BlinkitFile[]; inventory: BlinkitFile | null; ads?: BlinkitAdsFile[] }
 
 export const CITY_HEAD = ['date', 'portal', 'sku', 'city', 'units', 'revenue', 'mrp'];
-export const FEEDER_HEAD = ['date', 'portal', 'sku', 'product', 'warehouse', 'backend', 'frontend'];
+/** sold30: the units sold from that location in the last 30 days, where the files say (null when they do not). */
+export const FEEDER_HEAD = ['date', 'portal', 'sku', 'product', 'warehouse', 'backend', 'frontend', 'sold30'];
 /** Added by withStockAge: the day the product last reached the warehouse (GRN), and its shelf life in days. */
 export const AGE_HEAD = ['received', 'shelf_days'];
 
@@ -179,8 +181,9 @@ export function zeptoSalesRows(rows: Record<string, unknown>[], keep = 30, price
   const named = new Set([...byCity].sort((a, b) => b[1] - a[1]).slice(0, keep).map(([city]) => city));
   const out = new Map<string, Cells>();
   for (const s of sums) {
-    const city = named.has(s.city) ? s.city : OTHER_CITIES, k = `${s.date}|${s.sku}|${city}`;
-    const o = out.get(k) ?? { date: s.date, item_id: s.sku, item_name: s.name, category: s.cat, city_name: city, qty_sold: 0, mrp: 0, mrp_value: 0 };
+    // a smaller city is shown with the others, and keeps its own name beside that (`place`) for the stock by city
+    const city = named.has(s.city) ? s.city : OTHER_CITIES, k = `${s.date}|${s.sku}|${s.city}`;
+    const o = out.get(k) ?? { date: s.date, item_id: s.sku, item_name: s.name, category: s.cat, city_name: city, qty_sold: 0, mrp: 0, mrp_value: 0, ...(city === s.city ? {} : { place: s.city }) };
     o.qty_sold = (o.qty_sold as number) + s.units; o.mrp = Math.round(((o.mrp as number) + s.value) * 100) / 100; o.mrp_value = Math.round(((o.mrp_value as number) + s.mrpv) * 100) / 100;
     out.set(k, o);
   }
@@ -194,7 +197,7 @@ export function zeptoStockRows(rows: Record<string, unknown>[]): Cells[] {
     const r = lower(raw), sku = zeptoId(r.ean, r['sku code']);
     if (!sku) continue;
     const city = cityName(r.city), k = `${sku}|${city}`;
-    const o = out.get(k) ?? { item_id: sku, item_name: zeptoName(r['sku name']), backend_facility_name: city, backend_inv_qty: 0, frontend_inv_qty: 0, created_at: null };
+    const o = out.get(k) ?? { item_id: sku, item_name: zeptoName(r['sku name']), backend_facility_name: city, backend_inv_qty: 0, frontend_inv_qty: 0, created_at: null, by_city: true };
     o.frontend_inv_qty = (o.frontend_inv_qty as number) + num(r.units);
     out.set(k, o);
   }
@@ -218,17 +221,17 @@ export function stockOnHandRows(rows: unknown[][]): Cells[] {
   const at = rows.findIndex((r) => Array.isArray(r) && r.some((c) => /^item id$/i.test(text(c))) && r.some((c) => /^warehouse facility name$/i.test(text(c))));
   if (at < 0) return [];
   const head = rows[at].map((c) => text(c).toLowerCase()), col = (n: string) => head.indexOf(n);
-  const c = { sku: col('item id'), name: col('item name'), wh: col('warehouse facility name'), back: col('warehouse'), mid: col('in-between'), front: col('darkstore') };
+  const c = { sku: col('item id'), name: col('item name'), wh: col('warehouse facility name'), back: col('warehouse'), mid: col('in-between'), front: col('darkstore'), sold: col('last 30 days') };
   const made = /generated at (\d{4}-\d{2}-\d{2})/i.exec(text(rows[0]?.[0]))?.[1] ?? null;
   return rows.slice(at + 1).filter((r) => Array.isArray(r) && id(r[c.sku])).map((r) => ({ item_id: id(r[c.sku]), item_name: text(r[c.name]), backend_facility_name: text(r[c.wh]),
-    backend_inv_qty: num(r[c.back]) + (c.mid >= 0 ? num(r[c.mid]) : 0), frontend_inv_qty: c.front >= 0 ? num(r[c.front]) : 0, created_at: made }));
+    backend_inv_qty: num(r[c.back]) + (c.mid >= 0 ? num(r[c.mid]) : 0), frontend_inv_qty: c.front >= 0 ? num(r[c.front]) : 0, created_at: made, ...(c.sold >= 0 ? { sold_30d: num(r[c.sold]) } : {}) }));
 }
 
 const id = (v: unknown) => String(v ?? '').trim().replace(/\.0+$/, '');
 const text = (v: unknown) => String(v ?? '').trim();
 const money = (v: number) => Math.round(v * 100) / 100;
 
-interface Sale { date: string; sku: string; product: string; category: string; city: string; units: number; value: number; /** the same units at MRP, where the file gives it (shown beside the sales value) */ mrpValue: number }
+interface Sale { date: string; sku: string; product: string; category: string; city: string; units: number; value: number; /** the same units at MRP, where the file gives it (shown beside the sales value) */ mrpValue: number; /** the city itself, where `city` groups the smaller ones */ place: string }
 
 /**
  * Every sale once. The files overlap (each is month to date), so a day is taken whole from the file that runs
@@ -242,7 +245,7 @@ export function blinkitSales(files: BlinkitFile[]): Sale[] {
     for (const r of f.rows) {
       const date = dayOf(r.date), sku = id(r.item_id);
       if (!date || !sku) continue;
-      const s = { date, sku, product: text(r.item_name) || sku, category: text(r.category) || 'Other', city: text(r.city_name) || 'Not stated', units: num(r.qty_sold), value: num(r.mrp), mrpValue: num(r.mrp_value) };
+      const s = { date, sku, product: text(r.item_name) || sku, category: text(r.category) || 'Other', city: text(r.city_name) || 'Not stated', place: text(r.place) || text(r.city_name), units: num(r.qty_sold), value: num(r.mrp), mrpValue: num(r.mrp_value) };
       mine.set(date, [...(mine.get(date) ?? []), s]);
     }
     if (!mine.size) continue;
@@ -320,6 +323,10 @@ export function blinkitTabs(p: BlinkitParsed, portal: string = BLINKIT): { daily
     products.set(s.sku, { product: s.product, category: s.category });
   }
 
+  const on = sales.at(-1)?.date ?? p.inventory?.file.to ?? '';
+  const since = /^\d{4}-\d{2}-\d{2}$/.test(on) ? new Date(Date.parse(`${on}T00:00:00Z`) - 29 * 864e5).toISOString().slice(0, 10) : '';
+  const soldIn = new Map<string, number>();
+  for (const s of sales) if (s.date >= since) { const k = `${s.sku}|${s.place.toLowerCase()}`; soldIn.set(k, (soldIn.get(k) ?? 0) + s.units); }
   const feeders: unknown[][] = [], stock = new Map<string, number>();
   for (const r of p.inventory?.rows ?? []) {
     const sku = id(r.item_id);
@@ -327,9 +334,11 @@ export function blinkitTabs(p: BlinkitParsed, portal: string = BLINKIT): { daily
     const back = num(r.backend_inv_qty), front = num(r.frontend_inv_qty), name = text(r.item_name) || sku;
     stock.set(sku, (stock.get(sku) ?? 0) + back + front);
     if (!products.has(sku)) products.set(sku, { product: name, category: 'Other' });
-    feeders.push([dayOf(r.created_at) || p.inventory!.file.to, portal, sku, name, feeder(r.backend_facility_name) || 'Not stated', back, front]);
+    const where = feeder(r.backend_facility_name) || 'Not stated';
+    // what sold there in 30 days: the stock file's own figure, or for a file kept by city, that city's sales
+    const sold = r.sold_30d != null ? num(r.sold_30d) : r.by_city && sales.length ? soldIn.get(`${sku}|${where.toLowerCase()}`) ?? 0 : null;
+    feeders.push([dayOf(r.created_at) || p.inventory!.file.to, portal, sku, name, where, back, front, sold]);
   }
-  const on = sales.at(-1)?.date ?? p.inventory?.file.to ?? '';
   for (const [sku, units] of stock) {
     const k = `${on}|${sku}`, l = lines.get(k) ?? { date: on, sku, product: products.get(sku)!.product, units: 0, value: 0, stock: null };
     l.stock = units;
@@ -373,10 +382,11 @@ if(typeof SNAPSHOT==='undefined'||typeof table!=='function'||typeof render!=='fu
 var T=SNAPSHOT.tabs||{};
 function objs(t){if(!t||!t.length)return[];return t.slice(1).map(function(r){var o={};t[0].forEach(function(h,i){o[h]=r[i];});return o;});}
 var city=objs(T.DB_CityDaily),feed=objs(T.DB_FeederStock),NOTE=${JSON.stringify(note).replace(/</g, '\\u003c')};
+${STOCK_GRID_JS}
 function card(id,title,csvId,wide){return '<div class="card c6"'+(wide?' style="grid-column:1/-1"':'')+'><div class="chead"><div><h3>'+title+'</h3><div class="hint" id="'+id+'Hint"></div></div><button class="btn" id="'+csvId+'">Download CSV</button></div><div class="tw"><table id="'+id+'"></table></div></div>';}
 var g=document.createElement('div');g.className='grid';g.id='qcGrid';g.style.marginTop='12px';
 var hasMrp=city.some(function(r){return n(r.mrp)>0;});
-g.innerHTML=(city.length?card('tCity','Sales by city','csvCity'):'')+(hasMrp?card('tVal','Sales value and MRP value by product','csvVal'):'')+(feed.length?card('tFeed','Stock by product and location','csvFeed',true):'');
+g.innerHTML=(city.length?card('tCity','Sales by city','csvCity'):'')+(hasMrp?card('tVal','Sales value and MRP value by product','csvVal'):'')+(feed.length?stockCard():'');
 var inv=document.getElementById('s-inv');if(!inv)return;
 g.dataset.page='sales';if(inv.classList.contains('pg-off'))g.classList.add('pg-off');
 inv.parentElement.insertBefore(g,inv);
@@ -394,31 +404,7 @@ function draw(){if(!RAW)return;var b=(META.brand||'brand').replace(/\\s+/g,'_');
    var vs=table('tVal',vc,PL,{sort:'revenue',total:{units:u,revenue:v,mrp:mv,pct:mv?v/mv:0}});
    document.getElementById('tValHint').textContent=PL.length+' product'+(PL.length===1?'':'s')+' · selected dates and products'+(NOTE?' · '+NOTE:'');
    document.getElementById('csvVal').onclick=function(){csv(b+'_sales_value_and_mrp_'+F.from+'_'+F.to+'.csv',vc,vs.map(function(x){return Object.assign({},x,{pct:Math.round(x.pct*1000)/10+'%'});}));};}}
- if(feed.length){var P={},W={},tb=0,tf=0,lines=[],MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  var utc=function(d){var m=/^(\\d{4})-(\\d{2})-(\\d{2})/.exec(d);return m?Date.UTC(+m[1],+m[2]-1,+m[3]):NaN;},addD=function(d,k){var t=utc(d);return isNaN(t)?'':new Date(t+k*864e5).toISOString().slice(0,10);},gap=function(a,b){return Math.round((utc(b)-utc(a))/864e5);},sd2=function(d){var m=/^(\\d{4})-(\\d{2})-(\\d{2})/.exec(d);return m?(+m[3])+' '+MON[+m[2]-1]:'';};
-  var nw0=new Date(Date.now()+19800000),today=nw0.toISOString().slice(0,10),aged=feed.some(function(r){return r.received||r.shelf_days;});feed.filter(ok).forEach(function(r){var a=n(r.backend),f=n(r.frontend),w=String(r.warehouse),c=w.replace(/\\s+[A-Za-z]{0,2}\\d+$/,'')||w;
-   var rc=r.received?String(r.received).slice(0,10):'',sd=n(r.shelf_days),ex=rc&&sd?addD(rc,sd):'',left=ex?gap(today,ex):null;
-   var p=P[r.sku]||(P[r.sku]={product:r.product,at:[],backend:0,frontend:0,shelf:sd});p.at.push({w:w,city:c,backend:a,frontend:f,total:a+f,rc:rc,ex:ex,left:left});p.backend+=a;p.frontend+=f;tb+=a;tf+=f;W[w]=c;
-   lines.push({product:r.product,city:c,warehouse:w,backend:a,frontend:f,total:a+f,status:f>0?'Live':a>0?'In warehouse, not in dark stores':'Out of stock',received:rc,shelf_days:sd||'',est_expiry:a+f>0?ex:'',days_left:a+f>0&&left!=null?left:''});});
-  var L=Object.keys(P).map(function(k){var p=P[k];p.total=p.backend+p.frontend;p.at.sort(function(x,y){return y.total-x.total||x.w.localeCompare(y.w);});p.live=p.at.filter(function(x){return x.frontend>0;});p.held=p.at.filter(function(x){return !x.frontend&&x.backend>0;});p.out=p.at.filter(function(x){return !x.total;});return p;})
-   .sort(function(x,y){return y.total-x.total||String(x.product).localeCompare(String(y.product));});
-  var e=function(v){return String(v==null?'':v).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
-  var chip=function(x,bg,fg,note){var soon=x.left!=null&&x.left<=7,age=x.ex?(x.left<0?'est. expired '+sd2(x.ex):'exp ~'+sd2(x.ex)):x.rc?'recd '+sd2(x.rc):'';
-   return '<span title="'+e(x.rc?'Last GRN '+sd2(x.rc)+(x.ex?', estimated expiry '+sd2(x.ex):', shelf life not set'):'No GRN on record for this warehouse')+'" style="display:inline-block;margin:0 6px 6px 0;padding:3px 9px;border-radius:999px;font-size:12px;white-space:nowrap;background:'+bg+';color:'+fg+(soon?';box-shadow:inset 0 0 0 2px #d92d20':'')+'"><b>'+e(x.w)+'</b> '+num(x.total)+(note?' · '+note:'')+(age?' · '+age:'')+'</span>';};
-  var first=function(p){var h=p.live.concat(p.held),k=h.filter(function(x){return x.ex;}).sort(function(x,y){return x.ex<y.ex?-1:1;})[0];
-   if(k)return '<b'+(k.left<=7?' style="color:#b42318"':'')+'>'+sd2(k.ex)+'</b><div style="font-size:12px;opacity:.7">'+(k.left<0?Math.abs(k.left)+' day'+(k.left===-1?'':'s')+' past':k.left===0?'today':'in '+k.left+' day'+(k.left===1?'':'s'))+' · '+e(k.w)+'</div>';
-   if(!h.length)return '<span style="opacity:.6">No stock</span>';
-   return '<span style="font-size:12px;opacity:.7">'+(p.shelf?'No GRN on record':'Shelf life not set')+'</span>';};
-  var cities=function(l){var s={};l.forEach(function(x){s[x.city]=1;});return Object.keys(s);};
-  var rows=L.map(function(p){var lc=cities(p.live);
-   var where=p.live.map(function(x){return chip(x,'#dcf5e6','#12623a','');}).join('')+p.held.map(function(x){return chip(x,'#fff0d1','#8a5a00','warehouse only');}).join('')
-    +(p.out.length?'<div style="font-size:12px;opacity:.7;white-space:normal">No stock: '+e(p.out.map(function(x){return x.w;}).join(', '))+'</div>':'');
-   return '<tr><td class="t w" style="vertical-align:top"><b>'+e(p.product)+'</b></td><td class="t" style="vertical-align:top;white-space:nowrap">'+(p.live.length?'<b>'+p.live.length+' of '+p.at.length+'</b> warehouses<div style="font-size:12px;opacity:.7">'+e(lc.join(', '))+'</div>':'<span class="tag b">Not live anywhere</span>')+'</td><td class="t" style="white-space:normal;min-width:320px">'+where+'</td><td style="vertical-align:top">'+num(p.frontend)+'</td><td style="vertical-align:top">'+num(p.backend)+'</td><td style="vertical-align:top"><b>'+num(p.total)+'</b></td>'+(aged?'<td class="t" style="vertical-align:top;white-space:nowrap">'+first(p)+'</td>':'')+'</tr>';}).join('');
-  document.getElementById('tFeed').innerHTML='<thead><tr><th class="t">Product</th><th class="t">Live in</th><th class="t">Warehouses and units</th><th>Dark stores</th><th>Feeder warehouse</th><th>Total</th>'+(aged?'<th class="t">Earliest est. expiry</th>':'')+'</tr></thead><tbody>'+rows+'</tbody><tfoot><tr><td class="t"><b>Total</b></td><td class="t">'+L.length+' product'+(L.length===1?'':'s')+'</td><td></td><td><b>'+num(tf)+'</b></td><td><b>'+num(tb)+'</b></td><td><b>'+num(tb+tf)+'</b></td>'+(aged?'<td></td>':'')+'</tr></tfoot>';
-  var nw=Object.keys(W).length,nc=cities(Object.keys(W).map(function(w){return{city:W[w]};})).length,dead=L.filter(function(p){return !p.live.length;}).length;
-  document.getElementById('tFeedHint').textContent='Stock on '+dfull(String(feed[0].date))+' (does not follow the dates) · '+L.length+' product'+(L.length===1?'':'s')+' across '+nw+' feeder warehouse'+(nw===1?'':'s')+' in '+nc+' cit'+(nc===1?'y':'ies')+' · green: in dark stores, amber: in the feeder warehouse only'+(dead?' · '+dead+' not live anywhere':'')+(aged?' · expiry is an estimate: last GRN date plus the shelf life left at the GRN, red outline when 7 days or less':'');
-  var fc=[{k:'product',label:'Product'},{k:'city',label:'City'},{k:'warehouse',label:'Warehouse'},{k:'backend',label:'Feeder warehouse'},{k:'frontend',label:'Dark stores'},{k:'total',label:'Total'},{k:'status',label:'Status'}].concat(aged?[{k:'received',label:'Last received (GRN)'},{k:'shelf_days',label:'Days from GRN to expiry'},{k:'est_expiry',label:'Estimated expiry'},{k:'days_left',label:'Days left'}]:[]);
-  document.getElementById('csvFeed').onclick=function(){csv(b+'_stock_by_product_and_warehouse_'+feed[0].date+'.csv',fc,lines.sort(function(x,y){return String(x.product).localeCompare(String(y.product))||y.total-x.total;}));};}
+ if(feed.length){SFdraw=function(){drawStock(feed,ok);};SFdraw();}
 }
 var r0=render;render=function(){var o=r0.apply(this,arguments);try{draw();}catch(e){console.error(e);}return o;};
 try{draw();}catch(e){console.error(e);}
